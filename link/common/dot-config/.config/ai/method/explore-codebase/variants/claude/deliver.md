@@ -1,0 +1,1 @@
+When an Artifact tool is available, publish the page with it: `file_path` is `index.html`, and `files` maps `data.js` to its path. Give the caller the link. Otherwise open the page with `open <dir>/index.html` on macOS or `xdg-open <dir>/index.html` on Linux, and give the path. The page loads `data.js` with a relative script tag, so it works from the file system too.

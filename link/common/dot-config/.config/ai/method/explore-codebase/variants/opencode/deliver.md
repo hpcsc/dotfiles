@@ -1,0 +1,1 @@
+Open the page with `open <dir>/index.html` on macOS or `xdg-open <dir>/index.html` on Linux, and give the caller the full path. The page loads `data.js` with a relative script tag, so it works from the file system without a server.

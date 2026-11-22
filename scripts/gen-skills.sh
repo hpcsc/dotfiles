@@ -30,6 +30,8 @@ implement claude   $ROOT/link/common/claude/.claude/skills/implement/SKILL.md
 implement opencode $ROOT/link/common/dot-config/.config/opencode/skills/implement/SKILL.md
 draw-event-flow claude   $ROOT/link/common/claude/.claude/skills/draw-event-flow/SKILL.md
 draw-event-flow opencode $ROOT/link/common/dot-config/.config/opencode/skills/draw-event-flow/SKILL.md
+explore-codebase claude   $ROOT/link/common/claude/.claude/skills/explore-codebase/SKILL.md
+explore-codebase opencode $ROOT/link/common/dot-config/.config/opencode/skills/explore-codebase/SKILL.md
 write-user-story claude   $ROOT/link/common/claude/.claude/skills/write-user-story/SKILL.md
 write-user-story opencode $ROOT/link/common/dot-config/.config/opencode/skills/write-user-story/SKILL.md
 write-pr claude   $ROOT/link/common/claude/.claude/skills/write-pr/SKILL.md

@@ -146,7 +146,7 @@ Apply `~/.config/ai/guidelines/comments.md` to every new or modified comment in 
 - Comments that restate the code (the identifier already says it)
 - Comments that narrate the current task, fix, or PR (belongs in the commit message)
 - Comments whose only content is a caller reference or ticket ID
-- `@doc` on trivial functions where the name already says everything, or moduledoc boilerplate with no content
+- Any `@moduledoc`, and a `@doc` that the comment rules would remove
 - Any comment that could be removed without a reader losing meaning
 
 Keep comments only when they explain a hidden constraint, subtle invariant, non-trivial rationale, or workaround — and they stand on their own without external context.

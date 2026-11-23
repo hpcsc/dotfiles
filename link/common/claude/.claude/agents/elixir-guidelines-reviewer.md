@@ -76,6 +76,7 @@ Read full files when needed to understand:
 - Every callback implementation declares `@behaviour` and marks callbacks `@impl true`
 - Test doubles co-located with real implementations (or Mox mocks defined against the behaviour)
 - Primary struct type declared as `t()`
+- No `@moduledoc`, and a `@doc` only where `comments.md` keeps a comment
 - Public API functions on the context/parent module; implementation detail in submodules
 
 ### Step 7: Check Module Structure

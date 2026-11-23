@@ -159,7 +159,6 @@ end
 - **Fresh fixtures per test** — build state in `setup` or inline; never share mutable state via `setup_all`
 - **`start_supervised!/1`** for any process the test needs — ExUnit guarantees shutdown ordering and cleanup
 - **Tag slow/external tests** — `@tag :integration` with `ExUnit.configure(exclude: [:integration])` in `test_helper.exs`
-- **Doctests** for pure functions with stable, illustrative examples — not as a substitute for edge-case tests
 
 ### Additional Data Point vs. New Behavior
 

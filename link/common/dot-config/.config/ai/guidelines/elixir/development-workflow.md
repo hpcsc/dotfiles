@@ -127,7 +127,8 @@ When creating new components, verify:
 - [ ] Every callback implementation marked `@impl true`
 - [ ] Implementation selected via config or injected argument, not hardcoded
 - [ ] Test doubles co-located with real implementations (or Mox mock defined against the behaviour)
-- [ ] Public functions documented with `@doc`; primary struct typed as `t()`
+- [ ] Primary struct typed as `t()`
+- [ ] No `@moduledoc`, and a `@doc` only where `comments.md` keeps a comment
 - [ ] `mix format` and `mix compile --warnings-as-errors` clean
 - [ ] Comprehensive tests covering behavior
 

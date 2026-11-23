@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Tests for the mark that the deliver-story driver puts on the tmux pane that orchestrates a
-# plan, for the prompt that it launches a deliverable with, and for when a stacked deliverable
-# is ready. tmux, workmux and clerk are stubs on PATH; the tmux stub keeps the pane option in a
-# file, so no tmux server is needed, and the clerk stub prints the story from a file. Run with:
+# plan, for the prompt that it launches a deliverable with, for when a stacked deliverable
+# is ready, and for trunk mode. tmux, workmux and clerk are stubs on PATH; the tmux stub keeps
+# the pane option in a file, so no tmux server is needed, and the clerk stub prints the story
+# and the prepared facts from files. Run with:
 # tests/deliver-story-test.sh
 set -uo pipefail
 
@@ -16,15 +17,26 @@ eq()  { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "$2" "$3"; fi; }
 STUBS=$(mktemp -d)
 cat > "$STUBS/tmux" <<'EOF'
 #!/usr/bin/env bash
-case "$1" in
-  show-options)    cat "$STUBS/option" 2>/dev/null ;;
-  set-option)      if [ "$2" = -w ]; then echo "tmux $*" >> "$STUBS/log"; else printf '%s' "${@: -1}" > "$STUBS/option"; fi ;;
-  rename-window)   printf '%s' "${@: -1}" > "$STUBS/name" ;;
-  display-message) case "$*" in *window_name*) cat "$STUBS/name" 2>/dev/null ;; *) echo Work ;; esac ;;
+case "$1:$*" in
+  show-options:*@workmux_pane_status*) cat "$STUBS/pane_status" 2>/dev/null ;;
+  show-options:*)  cat "$STUBS/option" 2>/dev/null ;;
+  set-option:*@deliverable*) echo "tmux $*" >> "$STUBS/log" ;;
+  set-option:*)    if [ "$2" = -w ]; then echo "tmux $*" >> "$STUBS/log"; else printf '%s' "${@: -1}" > "$STUBS/option"; fi ;;
+  rename-window:*) printf '%s' "${@: -1}" > "$STUBS/name" ;;
+  display-message:*) case "$*" in *window_name*) cat "$STUBS/name" 2>/dev/null ;; *) echo Work ;; esac ;;
+  list-panes:*)    cat "$STUBS/panes" 2>/dev/null ;;
+  new-window:*)    echo "tmux $*" >> "$STUBS/log"; echo %99 ;;
+  kill-window:*)   echo "tmux $*" >> "$STUBS/log" ;;
 esac
 EOF
 printf '#!/usr/bin/env bash\necho "[]"\n' > "$STUBS/workmux"
-printf '#!/usr/bin/env bash\ncat "$STUBS/story.json" 2>/dev/null || echo "[]"\n' > "$STUBS/clerk"
+cat > "$STUBS/clerk" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+  prepare) cat "$STUBS/prepare.json" 2>/dev/null || echo "{}" ;;
+  *)       cat "$STUBS/story.json" 2>/dev/null || echo "[]" ;;
+esac
+EOF
 chmod +x "$STUBS/tmux" "$STUBS/workmux" "$STUBS/clerk"
 export STUBS
 
@@ -173,6 +185,132 @@ eq "--unattended turns off both pauses of implement in the launch prompt" 1 \
 eq "and starts the agent with the unattended workmux config" 1 \
    "$(pass --unattended | grep -e 'add age-8-risky' | grep -c -e '--config [^ ]*/deliver-story/unattended.yaml$')"
 eq "without --unattended, the launch ends with the prompt" 1 "$(pass | grep -e 'add age-8-risky' | grep -c -F 'for\ review\)')"
+
+printf '\ndeliver-story driver — trunk mode\n'
+
+prepared() {  # in_place integrate tasks_tracked
+  printf '{"flags":{"in_place":%s,"integrate":%s},"flag_sources":{"in_place":"tasks/clerk.json","integrate":"request"},"tasks_tracked":%s}' \
+    "$1" "$2" "${3:-false}" > "$STUBS/prepare.json"
+}
+story_is() {  # one|two state, each as id:state
+  local rows="" d
+  for d in "$@"; do
+    rows="${rows:+$rows,}{\"id\":\"${d%%:*}\",\"state\":\"${d#*:}\",\"handle\":\"age-7-${d%%:*}\"}"
+  done
+  printf '[{"deliverables":[%s]}]' "$rows" > "$STUBS/story.json"
+}
+R5=$(repo age-7-seven)
+printf 'tasks/\n' >> "$R5/.git/info/exclude"
+for d in one two; do
+  mkdir -p "$R5/tasks/age-7-seven/$d"
+  printf '# %s\n' "$d" > "$R5/tasks/age-7-seven/$d/tasks.md"
+done
+cat > "$R5/tasks/age-7-seven/plan.yaml" <<'EOF'
+story: S
+story_slug: age-7-seven
+deliverables:
+  - id: one
+    branch: age-7-one
+    base: main
+    wave: 1
+    depends_on: []
+    tasks: tasks/age-7-seven/one/tasks.md
+    status: pending
+  - id: two
+    branch: age-7-two
+    base: one
+    wave: 2
+    depends_on: [one]
+    tasks: tasks/age-7-seven/two/tasks.md
+    status: pending
+EOF
+trunk() { (cd "${IN:-$R5}" && PATH="$STUBS:$PATH" bash "$DRIVER" tasks/age-7-seven/plan.yaml "$@" 2>&1); }
+
+prepared true true
+story_is one:ready two:blocked
+eq "with in_place and integrate on, the driver names trunk mode and what set each flag" 1 \
+   "$(trunk --dry-run | grep -c '^deliver-story: trunk mode: in_place from tasks/clerk.json, integrate from request')"
+eq "a trunk launch opens a tmux window in the main checkout and makes no worktree" "1 0" \
+   "$(trunk --dry-run | grep -c -e "^  tmux new-window -d -t Work: -c $R5 -n age-7-one ") $(trunk --dry-run | grep -c -e 'workmux add')"
+eq "the run lands on the default branch: its prompt carries --in-place --integrate" 1 \
+   "$(trunk --dry-run | grep -e 'new-window' | grep -c -e 'in-place.*integrate.*land.*it.*on.*main')"
+eq "a new deliverable gets its branch from the default branch" 1 "$(trunk --dry-run | grep -c -x '  git switch -q -c age-7-one')"
+yq -i '(.deliverables[] | select(.id == "one").status) = "running"' "$R5/tasks/age-7-seven/plan.yaml"
+story_is one:merged two:ready
+prepared false false
+eq "team mode writes a merge into the plan" 1 "$(trunk --dry-run | grep -c '^deliver-story: would set one -> merged')"
+prepared true true
+eq "trunk mode writes no status into the plan" 0 "$(trunk --dry-run | grep -c 'would set')"
+yq -i '(.deliverables[] | select(.id == "one").status) = "pending"' "$R5/tasks/age-7-seven/plan.yaml"
+story_is one:ready two:blocked
+
+prepared true false
+eq "with one of the two flags on, the driver stays in team mode and says so" "1 1" \
+   "$(trunk --dry-run | grep -c '^deliver-story: team mode: trunk mode needs in_place and integrate both on') $(trunk --dry-run | grep -c -e 'workmux add age-7-one')"
+
+prepared true true
+story_is one:merged two:ready
+eq "a prerequisite that clerk reports merged lets its dependent start, with no status in the plan" 1 \
+   "$(trunk --dry-run | grep -c '^deliver-story: launch: two')"
+eq "and a base that names a sibling counts as the default branch, because the land deletes that branch" 1 \
+   "$(trunk --dry-run | grep -c -x '  git switch -q -c age-7-two')"
+
+sed -i.bak 's/base: one/base: main/; s/depends_on: \[one\]/depends_on: []/' "$R5/tasks/age-7-seven/plan.yaml"
+story_is one:ready two:ready
+eq "two ready deliverables: trunk mode starts one and defers the other" "1 1" \
+   "$(trunk --dry-run | grep -c '^deliver-story: launch: ') $(trunk --dry-run | grep -c '^deliver-story: defer: two')"
+
+git -C "$R5" checkout -q -b someone-else
+eq "a main checkout on another branch blocks the launch" "1 0" \
+   "$(trunk --dry-run | grep -c '^deliver-story: blocked: the main checkout is on someone-else') $(trunk --dry-run | grep -c '^deliver-story: launch:')"
+git -C "$R5" checkout -q main
+touch "$R5/loose.txt"
+eq "uncommitted changes in the main checkout block the launch" "1 0" \
+   "$(trunk --dry-run | grep -c '^deliver-story: blocked: the main checkout has uncommitted changes') $(trunk --dry-run | grep -c '^deliver-story: launch:')"
+rm -f "$R5/loose.txt"
+
+story_is one:in-progress two:ready
+printf '%%5|age-7-one\n' > "$STUBS/panes"
+eq "a run with its window open is skipped" 1 "$(trunk --dry-run --only one | grep -c '^deliver-story: skip: one is being worked on in window age-7-one')"
+rm -f "$STUBS/panes"
+git -C "$R5" checkout -q -b age-7-one
+touch "$R5/half-done.txt"
+eq "a run with no window starts again in the main checkout, on its own branch, uncommitted changes and all" "1 1 0" \
+   "$(trunk --dry-run --only one | grep -c '^deliver-story: resume: one') $(trunk --dry-run --only one | grep -c '^deliver-story: launch: one') $(trunk --dry-run --only one | grep -c 'git switch')"
+rm -f "$R5/half-done.txt"
+git -C "$R5" checkout -q main
+
+story_is one:merged two:ready
+printf '%%5|age-7-one\n' > "$STUBS/panes"
+printf '🤖' > "$STUBS/pane_status"
+eq "the window of a merged deliverable stays open while its agent works" 1 "$(trunk --dry-run | grep -c '^deliver-story: keep: one is merged')"
+printf '✅' > "$STUBS/pane_status"
+eq "and closes when its agent is done" 1 "$(trunk --dry-run | grep -c '^deliver-story: would close window age-7-one')"
+rm -f "$STUBS/panes" "$STUBS/pane_status"
+
+story_is one:ready two:ready
+rm -f "$STUBS/log"
+trunk --only one >/dev/null
+eq "a launch switches the main checkout to the branch of the deliverable" "age-7-one" "$(git -C "$R5" symbolic-ref --short HEAD)"
+eq "opens the window of the run in the main checkout" 1 "$(grep -c -e "^tmux new-window -d -t Work: -c $R5 -n age-7-one -P -F #{pane_id} claude " "$STUBS/log")"
+eq "and marks its pane with the handle of the deliverable" 1 "$(grep -c -x 'tmux set-option -p -t %99 @deliverable age-7-one' "$STUBS/log")"
+git -C "$R5" checkout -q main
+
+prepared true true true
+story_is one:ready two:ready
+trunk --only one >/dev/null
+git -C "$R5" checkout -q main
+eq "with a tracked tasks/, decisions.md is excluded from git in this clone" 1 "$(grep -c -x '/tasks/\*\*/decisions.md' "$R5/.git/info/exclude")"
+trunk --only one >/dev/null
+git -C "$R5" checkout -q main
+eq "and only once" 1 "$(grep -c -x '/tasks/\*\*/decisions.md' "$R5/.git/info/exclude")"
+
+prepared true true
+git -C "$R5" worktree add -q -b elsewhere "$R5/.worktrees/elsewhere" 2>/dev/null
+mkdir -p "$R5/.worktrees/elsewhere/tasks"
+cp -R "$R5/tasks/age-7-seven" "$R5/.worktrees/elsewhere/tasks/"
+eq "trunk mode refuses to run from a worktree" 1 \
+   "$(IN="$R5/.worktrees/elsewhere" trunk --dry-run | grep -c 'trunk mode runs each deliverable in the main checkout')"
 
 rm -rf "$STUBS"
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"

@@ -125,6 +125,13 @@ For each dependent deliverable choose its `base`:
 - `base: master` (or the repo's default branch) — the deliverable branches off the default branch. The driver will hold it until its `depends_on` deliverables have **merged**. Use this when the deliverable only makes sense once the prerequisite is in the mainline (the safe, review-friendly default).
 - `base: <prerequisite-deliverable-id>` — a **stacked** PR: the deliverable branches off the prerequisite's branch tip and can start immediately, before the prerequisite merges. Use this when the prerequisite is unlikely to change under review and you want to parallelize a dependent chain. Its PR targets the prerequisite's branch.
 
+**`delivery: trunk` in the request** means that the story goes on the default branch with no pull request. The driver runs one deliverable at a time in the main checkout, and each run lands on the default branch before the next one starts. So:
+
+- Give every deliverable `base: <default branch>`. A stacked base has no use, because the land of a run deletes its branch.
+- Keep `depends_on` for the order. The waves still follow from it, but the deliverables in one wave run one after the other.
+- Cut only when one deliverable breaks the sizing rules. The rules still bound one run and its audit. The reasons for a cut that come from a review do not apply, because no person reviews a deliverable alone. Substantial groundwork ships with its first consumer, and two mental models in one deliverable are not a reason to cut.
+- So one deliverable for the story is the usual result.
+
 ### The merge pass
 
 Before writing anything, challenge your own cut. For each adjacent pair in the DAG, state in one sentence why they are not one deliverable. Then apply these tests — the first three to a pair you are keeping apart, the last to any deliverable you are keeping whole:
@@ -267,7 +274,7 @@ Before returning, verify:
 - [ ] Every deliverable leaves the codebase green when merged alone.
 - [ ] Every deliverable carries a `certainty` and a `blast_radius`; no `certainty: high` lacks a precedent you could name, and no `certainty: medium` lacks the variation that precedent does not cover.
 - [ ] The dependency DAG is acyclic; waves are derived from it; wave-1 deliverables have no dependencies.
-- [ ] Each dependent deliverable's `base` (master vs. stacked sibling) matches its `depends_on`.
+- [ ] Each dependent deliverable's `base` (master vs. stacked sibling) matches its `depends_on`. With `delivery: trunk`, every `base` is the default branch.
 - [ ] No scheduling vocabulary ("PR N", wave numbers) in any deliverable title, task, or text that reaches a commit/PR — only in `plan.yaml` and branch names.
 - [ ] Every deliverable's Boundaries names where it stops, in behavioural terms, without naming the deliverable that picks it up.
 - [ ] Every deliverable has a `tasks.md` in `decompose-to-tasks` format, adoptable by `implement-flow` unchanged.

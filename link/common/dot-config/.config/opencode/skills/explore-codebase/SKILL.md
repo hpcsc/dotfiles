@@ -40,9 +40,9 @@ Write one brief for each area, four to six in all. Each brief:
 
 | Area | Ask for |
 |---|---|
-| Start-up and runtime | the process tree and its start order, ports, clustering, the configuration it reads at boot |
+| Start-up and runtime | the process tree and its start order, ports, clustering, the configuration it reads at boot; how many copies of the process run in each deployment, what the copies share (a database, a cache, a queue), and what each copy keeps for itself (counters, caches, timers) |
 | Web or API | every route with its auth boundary; for each page or handler: what it shows, reads and writes, its events, its live updates |
-| Background work | every job, worker or consumer: queue, schedule, trigger, args, steps, retries, what it starts next; queue settings; the code that observes the jobs |
+| Background work | every job, worker or consumer: queue, schedule, trigger, args, steps, retries, what it starts next; queue settings, and whether each limit applies to one copy of the process or to all copies; where the state of a job is kept, and what happens to a job when its copy stops while the job runs; the code that observes the jobs |
 | The main flow, end to end | the 15 to 25 steps of the system's most important request, with the module of each step; the states of each record it changes, and the function that changes each state |
 | Core modules and data | each module's purpose, main functions and the tables it owns; every table grouped by owner |
 | Outside systems and deploy | each adapter, the system behind it and the direction of the calls; infrastructure, regions, and the release steps |
@@ -53,6 +53,7 @@ Readers believe a diagram more than prose, so an arrow that is plausible but wro
 
 - Every file path must exist and every cross-reference must resolve. `check.js` checks both (step 7).
 - Check each number you put on the page against the code: timeouts, limits, retry counts, schedules.
+- For each limit, counter and cache, find out whether it applies to one copy of the process or to the whole deployment. A reader takes a bare number as the total. Write a value for one copy together with the number of copies, for example "2 on each node, 4 in a deployment of 2 nodes", and add it to the surprises.
 - For each state change and each branch you draw, read the function that makes it. A test that asserts the behaviour is the best evidence; name it in the card.
 - Keep a list of surprises: behaviour a reader would get wrong from the names alone. They go into the cards as "Good to know" and into your report.
 
@@ -63,6 +64,7 @@ Every page has the system map. Add another diagram only when the code has its sh
 | Diagram | Block | Use it when | Do not use it when |
 |---|---|---|---|
 | **System map that drills down** | `map` + `maps` | Always. The root shows the areas; each area with inner structure opens a closer map; generated maps cover queues and module groups. | — |
+| **Runtime topology** | a hand-placed map in `maps`, with one zone for each copy | More than one copy of the process runs, and a limit, a counter or a state belongs to one copy. Put the parts that each copy has for itself in its zone, and each shared store outside the zones. A part appears once in each zone, and both boxes open the same card. Open the map from the box of the area that it explains. | Only one copy runs. |
 | **Swimlane sequence** | `lanes` | A request or a job crosses process boundaries: browser, server, queue, a separate worker, an outside system, a callback. | The logic stays inside one module. |
 | **State diagram** | `states` | A record has a status, stored or derived from timestamps, and named functions move it from one state to the next. | The states are labels that nothing changes. |
 | **Path flow** | `flow` | A registry or classifier maps each input to reactions and to results: outcome handlers, routing tables, error mappers, pricing rules. Add modes when a setting changes the paths. | The steps happen one after the other in time. Use a swimlane. |

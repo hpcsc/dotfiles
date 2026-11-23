@@ -173,7 +173,7 @@ STORY_SLUG=$(yq -r '.story_slug // ""' "$PLAN")
 [ -n "$STORY_SLUG" ] || die "plan has no story_slug: $PLAN"
 
 # Default branch: origin/HEAD, then a local main/master.
-DEFAULT=$(git rev-parse --abbrev-ref origin/HEAD 2>/dev/null | sed 's#^origin/##' || true)
+DEFAULT=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##' || true)
 [ -n "$DEFAULT" ] || DEFAULT=$(git branch --list main master | head -1 | tr -d ' *')
 [ -n "$DEFAULT" ] || DEFAULT=master
 git fetch --quiet origin "$DEFAULT" 2>/dev/null || true

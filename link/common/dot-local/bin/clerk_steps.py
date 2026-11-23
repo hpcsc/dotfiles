@@ -522,7 +522,7 @@ def run_stats_text(ctx):
 # tree (its own field). Every row already carries the fact it turns on, so the rest is
 # orientation; the rest was also a third of every reply, repeated on every call.
 FACTS_KEYS = ("repo_root", "build_tree", "in_worktree", "branch", "default_branch", "base", "clean",
-              "languages", "test_commands", "test_command", "go_tool_prefix",
+              "languages", "test_commands", "test_command", "go_tool_prefix", "project_guidelines",
               "learnings_path", "learnings_path_source", "commit_skill",
               "tasks_file", "tasks_home", "tasks_tracked", "flags", "flag_sources", "resume")
 

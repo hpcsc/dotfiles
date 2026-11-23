@@ -507,6 +507,27 @@ def resolve_test_commands(root):
     return {"_source": "undetected"}
 
 
+def resolve_project_guidelines(root):
+    """(paths, source). The team's list beats the machine's, as the test commands do."""
+    r = Path(root)
+    cfg = _json_file(r / "tasks" / "clerk.json")
+    if isinstance(cfg, dict) and "project_guidelines" in cfg:
+        return _paths(cfg["project_guidelines"]), "tasks/clerk.json"
+    raw = env_get(r / "tasks" / ".environment", "project_guidelines")
+    if raw:
+        try:
+            return _paths(json.loads(raw)), "tasks/.environment"
+        except json.JSONDecodeError:
+            return [], "tasks/.environment"
+    return [], "none"
+
+
+def _paths(raw):
+    if not isinstance(raw, list):
+        return []
+    return [p.strip() for p in raw if isinstance(p, str) and p.strip()]
+
+
 def resolve_go_prefix(root):
     """Whether THIS machine runs Go through mise. Gitignored for that reason, decided
     once, never double-wrapped."""
@@ -747,6 +768,7 @@ def prepare(cwd=None, request=None, repo=None):
         if override:
             learn, learn_src = override, "request"
     tasks, _ = find_tasks_file(th)
+    project, project_src = resolve_project_guidelines(root)
     trees = r.worktrees
     breakdowns = list_breakdowns(th)
     ld = r.ledger_dir
@@ -767,6 +789,8 @@ def prepare(cwd=None, request=None, repo=None):
         "test_commands": resolve_test_commands(root),
         "go_tool_prefix": resolve_go_prefix(root),
         "mutants_env": resolve_mutants_env(root),
+        "project_guidelines": project,
+        "project_guidelines_source": project_src,
         "learnings_path": learn,
         "learnings_path_source": learn_src,
         "request_source": request_source,

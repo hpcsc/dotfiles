@@ -108,6 +108,18 @@ printf 'defmodule X.MixProject do end\n' > "$RM/mix.exs"
 eq "a Mix project is detected too" "mix test|detected: mix.exs" \
    "$(run "$RM" prepare | jq -r '[.test_command, .test_commands._source] | join("|")')"
 
+RG=$(new_repo)
+mkdir -p "$RG/tasks"
+eq "a repo that lists no review rules of its own has none" "|none" \
+   "$(run "$RG" prepare | jq -r '[(.project_guidelines | join(",")), .project_guidelines_source] | join("|")')"
+printf '{"project_guidelines": ["docs/review.md"]}\n' > "$RG/tasks/.environment"
+eq "the project's review rules come from the cache when the team names none" \
+   "docs/review.md|tasks/.environment" \
+   "$(run "$RG" prepare | jq -r '[(.project_guidelines | join(",")), .project_guidelines_source] | join("|")')"
+printf '{"project_guidelines": ["docs/checklist.md"]}\n' > "$RG/tasks/clerk.json"
+eq "and the team's list beats the cache" "docs/checklist.md|tasks/clerk.json" \
+   "$(run "$RG" prepare | jq -r '[(.project_guidelines | join(",")), .project_guidelines_source] | join("|")')"
+
 # --------------------------------------------------------------------------------
 printf '\ndangling flags\n'
 
@@ -2002,6 +2014,30 @@ eq "--list names the plan without emitting bodies" "whole|0" \
       "$(printf '%s' "$L" | grep -c 'comments-body')")"
 eq "a missing guidelines directory is refused" "2" \
    "$("$CLERK" guidelines --guidelines-dir "$GD/nope" --language Go >/dev/null 2>&1; printf '%s' $?)"
+
+# A repo's own review rules follow the bundle, whole. The list is data in the repo, so a
+# path that leaves it is reported and never read.
+RP=$(new_repo)
+OUTSIDE=$(cd "$(mktemp -d)" && pwd -P)
+printf 'secret-body\n' > "$OUTSIDE/secret.md"
+mkdir -p "$RP/tasks" "$RP/docs"
+printf '# Review\nproject-rule-body\n' > "$RP/docs/review.md"
+printf '{"project_guidelines": ["docs/review.md", "docs/gone.md", "../%s/secret.md"]}\n' \
+  "$(basename "$OUTSIDE")" > "$RP/tasks/clerk.json"
+PG=$(cd "$RP" && gl --language Go)
+eq "the project's own rules follow the bundle, whole" "1|1" \
+   "$(printf '%s|%s' "$(printf '%s' "$PG" | grep -c 'project-rule-body')" \
+      "$(printf '%s' "$PG" | grep -c 'docs/review.md — this project')")"
+eq "a listed file that the repo does not have is reported" "1" \
+   "$(printf '%s' "$PG" | grep -c 'docs/gone.md.*not in the repository')"
+eq "and a path outside the repo is reported and never read" "1|0" \
+   "$(printf '%s|%s' "$(printf '%s' "$PG" | grep -c 'secret.md.*outside the repository')" \
+      "$(printf '%s' "$PG" | grep -c 'secret-body')")"
+eq "--only leaves them out" "0" \
+   "$(cd "$RP" && gl --only --file go/concurrency-patterns.md | grep -c 'project-rule-body')"
+eq "--list names each one with where the list came from" "tasks/clerk.json" \
+   "$(cd "$RP" && gl --language Go --list | jq -r '.files[] | select(.file == "docs/review.md") | .source')"
+rm -rf "$OUTSIDE"
 
 # A `## ` inside a fenced block is example content, not a section boundary. The regex
 # cannot tell, so it truncates the real section there; ast-grep parses the markdown.

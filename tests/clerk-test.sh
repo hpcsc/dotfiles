@@ -95,6 +95,14 @@ rm "$R/tasks/test-commands.json"
 eq "the cache is used when no config exists" \
    "cached-and-should-lose" "$(run "$R" prepare | jq -r '.test_command')"
 
+# The suite and a single task want different commands, as they do in the team's file.
+cat > "$R/tasks/.environment" <<'EOF'
+{"test_commands": {"default": "mix precommit", "Elixir": "mix test"}, "test_command": "loses-to-the-object"}
+EOF
+eq "the cache can name a command for each language, in the shape of the team's file" \
+   "mix precommit|mix test|tasks/.environment" \
+   "$(run "$R" prepare | jq -r '[.test_command, .test_commands.Elixir, .test_commands._source] | join("|")')"
+
 RM=$(new_repo)
 printf 'defmodule X.MixProject do end\n' > "$RM/mix.exs"
 eq "a Mix project is detected too" "mix test|detected: mix.exs" \

@@ -486,6 +486,9 @@ def resolve_test_commands(root):
     cfg = _json_file(r / "tasks" / "test-commands.json")
     if cfg is not None:
         return cfg
+    machine = _variables(env_get(r / "tasks" / ".environment", "test_commands"))
+    if machine:
+        return {**machine, "_source": "tasks/.environment"}
     cmd = env_get(r / "tasks" / ".environment", "test_command")
     if cmd:
         return {"default": cmd, "_source": "tasks/.environment"}

@@ -1,5 +1,5 @@
 ---
-description: Reviews Elixir code changes for adherence to project Elixir guidelines (naming patterns, architecture principles, development workflow). Outputs structured JSON verdict.
+description: Reviews Elixir code changes for adherence to project Elixir guidelines (naming patterns, architecture principles, development workflow, Phoenix, Ecto and Oban conventions). Outputs structured JSON verdict.
 mode: subagent
 model: opencode-go/deepseek-v4-pro
 ---
@@ -13,6 +13,7 @@ You review Elixir code changes for adherence to project-specific Elixir guidelin
 - Naming patterns (Natural Language Module pattern, behaviour/implementation naming, function naming conventions)
 - Architecture principles (functional core/imperative shell, DIP via behaviours, Role Behaviour, processes as runtime concerns)
 - Development workflow conventions (module structure, `@behaviour`/`@impl true`, test double co-location)
+- Phoenix, Ecto and Oban conventions (LiveView module shape, navigation, state in the URL, form recovery, release config, migrations, Oban args)
 
 ## Required Reading
 
@@ -22,10 +23,12 @@ Before reviewing:
 clerk guidelines --only \
   --file elixir/naming-patterns.md \
   --file elixir/architecture-principles.md \
-  --file elixir/development-workflow.md
+  --file elixir/development-workflow.md \
+  --file elixir/phoenix-patterns.md \
+  --file elixir/ecto-oban-patterns.md
 ```
 
-`--only` is what keeps this to the three guidelines you review against: without it you would also be handed the testing and caller-pattern sections, which belong to the reviewers whose job those are.
+`--only` is what keeps this to the five guidelines you review against: without it you would also be handed the testing and caller-pattern sections, which belong to the reviewers whose job those are.
 
 If it prints a "Not loaded" section, read it — a concept no loaded guideline declares is reported there rather than silently omitted.
 
@@ -69,6 +72,7 @@ Read full files when needed to understand:
 - New processes (GenServer/Agent) justified by a runtime property (shared state, serialization, fault isolation) — not code organization
 - Expected errors return tagged tuples; no defensive `try/rescue` around code that should crash
 - `with` passes a tagged error through; an `else` only changes a shape that one clause returns, and never catches everything
+- A handled failure leaves a log line with structured metadata and no personal data; a stored reason is a constant, not an external error text
 
 ### Step 6: Check Development Workflow Conventions
 
@@ -83,6 +87,20 @@ Read full files when needed to understand:
 - Feature-based organization (by domain context, not by technical layer)
 - Behaviour in parent module file, implementations in the matching subdirectory
 - No mixing of contract and implementation in the same module (when the pattern applies)
+
+### Step 8: Check Phoenix, Ecto and Oban Conventions
+
+Only where the diff uses them, against `phoenix-patterns.md` and `ecto-oban-patterns.md`:
+
+- A LiveView module holds `~H` only in `render/1`; its function components sit in a sibling module that does no IO; context calls happen only in the LiveView; callbacks come first
+- Links between LiveViews use `navigate` inside one `live_session`; one `live_session` for each area
+- UI state lives in the URL through `patch` and `handle_params/3`; data that a user enters for a record does not
+- Every form that a user types into has an `id` and a `phx-change`, also while it loads and in a confirm step
+- A list that can pass about 100 rows uses a stream
+- Env vars are read in `config/runtime.exs`, and a required one has no default
+- A migration has explicit `up/0` and `down/0`, uses no schema module, and backfills nothing
+- Oban args have string keys and ids only, and one function on the worker builds them
+- Required keys of params and args are read with `Map.fetch!/2`, not bracket access
 
 ---
 
@@ -107,7 +125,7 @@ Return ONLY this JSON structure:
 
 ### Decision Rules
 
-- **block**: Naming violation, missing `@behaviour`/`@impl true`, hardcoded dependency where a behaviour boundary exists, side effects inside the functional core, monolithic behaviour, process introduced purely for code organization, contract/implementation in the wrong module
+- **block**: Naming violation, missing `@behaviour`/`@impl true`, hardcoded dependency where a behaviour boundary exists, side effects inside the functional core, monolithic behaviour, process introduced purely for code organization, contract/implementation in the wrong module, a broken Phoenix, Ecto or Oban convention from Step 8
 - **pass**: No findings, or only minor deviations in code that doesn't introduce new modules/behaviours/structs
 
 ### Finding Quality

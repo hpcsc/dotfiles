@@ -24,6 +24,7 @@ Before reviewing:
 
 ```bash
 clerk guidelines --only --file testing/caller-patterns.md --file comments.md --file elixir/testing-patterns.md --file testing/patterns.md \
+  --file elixir/phoenix-patterns.md --file elixir/ecto-oban-patterns.md \
   --concept public-api-only --concept what-to-test --concept unit-of-behavior \
   --concept assertions --concept independent-verification --concept test-qualities \
   --concept implementation-detail-tests --concept negative-paths \
@@ -31,7 +32,7 @@ clerk guidelines --only --file testing/caller-patterns.md --file comments.md --f
   --concept caller-quick-reference
 ```
 
-That prints the caller-pattern identification section and Quick Reference (what to assert on for this component type), then each concept above from whichever guideline declares it — the Elixir one first, the language-agnostic set for anything it does not carry. The comment rules come with it, to gate any new or modified comment in the diff. Each `--concept` names a section by the name its guideline declares, so it arrives whatever its heading happens to be called. Read what it prints; do not re-fetch any of it.
+That prints the caller-pattern identification section and Quick Reference (what to assert on for this component type), then each concept above from whichever guideline declares it — the Elixir one first, the language-agnostic set for anything it does not carry. The comment rules come with it, to gate any new or modified comment in the diff. The Phoenix and the Ecto and Oban guidelines arrive whole, for Step 4b. Each `--concept` names a section by the name its guideline declares, so it arrives whatever its heading happens to be called. Read what it prints; do not re-fetch any of it.
 
 If it prints a "Not loaded" section, read it — a concept no loaded guideline declares is reported there rather than silently omitted.
 
@@ -69,6 +70,24 @@ Read the full files to understand context:
 - Empty list / empty map / missing key cases
 - Charlist vs binary mismatches at Erlang interop boundaries
 - Floating-point equality on money/quantities that should use Decimal
+
+### Step 4b: Check Phoenix, Ecto and Oban Correctness
+
+Only where the diff uses them, against `phoenix-patterns.md` and `ecto-oban-patterns.md`:
+
+- An HTTP call, an email or a broadcast inside a transaction or a `Multi.run/3` step; a job that must happen with the change, inserted outside the `Multi`
+- A `Multi` result matched as `{:error, reason}` instead of `{:error, step, value, changes}`
+- A read that decides a write, made before the transaction instead of inside it
+- A check and then an insert where a unique constraint belongs
+- A `handle_event/3` that reads or writes before it checks the permission; a `handle_params/3` or an event that loads a record by id without the scope
+- A query or an external call in the disconnected `mount/3`; an async function that reads `socket.assigns`
+- A secret or personal data in a `phx-value-*` attribute, a `push_event/3` payload or `raw/1`
+- A controller or a worker that bare-matches `{:ok, x} = ...` on a call that can return an error
+- A migration that breaks the running release: a rename, a type change or a removed column that the old code reads; a normal index on a large table; a backfill
+- An Oban `perform/1` that is not safe to repeat, or a path that returns something other than a tagged result
+- A LiveView test that ends before `render_async/1` when the view loads data in the background
+
+Report each as `"severity": "logic"`.
 
 ### Step 5: Check Intent Alignment
 
@@ -181,7 +200,7 @@ Return ONLY this JSON structure:
 | `fidelity` | Step 6b — test won't catch a real defect | Yes |
 | `resilience` | Step 6b — test will break on harmless refactor | Yes |
 | `precision` | Step 6b — failure won't pinpoint the problem | Yes |
-| `logic` | Step 4 — correctness bug in production code | Yes |
+| `logic` | Steps 4 and 4b — correctness bug in production code | Yes |
 | `intent` | Step 5 — changes don't match stated task | Yes |
 | `comment-usage` | Step 8 — comment restates code, narrates task, or could be removed without loss | Yes |
 

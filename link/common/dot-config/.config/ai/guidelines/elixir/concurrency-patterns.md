@@ -81,13 +81,19 @@ A GenServer that `GenServer.call`s itself (directly or through a module function
 
 ### Handle unexpected messages
 
-A GenServer with no catch-all `handle_info/2` crashes on a stray message (e.g., a late `Task` result, a `:DOWN` after demonitor). Add a logging catch-all:
+A GenServer with no catch-all `handle_info/2` crashes on a stray message (e.g., a late `Task` result, a `:DOWN` after demonitor). Add a logging catch-all.
+
+Log the tag of the message, not the message. A message can carry a person's data, such as a struct with a name, a phone number or an email, and `inspect(msg)` writes all of it into the log.
 
 ```elixir
 def handle_info(msg, state) do
-  Logger.warning("unexpected message: #{inspect(msg)}")
+  Logger.warning("unexpected message: #{inspect(message_tag(msg))}")
   {:noreply, state}
 end
+
+defp message_tag(msg) when is_tuple(msg) and tuple_size(msg) > 0 and is_atom(elem(msg, 0)), do: elem(msg, 0)
+defp message_tag(msg) when is_atom(msg), do: msg
+defp message_tag(_msg), do: :other
 ```
 
 ### `send/2` to a dead process silently drops
@@ -180,7 +186,7 @@ When reviewing Elixir code for concurrency issues, check:
 - [ ] No slow I/O inside `handle_call`/`init` (use Task + `GenServer.reply`, or `handle_continue`)
 - [ ] `GenServer.call` timeouts explicit on critical paths; callers handle timeout exits
 - [ ] No self-calls or circular synchronous calls between servers
-- [ ] Catch-all `handle_info/2` present on servers receiving external messages
+- [ ] Catch-all `handle_info/2` present on servers receiving external messages, and it logs the message tag, not `inspect(msg)`
 - [ ] No unbounded `cast` flooding from producers that can outpace the consumer
 - [ ] ETS sequences use atomic ops (`insert_new`, `update_counter`) or a single writer
 - [ ] Agent updates use `get_and_update`, not get-then-update

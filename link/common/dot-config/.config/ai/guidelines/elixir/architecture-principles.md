@@ -52,6 +52,27 @@
 - Unexpected failures (bugs, violated invariants) raise and let the supervisor restart
 - Don't write defensive `try/rescue` around code that should crash; don't crash on input the caller can reasonably send
 
+### 9. `with` Passes the Error Through
+- When every clause returns `{:ok, value}` or `{:error, reason}`, write `with` without an `else`. The error goes back to the caller unchanged, and its reason names the step that failed.
+- Add an `else` only to change a value into the caller's terms, for example a `:error` from `Map.fetch/2` into `{:error, :missing_token}`. Each `else` clause matches a shape that only one clause can return.
+- Never write an `else` that must guess which clause failed, or a catch-all such as `_ -> {:error, :failed}`. It removes the reason. When two clauses return the same bare shape, change it in a private function that the clause calls, so the reason exists before `with` sees it.
+
+```elixir
+# ✅ Good — each step returns its own tagged error, and with passes it through
+with {:ok, account} <- Accounts.fetch(scope, id),
+     {:ok, plan} <- Plans.propose(account, params) do
+  Plans.save(scope, plan)
+end
+
+# ❌ Avoid — the caller cannot tell a missing account from a refused plan
+with {:ok, account} <- Accounts.fetch(scope, id),
+     {:ok, plan} <- Plans.propose(account, params) do
+  Plans.save(scope, plan)
+else
+  _ -> {:error, :failed}
+end
+```
+
 ## Application
 
 These principles work together to create:

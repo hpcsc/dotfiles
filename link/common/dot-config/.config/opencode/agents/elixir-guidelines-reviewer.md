@@ -68,6 +68,7 @@ Read full files when needed to understand:
 - Behaviours are small and focused (no monolithic contracts)
 - New processes (GenServer/Agent) justified by a runtime property (shared state, serialization, fault isolation) — not code organization
 - Expected errors return tagged tuples; no defensive `try/rescue` around code that should crash
+- `with` passes a tagged error through; an `else` only changes a shape that one clause returns, and never catches everything
 
 ### Step 6: Check Development Workflow Conventions
 

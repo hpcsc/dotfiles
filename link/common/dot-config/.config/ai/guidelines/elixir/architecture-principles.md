@@ -73,6 +73,12 @@ else
 end
 ```
 
+### 10. A Handled Failure Leaves a Log Line
+- When code turns an `{:error, reason}` into something else, such as a flash, an empty state, a default, a cancelled job or a `:ok`, it logs the failure with `Logger.warning` or `Logger.error`. Otherwise nothing records that it happened.
+- Put the event and the kind of failure in structured metadata, with the ids that find the record. Never log personal data: no `inspect/1` of a struct, a changeset, params or a message.
+- Store a constant reason, such as `"llm_evaluation_failed"`, never the error text of an external service. The log line carries the detail.
+- Work that can run for minutes logs when it starts, with how many items it has, and when it ends. A log that shows only the result cannot tell a slow run from a stuck one.
+
 ## Application
 
 These principles work together to create:

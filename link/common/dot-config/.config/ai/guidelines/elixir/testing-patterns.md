@@ -307,6 +307,8 @@ defmodule MyApp.Mailer.Fake do
 end
 ```
 
+`send(self(), ...)` reaches the test only when the code under test runs in the test process. Code in a LiveView, a `Task` or an Oban job runs in another process, and `phoenix-patterns.md` § Tests says what to do there.
+
 ### Mox (contract-verified mocks)
 
 Mox requires a behaviour — that is the point: expectations are checked against an explicit contract.

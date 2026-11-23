@@ -1,0 +1,1 @@
+PROJECT RULES. This project keeps its own review rules in the files below, in addition to the guidelines. Read each file before you judge. Where the change breaks one of these rules in a file of your remit, and the rule belongs to your lens, that is a finding: name the file and quote the rule in the claim. A rule that the change does not touch is not a finding.

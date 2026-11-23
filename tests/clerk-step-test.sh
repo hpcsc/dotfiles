@@ -881,7 +881,7 @@ git -C "$RA" switch -qc story 2>/dev/null
 PR=$(cd "$(mktemp -d)" && pwd -P); mkdir -p "$PR/audit-implement/prompts"
 for f in scope-open scope-rules review-open review-rules finding-contract lens-semantic \
          lens-guidelines lens-tests lens-concurrency lens-performance lens-security lens-deliverables \
-         precedents dedupe-open \
+         precedents project-rules dedupe-open \
          dedupe-rules dedupe-output refute-open refute-file-rule refute-runtime \
          refute-quality report-open report-rules report-tail regrade mechanical \
          mechanical-tail mutants propose kills; do printf 'FRAGMENT %s\n' "$f" > "$PR/audit-implement/prompts/$f.md"; done
@@ -1574,6 +1574,31 @@ P=$(lens_prompt "$(run "$RQ" audit record --phase scope --results "$SCOPE_Q")" r
 eq "a branch with no breakdown gets the files given with --precedent, and names no breakdown" "true|false" \
    "$(holds "$P" '  lib/x.go: lines 3-7, line 9')|$(holds "$P" 'The breakdown is')"
 rm -f "$SCOPE_P" "$REV_P" "$SCOPE_Q"
+
+# --------------------------------------------------------------------------------
+printf '\naudit project rules — the lenses that judge rules get the repo'"'"'s own review files\n'
+
+RR=$(new_repo)
+mkdir -p "$RR/lib" "$RR/tasks" "$RR/docs"
+printf '# Review\n' > "$RR/docs/review.md"
+printf '{"project_guidelines": ["docs/review.md"]}\n' > "$RR/tasks/clerk.json"
+seq 1 5 > "$RR/lib/x.go"; commit_all "$RR" "Add x"
+git -C "$RR" switch -qc work
+printf 'package lib\n' > "$RR/lib/y.go"; printf 'package lib\n' > "$RR/lib/y_test.go"; commit_all "$RR" "Add y"
+SCOPE_R=$(mktemp)
+jq -n --arg b "$(git -C "$RR" rev-parse main)" --arg h "$(git -C "$RR" rev-parse HEAD)" \
+  '{base: $b, head: $h, summary: "s", files: ["lib/y.go", "lib/y_test.go"], languages: ["Go"],
+    by_language: [{language: "Go", files: ["lib/y.go", "lib/y_test.go"]}],
+    signals: {tests_changed: true, concurrency: true, performance: false, security: true, design: false}}' >| "$SCOPE_R"
+run "$RR" audit begin --base main >/dev/null 2>&1
+eq "begin keeps the repo's review files with the round's arguments" "docs/review.md" \
+   "$(run "$RR" audit status | jq -r '.live.args.project_guidelines | join(",")')"
+N=$(run "$RR" audit record --phase scope --results "$SCOPE_R")
+eq "the semantic, guidelines and security lenses get them, and the others do not" \
+   "review:semantic:Go,review:guidelines:Go,review:security" \
+   "$(printf '%s' "$N" | jq -r '[.next.spawn[] | select(.prompt | contains("FRAGMENT project-rules")) | .id] | join(",")')"
+eq "with each file named" "true" "$(holds "$(lens_prompt "$N" review:semantic:Go)" '  docs/review.md')"
+rm -f "$SCOPE_R"
 
 # --------------------------------------------------------------------------------
 printf '\nthe audit as it happens — a round is watchable, not a wait with a number\n'

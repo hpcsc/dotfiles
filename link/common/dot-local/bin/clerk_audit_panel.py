@@ -257,10 +257,12 @@ def _range_text(r):
 
 
 def build_panel(scope, prompts, *, fixed_files=None, lenses_override=None,
-                request="", brief="", recheck=(), test_commands=None, precedents=(), breakdown=None):
+                request="", brief="", recheck=(), test_commands=None, precedents=(), breakdown=None,
+                project_guidelines=()):
     """(lenses, not_run) for this diff. `lenses` are dicts the caller spawns verbatim."""
     ctxb = _PromptCtx(scope, prompts, request, brief, recheck, test_commands or {},
-                      precedents=precedents, breakdown=breakdown)
+                      precedents=precedents, breakdown=breakdown,
+                      project_guidelines=project_guidelines)
     precedent_paths = [p["path"] for p in precedents or []]
     languages = [canonical_lang(l) for l in (scope.get("languages") or ["Generic"])]
     primary = languages[0] if languages else "Generic"
@@ -584,11 +586,13 @@ class _PromptCtx:
     """Assembles every prompt from the shared fragments. One instance per phase call, so
     the intent, recheck and mechanical blocks are built once and reused across lenses."""
 
-    def __init__(self, scope, prompts, request, brief, recheck, test_commands, precedents=(), breakdown=None):
+    def __init__(self, scope, prompts, request, brief, recheck, test_commands, precedents=(), breakdown=None,
+                 project_guidelines=()):
         self.scope, self.P = scope, prompts
         self.request, self.brief, self.recheck = request, brief, list(recheck or [])
         self.test_commands = test_commands
         self.precedents, self.breakdown = list(precedents or []), breakdown
+        self.project_guidelines = list(project_guidelines or [])
 
     def _p(self, key):
         return self.P.get(key, f"<!-- missing prompt fragment: {key} -->")
@@ -735,12 +739,18 @@ class _PromptCtx:
                  if self.breakdown else "")
         return self._p("precedents") + "\n\n" + where + "\n".join(rows) + "\n\n"
 
+    def project_block(self):
+        if not self.project_guidelines:
+            return ""
+        rows = "\n".join(f"  {p}" for p in self.project_guidelines)
+        return self._p("project-rules") + "\n" + rows + "\n\n"
+
     def contract(self):
         return "\n\n" + self._p("finding-contract")
 
     def semantic(self, lang, remit):
-        return (self.preamble(remit) + self.precedent_block() + self.kills() + self._p("lens-semantic")
-                + self.contract())
+        return (self.preamble(remit) + self.precedent_block() + self.project_block() + self.kills()
+                + self._p("lens-semantic") + self.contract())
 
     def tests(self, lang, remit):
         return (self.preamble(remit) + self.precedent_block() + self.mutants() + self.kills()
@@ -749,7 +759,7 @@ class _PromptCtx:
                 + self.contract())
 
     def guidelines(self, lang, remit):
-        return (self.preamble(remit)
+        return (self.preamble(remit) + self.project_block()
                 + fill(self._p("lens-guidelines"),
                        {"comments_guide": COMMENTS_GUIDE, "naming_guide": NAMING_GUIDE,
                         "reading": ", ".join(LANG[lang]["reading"]), "disclosure": DISCLOSURE})
@@ -763,7 +773,9 @@ class _PromptCtx:
                 + self._p("lens-deliverables") + self.contract())
 
     def specialist(self, kind):
-        return (self.preamble(None) + self.precedent_block() + (self.kills() if kind == "concurrency" else "")
+        return (self.preamble(None) + self.precedent_block()
+                + (self.project_block() if kind == "security" else "")
+                + (self.kills() if kind == "concurrency" else "")
                 + self._p(f"lens-{kind}") + self.contract())
 
     def dedupe(self, findings):

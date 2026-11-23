@@ -424,6 +424,7 @@ def audit_begin(ctx, aud, o):
                          (ctx.prepare.get("test_commands") or {}),
         "breakdown": str(tasks_file) if tasks_file else None,
         "precedents": panel.group_precedents(from_options + record_precedents(record)),
+        "project_guidelines": ctx.prepare.get("project_guidelines") or [],
     }
     prior = None
     if aud.get("rounds"):
@@ -728,7 +729,8 @@ def audit_next(ctx, aud, o):
         lenses, not_run = panel.build_panel(
             lv["scope"], prompts, fixed_files=a["fixed_files"], lenses_override=a["lenses"],
             request=a["request"], brief=a["brief"], recheck=a["recheck"],
-            test_commands=a["test_commands"], precedents=precedents, breakdown=a.get("breakdown"))
+            test_commands=a["test_commands"], precedents=precedents, breakdown=a.get("breakdown"),
+            project_guidelines=a.get("project_guidelines") or [])
         lv["not_run"], lv["precedents"] = not_run + held_back, precedents
         if lv["scope"].get("mutants_reason") and not lv["scope"].get("mutants_ran"):
             lv["not_run"].append(f"mutants — {lv['scope']['mutants_reason']}")

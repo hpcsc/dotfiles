@@ -85,8 +85,8 @@ Write the minimum production code to make the tests pass.
 
 **Architecture rules** (from `architecture-principles.md`):
 - Functional core, imperative shell — domain logic in pure functions, side effects at edges
-- Depend on behaviours, not concrete modules
-- Inject implementations via arguments/options or config at the composition root
+- A behaviour only at a boundary (a vendor, HTTP, email, a file store, the clock) or where more than one real implementation exists; call every other module directly
+- At a boundary, inject the implementation via arguments/options or config at the composition root
 - Small, focused behaviours (Role Behaviour pattern)
 - Processes only for runtime properties (state, serialization, fault isolation) — never for code organization
 - Tagged tuples for expected errors; raise and let it crash for bugs

@@ -11,7 +11,12 @@ Examples:
 - ✅ `Provisioning`, `Billing`, `EventStream`, `Mailer`
 - ❌ `MailerManager`, `HandlerHelper`, `Utils`
 
-### 2. Define the Behaviour in the Parent Module
+### 2. Decide Whether It Is a Boundary
+Most components are not. A context, a domain module, a schema or a validator is a plain module: write it, call it directly, and go on to *When Organizing Code*.
+
+Steps 3 to 7 apply only when the component talks to something outside the app (a vendor, HTTP, email, a file store, the clock, randomness), or when more than one real implementation exists today. See `architecture-principles.md` principle 3.
+
+### 3. Define the Behaviour in the Parent Module
 The capability is the parent module; it holds the contract and (optionally) the public API that dispatches to the configured implementation.
 
 ```elixir
@@ -24,7 +29,7 @@ defmodule MyApp.Mailer do
 end
 ```
 
-### 3. Create Implementation Submodules
+### 4. Create Implementation Submodules
 Separate implementations from the contract, one submodule per implementation, named for what it is or how it works.
 
 ```
@@ -35,7 +40,7 @@ lib/my_app/
     └── fake.ex        # Test double
 ```
 
-### 4. Declare Compliance
+### 5. Declare Compliance
 `@behaviour` plus `@impl true` on every callback — the compiler verifies the contract.
 
 ```elixir
@@ -47,7 +52,7 @@ defmodule MyApp.Mailer.SMTP do
 end
 ```
 
-### 5. Create Test Doubles in the Implementation Subpackage
+### 6. Create Test Doubles in the Implementation Subpackage
 Test doubles and real implementations co-located, both implementing the same behaviour.
 
 ```elixir
@@ -70,7 +75,7 @@ For contract-verified mocks, define the Mox mock against the same behaviour:
 Mox.defmock(MyApp.Mailer.Mock, for: MyApp.Mailer)
 ```
 
-### 6. Inject the Implementation
+### 7. Inject the Implementation
 Pass the module as an option for per-call injection, or configure it per environment:
 
 ```elixir
@@ -123,10 +128,11 @@ mix dialyzer                        # type checks (when the project uses Dialyze
 
 When creating new components, verify:
 - [ ] Module name is a domain noun (not `Manager`, `Helper`, `Utils`)
-- [ ] Behaviour lives in the parent module; implementations in submodules with descriptive names
+- [ ] A behaviour only at a boundary, or where more than one real implementation exists; no behaviour with one implementation and no fake
+- [ ] At a boundary: the behaviour lives in the parent module, and the implementations in submodules with descriptive names
 - [ ] Every callback implementation marked `@impl true`
-- [ ] Implementation selected via config or injected argument, not hardcoded
-- [ ] Test doubles co-located with real implementations (or Mox mock defined against the behaviour)
+- [ ] At a boundary: the implementation is selected via config or an injected argument, not hardcoded
+- [ ] At a boundary: test doubles co-located with real implementations (or a Mox mock defined against the behaviour)
 - [ ] Primary struct typed as `t()`
 - [ ] No `@moduledoc`, and a `@doc` only where `comments.md` keeps a comment
 - [ ] `mix format` and `mix compile --warnings-as-errors` clean
@@ -139,10 +145,11 @@ lib/my_app/
 ├── provisioning.ex             # Context: public API for the domain
 ├── provisioning/
 │   ├── request.ex              # Domain struct
-│   ├── validator.ex            # MyApp.Provisioning.Validator behaviour
-│   └── validator/
-│       ├── policy.ex           # Real validator implementation
-│       └── fake.ex             # Fake validator for testing
+│   ├── validator.ex            # Plain module: the domain rules, called directly
+│   ├── provider.ex             # MyApp.Provisioning.Provider behaviour: the vendor's API
+│   └── provider/
+│       ├── http.ex             # Real implementation, over HTTP
+│       └── fake.ex             # Fake for tests
 test/my_app/
 └── provisioning_test.exs       # Tests through the context's public API
 ```

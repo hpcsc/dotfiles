@@ -12,10 +12,11 @@
 - Side effects (Repo calls, HTTP, message publishing) happen at the edges, in thin orchestrating modules
 - Pure core functions are trivially testable without doubles; only the shell needs them
 
-### 3. Dependency Inversion via Behaviours
-- High-level modules depend on behaviours (contracts), not concrete modules
-- Behaviours are defined by consuming layers for external dependencies
-- Implementations declare `@behaviour` and are selected at the composition root
+### 3. Behaviours Only at a Boundary
+- A module gets a behaviour where it talks to something outside the app: a vendor, HTTP, email, a file store, the clock, randomness. A module also gets one where more than one real implementation exists today, such as a set of tools or rules
+- At a boundary, the consumer depends on the behaviour, and the composition root selects the implementation. The fake for tests is the second implementation, so the behaviour is not a guess
+- Every other module is a plain module that callers call directly: a context, a domain module, a schema, a validator. Its tests go through its public functions, with the database sandbox where it reads or writes
+- A behaviour with one implementation and no fake is speculative generality. Remove it and call the module
 
 ### 4. Single Responsibility Principle (SRP)
 - Each context owns one well-defined domain responsibility
@@ -29,17 +30,19 @@
 
 **Two Approaches:**
 - **Provider-Defined**: module defines a behaviour for pluggable implementations (e.g., `MyApp.EventStream`, `MyApp.Mailer`)
-- **Consumer-Defined**: consumer defines a behaviour for only what it needs (e.g., wrapping the Stripe SDK, testing seams)
+- **Consumer-Defined**: consumer defines a behaviour for only what it needs (e.g., wrapping the Stripe SDK)
 
 **Rule of Thumb:**
 - Building reusable infrastructure → provider-defined behaviour
 - Consuming external dependencies → consumer-defined (role) behaviour
 - In doubt → start with consumer-defined (easier to refactor later)
+- Both apply only where principle 3 gives a module a behaviour
 
 ### 6. Dependency Injection
+These apply to a boundary from principle 3. A plain module needs no injection.
 - Pass the implementing module as an argument or option (`mailer: MyApp.Mailer.Fake`), or
 - Resolve it from config at the composition root (`Application.compile_env(:my_app, :mailer, MyApp.Mailer.SMTP)`)
-- Never hardcode a concrete implementation deep inside domain logic
+- Never call the real implementation of a boundary from domain logic; go through its behaviour
 - Avoid mutating `Application` env in tests — inject per call instead
 
 ### 7. Processes Are Runtime Concerns, Not Code Organization

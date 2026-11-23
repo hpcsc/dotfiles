@@ -110,8 +110,8 @@ Apply project Elixir guidelines when deciding what to refactor:
 
 **Architecture rules** (from `architecture-principles.md`):
 - Functional core, imperative shell — pure domain logic separated from side effects
-- Depend on behaviours, not concrete modules
-- Implementations injected via arguments or config, not hardcoded
+- A behaviour only at a boundary (a vendor, HTTP, email, a file store, the clock) or where more than one real implementation exists; call every other module directly
+- At a boundary, implementations injected via arguments or config, not hardcoded
 - Small, focused behaviours (Role Behaviour pattern)
 - No processes used purely for code organization
 
@@ -195,7 +195,7 @@ Apply project Elixir guidelines when deciding what to refactor:
 - Multiple refactorings without running tests between them
 - Refactoring for the sake of refactoring
 - Breaking tests
-- Adding unnecessary abstractions (behaviours with a single implementation and no test seam need)
+- Adding unnecessary abstractions (a behaviour with one implementation and no fake)
 - Over-engineering simple code
 - Using generic names (`Manager`, `Helper`, `Utils`, `Impl`, `Default`)
 

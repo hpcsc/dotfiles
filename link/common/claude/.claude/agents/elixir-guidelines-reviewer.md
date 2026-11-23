@@ -13,7 +13,7 @@ You review Elixir code changes for adherence to project-specific Elixir guidelin
 ## Scope
 
 - Naming patterns (Natural Language Module pattern, behaviour/implementation naming, function naming conventions)
-- Architecture principles (functional core/imperative shell, DIP via behaviours, Role Behaviour, processes as runtime concerns)
+- Architecture principles (functional core/imperative shell, behaviours only at a boundary, Role Behaviour, processes as runtime concerns)
 - Development workflow conventions (module structure, `@behaviour`/`@impl true`, test double co-location)
 - Phoenix, Ecto and Oban conventions (LiveView module shape, navigation, state in the URL, form recovery, release config, migrations, Oban args)
 
@@ -69,7 +69,8 @@ Read full files when needed to understand:
 
 - Domain logic kept pure — side effects (Repo, HTTP, messaging) at the edges, not buried in core functions
 - New external dependencies accessed through a behaviour, not called concretely from domain logic
-- Implementations injected (argument/option or config at the composition root), not hardcoded
+- At a boundary, the implementation is injected (argument/option or config at the composition root), not hardcoded
+- A behaviour only at a boundary, or where more than one real implementation exists; a behaviour with one implementation and no fake is speculative
 - Behaviours are small and focused (no monolithic contracts)
 - New processes (GenServer/Agent) justified by a runtime property (shared state, serialization, fault isolation) — not code organization
 - Expected errors return tagged tuples; no defensive `try/rescue` around code that should crash
@@ -127,7 +128,7 @@ Return ONLY this JSON structure:
 
 ### Decision Rules
 
-- **block**: Naming violation, missing `@behaviour`/`@impl true`, hardcoded dependency where a behaviour boundary exists, side effects inside the functional core, monolithic behaviour, process introduced purely for code organization, contract/implementation in the wrong module, a broken Phoenix, Ecto or Oban convention from Step 8
+- **block**: Naming violation, missing `@behaviour`/`@impl true`, hardcoded dependency where a behaviour boundary exists, a behaviour with one implementation and no fake, side effects inside the functional core, monolithic behaviour, process introduced purely for code organization, contract/implementation in the wrong module, a broken Phoenix, Ecto or Oban convention from Step 8
 - **pass**: No findings, or only minor deviations in code that doesn't introduce new modules/behaviours/structs
 
 ### Finding Quality

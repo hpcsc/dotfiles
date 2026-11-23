@@ -93,7 +93,9 @@ Every map has `title` (the breadcrumb text) and may have `intro` and `node`.
 { title, node, intro, w: 1100, h: 730,
   boxes: [{ id, node, x, y, w, h, color, kicker, label, sub }],  // sub: up to 3 lines with "\n"
   edges: [{ from, to, label, both, dash, a: [x, y], b: [x, y], lo: [dx, dy] }],
-  zones: [{ id, x, y, w, h, label }] }
+  zones: [{ id, x, y, w, h, label }],
+  tourIntro: "…",                                             // optional
+  tour: [{ text, on: [boxOrZoneIds], move: ["from>to"], sub: { boxId: "line\nline" } }] }
 ```
 
 Use them for the root and for any level whose layout carries meaning (producers → storage → consumers). Rules that keep them readable:
@@ -103,6 +105,14 @@ Use them for the root and for any level whose layout carries meaning (producers 
 - Labels are short verbs or protocols: `HTTPS`, `enqueue`, `webhooks`. `lo` moves a label off a crossing.
 - An edge can end at a zone: give the zone an `id`.
 - `check.js` fails on overlapping boxes, boxes outside the drawing, and lines too long for their box.
+
+A `tour` plays, step by step, the order in which work moves across the map. The map gets Previous, Next and Play buttons, and the text of each step above the drawing.
+
+- `on` lights the boxes and zones of the step and dims the other boxes.
+- `move` lights an edge and sends a dot along it, from the first id to the second, in either direction of the edge. For a reader who asks for reduced motion, the edge stays lit and the dot does not show.
+- `sub` replaces the sub text of a box for the step, to show a count or a state that changes, for example `1 of 2 slots used`.
+- 4 to 12 steps. `text` is one or two sentences, and can link with `[[id]]`. `tourIntro` shows before the first step.
+- Only a hand-placed map can have a tour. `check.js` fails on an id that is not on the map, a move with no edge, and a sub that does not fit its box.
 
 ### Generated maps
 

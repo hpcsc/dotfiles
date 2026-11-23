@@ -83,6 +83,24 @@ for (const id of Object.keys(A.maps)) {
       if (54 + 15 * (lines - 1) + 6 > b.h) warn(`map ${id}`, `box ${b.id}: ${lines} lines need more height than ${b.h}`);
     }
   }
+  if (M.tour && M.curved) warn(`map ${id}`, "has a tour, but only a hand-placed map can have one");
+  if (M.tour && !M.curved) M.tour.forEach((s, i) => {
+    const where = `map ${id} tour step ${i + 1}`;
+    if (!s.text) warn(where, "has no text");
+    (s.on || []).forEach(x => { if (!ids.has(x)) warn(where, `lights ${x}, which is not a box or a zone of this map`); });
+    (s.move || []).forEach(k => {
+      const [a, b] = k.split(">");
+      if (!M.edges.some(e => (e.from === a && e.to === b) || (e.from === b && e.to === a))) warn(where, `moves along ${k}, which is not an edge of this map`);
+    });
+    for (const [bid, sub] of Object.entries(s.sub || {})) {
+      const b = M.boxes.find(x => x.id === bid);
+      if (!b) { warn(where, `changes the sub of ${bid}, which is not a box of this map`); continue; }
+      const lines = sub.split("\n");
+      lines.forEach(l => { if (l.length * 6.3 > b.w - 16) warn(where, `box ${bid}: the line "${l}" is too long`); });
+      if (54 + 15 * (lines.length - 1) + 6 > b.h) warn(where, `box ${bid}: ${lines.length} lines need more height than ${b.h}`);
+    }
+    try { T.drawMap(M, s); } catch (e) { warn(where, `does not draw: ${e.message}`); }
+  });
 }
 
 /* 4. sections, and every tab of every tabs block */

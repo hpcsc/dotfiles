@@ -84,6 +84,13 @@ window.ATLAS = {
       ] },
     jobs: { title: "Background jobs", node: "m.jobs", w: 1000, h: 330, intro: "Producers insert jobs. Each queue runs its workers. Click a queue to see what starts its workers.",
       zones: [{ id: "queues", x: 520, y: 16, w: 460, h: 290, label: "queues" }],
+      tourIntro: "Play the steps to follow one ChargeOrder job from the insert to the queue.",
+      tour: [
+        { text: "[[x.orders]] inserts a ChargeOrder job in the same transaction as the order.", on: ["prod", "db"], move: ["prod>db"], sub: { db: "1 row is available" } },
+        { text: "The `:billing` queue has a free slot, so it fetches the row and runs [[w.charge]].", on: ["db", "q1"], move: ["db>queues"], sub: { q1: "1 of 2 slots used" } },
+        { text: "When the capture succeeds, the job enqueues [[w.receipt]] on `:mailers`.", on: ["q1", "q2"], sub: { q2: "1 of 3 slots used" } },
+        { text: "On its schedule, the cron plugin inserts its jobs in the same table.", on: ["cron", "db"], move: ["cron>db"] },
+      ],
       boxes: [
         bx("cron", "o.cron", 20, 30, 220, 76, "jobs", "plugin", "Cron plugin", "2 entries"),
         bx("prod", "m.core", 20, 150, 220, 76, "core", "app", "Core modules", "enqueue in the\nsame transaction"),

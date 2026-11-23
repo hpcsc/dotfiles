@@ -307,6 +307,22 @@ svg.map .edge.dash path { stroke-dasharray: 4 4; }
 svg.map marker path { fill: var(--faint); }
 svg.map .zone rect { fill: none; stroke: var(--line); stroke-dasharray: 2 4; }
 svg.map .zone text { fill: var(--faint); font-size: 10.5px; font-weight: 600; letter-spacing: 0.1em; }
+.tour { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 10px 14px; margin: 0 0 12px; }
+.tour-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tour-top .sp { flex: 1; }
+.tour-no { font-family: var(--f-mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tour-text { margin: 6px 0 0; max-width: 760px; min-height: 2.9em; }
+.tour.off .tour-text { color: var(--muted); min-height: 0; }
+svg.map .box.dim, svg.map .edge.dim, svg.map .elabel.dim { opacity: 0.28; }
+svg.map .box.lit rect.bg { stroke: var(--c); stroke-width: 2.5; }
+svg.map .edge.lit path:not(.hit) { stroke: var(--ink); stroke-width: 2; }
+svg.map marker.lit path { fill: var(--ink); }
+svg.map .elabel.lit text { fill: var(--ink); font-weight: 600; }
+svg.map .zone.lit rect { stroke: var(--ink); stroke-dasharray: none; }
+svg.map .tdot { fill: var(--focus); }
+@media (prefers-reduced-motion: no-preference) {
+  svg.map .box, svg.map .edge, svg.map .elabel { transition: opacity 0.25s; }
+}
 
 /* steps (lifecycle) */
 .steps { list-style: none; margin: 0; padding: 0; display: grid; }
@@ -686,8 +702,9 @@ svg.cron .axis { stroke: var(--line); }
     const t = b.map || A.nodeMaps[b.node];
     return t && t !== M.id && A.maps[t] ? t : null;
   }
-  function drawMap(M) {
+  function drawMap(M, T = tourStep(M)) {
     const look = Object.fromEntries([...M.boxes, ...(M.zones || []).filter(z => z.id)].map(b => [b.id, b]));
+    const on = new Set(T?.on || []), moves = (T?.move || []).map(k => k.split(">")), subs = T?.sub || {}, still = reduceMotion();
     const clip = (b, tx, ty) => {
       const cx = b.x + b.w / 2, cy = b.y + b.h / 2, dx = tx - cx, dy = ty - cy;
       const s = Math.min(dx === 0 ? Infinity : (b.w / 2) / Math.abs(dx), dy === 0 ? Infinity : (b.h / 2) / Math.abs(dy));
@@ -717,18 +734,21 @@ svg.cron .axis { stroke: var(--line); }
         d = `M${f1(p1[0])},${f1(p1[1])} L${f1(p2[0])},${f1(p2[1])}`;
         mx = (p1[0] + p2[0]) / 2 + (e.lo?.[0] || 0); my = (p1[1] + p2[1]) / 2 + (e.lo?.[1] || 0);
       }
+      const fwd = moves.some(([x, y]) => x === e.from && y === e.to), rev = moves.some(([x, y]) => x === e.to && y === e.from);
+      const lit = fwd || rev, cls = T ? (lit ? "lit" : "dim") : "", mk = lit ? "url(#ahl)" : "url(#ah)";
       if (e.label && (!M.curved || (M.gap >= 60 && e.label.length <= 16))) {
         const lw = e.label.length * 5.6 + 10;
-        if (free([mx - lw / 2, my - 8, mx + lw / 2, my + 7])) labels += `<g class="elabel"><rect x="${f1(mx - lw / 2)}" y="${f1(my - 8)}" width="${f1(lw)}" height="15" rx="3"/><text x="${f1(mx)}" y="${f1(my + 3.5)}" text-anchor="middle">${esc(e.label)}</text></g>`;
+        if (free([mx - lw / 2, my - 8, mx + lw / 2, my + 7])) labels += `<g class="elabel ${cls}"><rect x="${f1(mx - lw / 2)}" y="${f1(my - 8)}" width="${f1(lw)}" height="15" rx="3"/><text x="${f1(mx)}" y="${f1(my + 3.5)}" text-anchor="middle">${esc(e.label)}</text></g>`;
       }
       const tip = e.label ? `<title>${esc((byId.get(a.node)?.short || a.label) + " → " + (byId.get(b.node)?.short || b.label) + ": " + e.label)}</title>` : "";
-      return `<g class="edge ${e.dash ? "dash" : ""}"><path class="hit" d="${d}">${tip}</path><path d="${d}" marker-end="url(#ah)" ${e.both ? 'marker-start="url(#ah)"' : ""}/></g>`;
+      const dot = lit && !still ? `<circle class="tdot" r="4.5"><animateMotion dur="1.5s" repeatCount="indefinite" path="${d}"${fwd ? "" : ' keyPoints="1;0" keyTimes="0;1" calcMode="linear"'}/></circle>` : "";
+      return `<g class="edge ${e.dash ? "dash" : ""} ${cls}"><path class="hit" d="${d}">${tip}</path><path d="${d}" marker-end="${mk}" ${e.both ? `marker-start="${mk}"` : ""}/>${dot}</g>`;
     }).join("");
-    const zones = (M.zones || []).map(z => `<g class="zone"><rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="12"/><text x="${z.x + 12}" y="${z.y + 18}">${esc(z.label.toUpperCase())}</text></g>`).join("");
+    const zones = (M.zones || []).map(z => `<g class="zone ${on.has(z.id) ? "lit" : ""}"><rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="12"/><text x="${z.x + 12}" y="${z.y + 18}">${esc(z.label.toUpperCase())}</text></g>`).join("");
     const heads = (M.heads || []).map(h => `<text class="head" x="${f1(h.x)}" y="24">${esc(h.text.toUpperCase())}</text>`).join("");
     const boxes = M.boxes.map(b => {
       const t = drillTarget(M, b);
-      const lines = (b.sub || "").split("\n");
+      const lines = (subs[b.id] ?? b.sub ?? "").split("\n"), lit = T ? (on.has(b.id) ? "lit" : "dim") : "";
       const attr = t ? `data-drill="${t}" data-box="${esc(b.id)}" aria-label="${esc(b.label)}: open its map"` : `data-node="${b.node}" aria-label="${esc(b.label)}: open details"`;
       const kids = t ? getMap(t).boxes.length : 0, tag = t ? kids + " PARTS ›" : "";
       const maxKick = Math.max(4, Math.floor((b.w - 22 - (t ? tag.length * 6.4 + 10 : 0)) / 6.6));
@@ -742,7 +762,7 @@ svg.cron .axis { stroke: var(--line); }
         const ox = x0 + (tw - C.w * k) / 2, oy = y0 + (th - C.h * k) / 2;
         mini = `<g class="mini"><rect class="mf" x="${f1(x0)}" y="${f1(y0)}" width="${tw}" height="${th}" rx="3"/>${C.boxes.map(c => `<rect class="mb" x="${f1(ox + c.x * k)}" y="${f1(oy + c.y * k)}" width="${f1(Math.max(1.4, c.w * k))}" height="${f1(Math.max(1.4, c.h * k))}" rx="0.6" style="--c:var(--c-${c.color})"/>`).join("")}</g>`;
       }
-      return `<g class="box ${t ? "drill" : ""}" ${attr} data-hnode="${b.node}" tabindex="0" role="button" style="--c:var(--c-${b.color})">
+      return `<g class="box ${t ? "drill" : ""} ${lit}" ${attr} data-hnode="${b.node}" tabindex="0" role="button" style="--c:var(--c-${b.color})">
         <rect class="bg" x="${f1(b.x)}" y="${f1(b.y)}" width="${b.w}" height="${b.h}" rx="8"/>
         <rect class="band" x="${f1(b.x + 1)}" y="${f1(b.y + 1)}" width="${b.w - 2}" height="18" rx="7"/>
         <text class="k" x="${f1(b.x + 10)}" y="${f1(b.y + 13.5)}">${esc(kick)}</text>${t ? `<text class="dt" x="${f1(b.x + b.w - 10)}" y="${f1(b.y + 13.5)}" text-anchor="end">${tag}</text>` : ""}
@@ -751,7 +771,15 @@ svg.cron .axis { stroke: var(--line); }
       </g>`;
     }).join("");
     return `<div class="map-wrap"><div class="map-clip"><svg class="map" viewBox="0 0 ${M.w} ${f1(M.h)}" role="group" aria-label="${esc(M.title)} map">
-      <defs>${marker("ah")}</defs>${zones}${heads}${edges}${boxes}${labels}</svg></div></div>`;
+      <defs>${marker("ah")}${marker("ahl", "lit")}</defs>${zones}${heads}${edges}${boxes}${labels}</svg></div></div>`;
+  }
+  function tourHtml(M) {
+    if (!M.tour) return "";
+    const T = tourStep(M), n = M.tour.length, i = T ? tour.step : -1;
+    return `<div class="tour ${T ? "" : "off"}"><div class="tour-top"><span class="tour-no">${T ? `Step ${i + 1} of ${n}` : `${n} steps`}</span><span class="sp"></span>
+      <button class="mbtn" data-tour="-1" ${i > 0 ? "" : "disabled"}>Previous</button><button class="mbtn" data-tour="1" ${i < n - 1 ? "" : "disabled"}>Next</button>
+      <button class="mbtn" data-tour-play>${tour.timer ? "Pause" : "Play"}</button>${T ? `<button class="mbtn" data-tour-off>Show the whole map</button>` : ""}</div>
+      <p class="tour-text" aria-live="polite">${fmt(T ? T.text : M.tourIntro || "Play the steps to see how the work moves across this map.")}</p></div>`;
   }
   let mapPath = [{ id: "root" }];
   function mapHtml() {
@@ -764,7 +792,7 @@ svg.cron .axis { stroke: var(--line); }
       <span class="map-key" aria-hidden="true"><svg width="26" height="18" viewBox="0 0 26 18"><rect class="mf" x="0.5" y="0.5" width="25" height="17" rx="3"/><rect x="3.5" y="3.5" width="6" height="4" rx="0.8"/><rect x="11.5" y="3.5" width="6" height="4" rx="0.8"/><rect x="3.5" y="10.5" width="6" height="4" rx="0.8"/><rect x="11.5" y="10.5" width="11" height="4" rx="0.8"/></svg>a map in the corner opens it</span>
       <button class="mbtn" data-map-up ${mapPath.length > 1 ? "" : "disabled"}>Up a level</button>
       ${M.node ? `<button class="mbtn" data-card="${M.node}">About ${esc(M.title)}</button>` : ""}</div>
-      <p class="map-intro">${fmt(M.intro || "")}</p>${drawMap(M)}`;
+      <p class="map-intro">${fmt(M.intro || "")}</p>${tourHtml(M)}${drawMap(M)}`;
   }
   const originOf = (M, id) => {
     const b = M.boxes.find(x => x.id === id);
@@ -774,6 +802,7 @@ svg.cron .axis { stroke: var(--line); }
     const box = $("#mapbox");
     if (!box) return;
     closeCard();
+    resetTour();
     box.innerHTML = mapHtml();
     const svg = box.querySelector("svg.map");
     if (anim && svg) { svg.style.transformOrigin = origin; svg.classList.add(anim); }
@@ -791,6 +820,42 @@ svg.cron .axis { stroke: var(--line); }
     const from = mapPath[i + 1].from;
     mapPath = mapPath.slice(0, i + 1);
     paintMap("zout", originOf(getMap(mapPath[mapPath.length - 1].id), from));
+  }
+
+  /* ---------- map tours ---------- */
+  let tour = { map: null, step: -1, timer: 0 };
+  const reduceMotion = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const currentMap = () => getMap(mapPath[mapPath.length - 1].id);
+  const stopTourTimer = () => { clearInterval(tour.timer); tour.timer = 0; };
+  const resetTour = () => { stopTourTimer(); tour = { map: null, step: -1, timer: 0 }; };
+  function tourStep(M) {
+    return M.tour && tour.map === M.id && tour.step >= 0 ? M.tour[tour.step] : null;
+  }
+  function repaintTour() {
+    const box = $("#mapbox");
+    if (!box) return;
+    const f = document.activeElement?.closest?.("#mapbox [data-tour], #mapbox [data-tour-play], #mapbox [data-tour-off]");
+    const sel = f?.dataset.tour ? `[data-tour="${f.dataset.tour}"]` : f ? "[data-tour-play]" : null;
+    box.innerHTML = mapHtml();
+    if (sel) { const el = box.querySelector(sel); (el && !el.disabled ? el : box.querySelector("[data-tour-play]"))?.focus({ preventScroll: true }); }
+  }
+  function setTour(step) {
+    const M = currentMap();
+    if (!M.tour) return;
+    tour.map = M.id;
+    tour.step = step < 0 ? -1 : Math.min(step, M.tour.length - 1);
+    repaintTour();
+  }
+  function moveTour(by) {
+    stopTourTimer();
+    setTour(Math.max(0, tour.step + by));
+  }
+  function toggleTour() {
+    const M = currentMap(), last = M.tour.length - 1;
+    if (tour.timer) { stopTourTimer(); repaintTour(); return; }
+    const from = tour.step < 0 || tour.step >= last ? 0 : tour.step;
+    tour.timer = setInterval(() => { const next = tour.step + 1; if (next >= last) stopTourTimer(); setTour(next); }, 3600);
+    setTour(from);
   }
 
   /* ---------- blocks ---------- */
@@ -1060,6 +1125,7 @@ svg.cron .axis { stroke: var(--line); }
     const h = location.hash.replace(/^#/, "");
     section = A.sections.find(s => s.id === h) || A.sections[0];
     stopPlay();
+    resetTour();
     closeCard();
     rail.querySelectorAll("a").forEach(a => a.classList.toggle("on", a.dataset.sec === section.id));
     view.innerHTML = renderSection(section);
@@ -1120,6 +1186,10 @@ svg.cron .axis { stroke: var(--line); }
     const cr = e.target.closest("[data-crumb]");
     if (cr) { up(+cr.dataset.crumb); return; }
     if (e.target.closest("[data-map-up]")) { up(mapPath.length - 2); return; }
+    if (e.target.closest("[data-tour-play]")) { toggleTour(); return; }
+    const tm = e.target.closest("[data-tour]");
+    if (tm) { moveTour(+tm.dataset.tour); return; }
+    if (e.target.closest("[data-tour-off]")) { stopTourTimer(); setTour(-1); return; }
     const tab = e.target.closest("[data-tab]");
     if (tab) { const id = blkOf(tab); stopPlay(); st[id].tab = tab.dataset.tab; rerender(id); return; }
     const ls = e.target.closest("[data-lstep]");

@@ -499,6 +499,8 @@ def resolve_test_commands(root):
         return {"default": "npm test", "_source": "detected: package.json"}
     if (r / "go.mod").is_file():
         return {"default": "go test ./...", "_source": "detected: go.mod"}
+    if (r / "mix.exs").is_file():
+        return {"default": "mix test", "_source": "detected: mix.exs"}
     return {"_source": "undetected"}
 
 

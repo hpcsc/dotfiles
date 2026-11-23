@@ -95,6 +95,11 @@ rm "$R/tasks/test-commands.json"
 eq "the cache is used when no config exists" \
    "cached-and-should-lose" "$(run "$R" prepare | jq -r '.test_command')"
 
+RM=$(new_repo)
+printf 'defmodule X.MixProject do end\n' > "$RM/mix.exs"
+eq "a Mix project is detected too" "mix test|detected: mix.exs" \
+   "$(run "$RM" prepare | jq -r '[.test_command, .test_commands._source] | join("|")')"
+
 # --------------------------------------------------------------------------------
 printf '\ndangling flags\n'
 

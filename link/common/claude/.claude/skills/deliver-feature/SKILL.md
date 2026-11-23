@@ -1,6 +1,6 @@
 ---
 name: deliver-feature
-description: Deliver every story of a feature in dependency order, with independent stories in parallel. Reads the proposal of the feature, or a stories file from write-user-story, lets `feature` derive the state of each story and each goal, plans the ready stories with decompose-to-deliverables, runs one plan gate for all new plans, and starts deliverables with the deliver-story driver within a limit on runs at the same time. Re-run it after a merge to move on to the stories that waited on it. Team mode is the default: each deliverable gets a worktree and a pull request. Trunk mode, with the implement flags in_place and integrate on, runs one deliverable at a time in the main checkout and lands each one on the default branch. Use when a feature, epic or proposal has several stories with dependencies between them.
+description: Deliver every story of a feature in dependency order, with independent stories in parallel. Reads the proposal of the feature, or a stories file from write-user-story, lets `feature` derive the state of each story and each goal, plans the ready stories with decompose-to-deliverables, runs one plan gate for all new plans, and starts deliverables with the deliver-story driver within a limit on runs at the same time. Re-run it after a merge to move on to the stories that waited on it. Team mode is the default: each deliverable gets a worktree and a pull request. Trunk mode, with the implement flags in_place and integrate on, runs one deliverable at a time in the main checkout and lands each one on the default branch. With --unattended in trunk mode, it approves each plan itself and records each decision in decisions.md, for review before the push. Use when a feature, epic or proposal has several stories with dependencies between them.
 ---
 
 Deliver the stories of a feature in dependency order: $ARGUMENTS
@@ -21,6 +21,7 @@ This skill does the work that needs judgment: the plans, the gate with the user,
 - **`--limit <n>`**: the number of deliverable runs at the same time, in every plan of the repository. Default 2. Two implement runs and their audits can fill a 5-hour usage window in about 3 hours. In trunk mode the limit is 1.
 - **`--gears`**: pass it through to the driver. It holds back a deliverable with `blast_radius: high`.
 - **`--in-place --integrate`**: trunk mode for this run. See *Modes*.
+- **`--unattended`**: deliver the feature in trunk mode while nobody watches. See *Unattended mode*.
 
 A story with a `**Ticket:**` line is joined to its plan by the ticket. A story with no ticket is joined by its key: the name of its stories file and its ID, for example `mcp-server/US-011`. The tracker is not read. A ticket ID or a key only joins a story to its plan.
 
@@ -117,7 +118,7 @@ git add -- tasks/<story-slug>
 git commit -m "Plan the delivery of <story title>"
 ```
 
-For a rejected plan, take the feedback into the plan, or start `decompose-to-deliverables` again for that story, and present it again. Never write `approved:` for a plan that the user did not approve.
+For a rejected plan, take the feedback into the plan, or start `decompose-to-deliverables` again for that story, and present it again. Never write `approved:` for a plan that the user did not approve. The one exception is unattended mode, where *The gate without the user* approves the plan and records the approval for review.
 
 ## Step 4: Start the deliverables
 
@@ -155,6 +156,82 @@ When a deliverable is done in trunk mode, it is on the local default branch, and
 3. Run `feature next --limit 1` again, and start what `start` gives (Step 4). A story whose last deliverable landed makes its dependents `ready`. When `start` is empty, plan what `plan` gives (Step 2) and run the gate (Step 3), in this session. Trunk mode needs no new run of the skill, because no person merges anything.
 
 When every story is merged, `feature` reads `merged` only if every goal is also merged, moved or deferred. If it reads `merged`, ask the user whether to archive the feature with `feature archive <proposal.md>`. It moves the proposal and its stories files to the `completed/` folder beside each one, in one commit.
+
+## Unattended mode
+
+`/deliver-feature --unattended <proposal.md>` delivers the feature in trunk mode while nobody watches. This session plans each ready story, checks and approves the plan, starts the deliverables one at a time, and answers the asks of the runs. It records each decision in the `decisions.md` of the story. The user reviews the decisions and the commits later, before the push.
+
+Unattended mode works only in trunk mode. In team mode a story waits for a merge, and only a person merges, so stop and say so. For one story in team mode, use `/deliver-story --unattended`.
+
+The heartbeat (below) runs this same command again every 30 minutes. When `CronList` already shows the heartbeat job for this feature, the run is a heartbeat: go to *During the run*.
+
+### Before the user leaves
+
+1. **The mode.** `clerk prepare` must give trunk mode. If it does not, stop.
+2. **Auto mode.** This session must run in auto mode, as the runs do, because a permission prompt here waits for a person. If this session is not in auto mode, ask the user to change it before they leave.
+3. **The main checkout.** It must be on the default branch, with no uncommitted changes. If it is not, the driver starts nothing. Check it now, while the user is here.
+4. **The heartbeat.** Create a recurring job with `CronCreate`, about every 30 minutes and not on the hour or the half hour, for example `17,47 * * * *`. Its prompt is `/deliver-feature --unattended <absolute path of the proposal>`. A recurring job fires again without a new call, so a turn that the usage limit stops does not end the run. The job expires after 7 days.
+5. **The start.** Do Step 1 and Step 2. Check the new plans as *The gate without the user* says. Then start the first deliverable as Step 4 says, with `--unattended` added to the driver command.
+
+### The gate without the user
+
+This session approves each plan in place of the user. For each story in `approve`, check what Step 3 shows a person:
+
+- Each deliverable against the sizing rules in Step 3 of `decompose-to-deliverables`.
+- The base of each deliverable, which must be the default branch.
+- Each planned design. Read it with `clerk design show --planned <design.yaml>`, and check its types and names against the story and the code that it changes.
+- Each deliverable with `blast_radius: high` or `certainty: low`.
+
+When a check fails, start `decompose-to-deliverables` again for that story one time, with the failure as feedback. When the new plan also fails a check, hold the story: do not approve it, and record why. Its dependents wait for it.
+
+When the checks pass, write the `approved:` line, and commit the plan when `tasks/` is tracked, as Step 3 says. Then record the approval in `tasks/<story-slug>/decisions.md`, in the format of *Messages from the deliverables* in `/deliver-story`:
+
+```markdown
+## 1. plan · <story key> · 2026-11-23 22:10
+Message: <the deliverables in their order, and the types of each planned design>
+Decision: approved
+Why: <the checks that passed; each deliverable with blast_radius high or certainty low, and why it can go on the default branch>
+Review: yes
+```
+
+A deliverable with `blast_radius: high` does not stop the run. Nothing is pushed, so the user can remove its commits before the push. The summary at the end names it first.
+
+### During the run
+
+Two things wake this session.
+
+**A message from a deliverable.** Act on it as *Messages from the deliverables* in `/deliver-story` says, and record it in the `decisions.md` of its story. For a finish, check the deliverable as Step 5 says for trunk mode, and record the check as a `finish` entry. Then continue:
+
+1. Run `feature next --limit 1`.
+2. Start what `start` gives, with `--unattended` added to the driver command.
+3. When `start` is empty, plan what `plan` gives (Step 2), check the new plans as *The gate without the user* says, and start again.
+
+**The heartbeat.** It finds a run that stopped and sent no message. Read `clerk story <plan> --table` for the plan in flight. Find the pane of its run as the loop in *Trunk mode* of `/deliver-story` does, and read the agent state from `@workmux_pane_status`. Then:
+
+- The agent works (🤖): do nothing.
+- The agent waits (💬): it is at a prompt that auto mode did not allow. Read the prompt with `tmux capture-pane -p -t <pane>`, and record it. Do not approve the prompt. The deliverable is held.
+- The agent is done (✅), the deliverable is `in-progress`, and `decisions.md` has no open ask from it: send the text `Continue the run: call clerk step.` to the pane. Use `tmux send-keys -t <pane> -l '<text>'`, then `tmux send-keys -t <pane> Enter`. Each session in the main checkout has the same name, so `SendMessage` cannot find the run by its name.
+- The deliverable is `merged`, and `decisions.md` has no `finish` entry for it: its finish message did not arrive. Check it as for a finish.
+
+After that, continue as after a finish. The driver starts again a run whose window is gone.
+
+**A hold ends the run.** A held deliverable keeps the main checkout on its branch, so no other deliverable can start. The same applies to a check that fails after a finish: the code is already on the local default branch, and no other story builds on it. Record the hold or the failure with `Review: yes`, and go to *The end*.
+
+An ask whose next step cannot be undone is a hold. Do not push, and do not approve a permission prompt.
+
+### The end
+
+The run ends when one of these is true:
+
+- `feature next` gives nothing to start, plan or approve, and no run is open in the main checkout.
+- A hold or a failed check ends the run.
+
+Then:
+
+1. Delete the heartbeat with `CronDelete`.
+2. Write a summary at the top of the `decisions.md` of each story that this run touched, in this order: the holds with their asks or prompts, the plans with a `blast_radius: high` deliverable, the other decisions with `Review: yes`, and each finished deliverable with the result of its check.
+3. Say how many commits the local default branch has that `origin` does not. Do not push.
+4. Send one `PushNotification`: how many stories landed, how many wait for the user, and the paths of the `decisions.md` files.
 
 ## Rules
 

@@ -74,6 +74,23 @@ is a force push, so ask the user first (section 3).
 The message says what the commit changes and why. It does not say who asked for the change or which
 review found the problem: a later reader does not have that context.
 
+### The subject
+
+- Start with a verb in the imperative mood: `Add`, `Fix`, `Remove`. Do not start with `Added`, `Adds`,
+  or a noun phrase such as `The retries`.
+- Write 50 characters or fewer. A prefix such as `fix(payments): ` does not count.
+- Start with a capital letter. After a prefix, start with a lower-case letter.
+- Do not end the subject with a period.
+
+- Bad: `The payment retries now wait longer`
+- Good: `Wait longer before each payment retry`
+- Good, with a prefix: `fix(payments): wait longer before each retry`
+
+### The body
+
+Put a blank line between the subject and the body. Wrap the body at 72 characters. Leave out the body
+when the subject says enough.
+
 "What the commit changes" is what the code does differently, as a user or a reviewer sees it. It is not
 a list of each change in the diff. Do not list the types, functions, fields or files that changed, or
 what each one got: the diff shows that. Name code only when the reader needs the name to follow the
@@ -85,5 +102,39 @@ what or the why.
 A sentence that says why the code does something unexpected is part of the why, and stays:
 `the action is start_search, not search, because search collides with the [keys.search] table`.
 
-For the words, follow `writing/asd-ste100.md`. Where the repository has its own commit conventions,
-follow the repository.
+A complete message:
+
+```
+Wait longer before each payment retry
+
+The service retried a failed payment immediately. The payment provider
+then limited the rate of our requests. The first retry now waits 5
+seconds, and each later retry waits twice as long as the one before.
+```
+
+### The words
+
+Follow `writing/asd-ste100.md`. Do not mention AI, Claude or generated content. Do not add a
+`Co-Authored-By` line for an AI tool, or a `Generated with` line.
+
+## 6. When the repository has its own rules
+
+The rules of a repository are the rules that its instructions file (`CLAUDE.md`, `AGENTS.md`), the
+docs that this file links to, and its `commit-msg` hook state.
+
+- A rule that the `commit-msg` hook checks always applies. The hook refuses a commit that breaks it.
+- A rule that adds a part to the message always applies. Examples are a `type(scope): ` prefix, a list
+  of allowed types, an issue footer and a trailer.
+- When a rule of the repository and a rule in section 5 ask for different things, the value of
+  `git config --get ai.commitRules` decides which rule wins.
+
+| `ai.commitRules` | The rule that wins |
+| --- | --- |
+| No value, or `guideline` | The rule in section 5 |
+| `repository` | The rule of the repository |
+
+The form of the earlier subjects in `git log` is a rule of the repository only when the value is
+`repository`. With any other value, do not copy the form of the history.
+
+To let the repository win in one clone, run `git config ai.commitRules repository` in that clone. To
+change the default for all repositories, use `git config --global`.

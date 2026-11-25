@@ -58,7 +58,7 @@ The flags that shape a round:
 **Cost.** One scoping agent, one per lens, one deduper, one to three refuters per
 *distinct* runtime or test finding, one reader for up to eight quality findings settled by
 reading, and one report. A typical branch lands around 10–20 agents and 15–25
-minutes — an order of magnitude below a full `implement-flow` run, but not free. Lens
+minutes. Lens
 count is the multiplier that surprises people: the panel is *per language*, so a diff
 touching Go, TypeScript and CUE runs three sets before either specialist. A secondary
 language owning fewer than three changed files is folded rather than given a panel of its

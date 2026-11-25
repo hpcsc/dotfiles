@@ -14,7 +14,7 @@ Three kinds of step:
   ground, decompose, land …    one headless turn each, scoped to the tools that step needs
   task × N                      one turn per task into ONE session, so context accumulates
 
-That last one is why this is not `implement-flow`: construction stays undelegated, and a
+That last one keeps construction undelegated: a
 task is written by a session that remembers the ones before it. Each turn is a separate
 process against the same session id rather than a held-open stream, because a turn
 written while the model is mid-turn is discarded silently and a run that skipped a task

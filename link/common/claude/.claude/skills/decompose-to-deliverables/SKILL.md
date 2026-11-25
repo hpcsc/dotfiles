@@ -1,6 +1,6 @@
 ---
 name: decompose-to-deliverables
-description: "Cut a user story that is too large to review in one go into independently-reviewable deliverables with a dependency DAG, emitting a plan.yaml manifest plus one implement-flow-adoptable tasks.md per deliverable. Planning only — it does not scaffold worktrees or launch runs. Triggers on: decompose into deliverables, split a story up, cut a story into deliverables, plan the deliverables, deliverable breakdown, decompose into PRs."
+description: "Cut a user story that is too large to review in one go into independently-reviewable deliverables with a dependency DAG, emitting a plan.yaml manifest plus one tasks.md per deliverable that /implement adopts. Planning only — it does not scaffold worktrees or launch runs. Triggers on: decompose into deliverables, split a story up, cut a story into deliverables, plan the deliverables, deliverable breakdown, decompose into PRs."
 user-invocable: true
 argument-hint: [TICKET-123] <user-story-file-or-description>
 ---
@@ -9,7 +9,7 @@ argument-hint: [TICKET-123] <user-story-file-or-description>
 
 Cut a story too large for one PR into deliverables, each an independently-reviewable pull request: $ARGUMENTS
 
-This plans and stops. No worktrees, no branches, no `implement-flow` runs — `/deliver-story` is the layer that delivers a plan. Do NOT start implementing.
+This plans and stops. No worktrees, no branches, no `/implement` runs — `/deliver-story` is the layer that delivers a plan. Do NOT start implementing.
 
 ---
 
@@ -24,7 +24,7 @@ Spawn the `decompose-to-deliverables` agent, passing the story **as data**. Carr
 The agent explores the codebase, cuts the story into deliverables with a dependency DAG, and writes:
 
 - `tasks/<story-slug>/plan.yaml` — the delivery manifest.
-- `tasks/<story-slug>/<deliverable-slug>/tasks.md` — one `implement-flow`-adoptable task file per deliverable.
+- `tasks/<story-slug>/<deliverable-slug>/tasks.md` — one task file per deliverable that `/implement` adopts.
 
 Everything about how to cut — slicing rules, sizing, waves, stacking, branch naming — lives in the agent. Don't restate or second-guess it here; pass the story and let it work.
 

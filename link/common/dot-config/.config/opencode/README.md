@@ -37,9 +37,8 @@ Read ~/.claude/skills/commit/SKILL.md and follow its instructions using $ARGUMEN
 ```
 
 Most wrappers point straight at `~/.claude/skills/`, so there is one copy of the skill.
-`implement` and `implement-flow` point at `~/.config/opencode/skills/` instead, because
-their opencode form genuinely differs — Claude's `implement-flow` skill is a launcher for
-a JS workflow, opencode's is the method itself.
+`implement` points at `~/.config/opencode/skills/` instead, because its opencode form
+differs: the generator writes it from the same method with the opencode variants.
 
 **`$ARGUMENTS` is substituted into the wrapper, not into the skill.** The skill is read as
 a file, so any `$ARGUMENTS` inside it stays literal text. Skills that must act on the
@@ -91,7 +90,7 @@ copied — they are consulted on demand and read partially by design.
 |---|---|
 | **commit** | Creates commits with well-crafted messages |
 | **decompose-to-tasks** | Decomposes stories into ordered tasks |
-| **task-implementer** | Implements one task end-to-end in a fresh context (used by `/implement-flow`) |
+| **task-implementer** | Implements one task end-to-end in a fresh context |
 | **test-case-designer** | Designs test cases from acceptance criteria |
 | **go-implementer** | Writes Go tests first, then production code |
 | **go-expert** | Senior Go engineer for direct use |

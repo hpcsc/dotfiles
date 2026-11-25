@@ -10,13 +10,11 @@ This is the **review half** of construct-directly-then-audit. You implement, com
 
 **clerk drives it, not you.** `clerk audit run` holds the phase order, decides which lenses this diff earns, spawns each agent, validates the reply against its schema and asks again when it does not fit. Your part is the launch, and the findings when they come back.
 
-## Why this exists, and when it beats `implement-flow`
+## Why this exists
 
-`implement-flow` runs construction *and* review through agents. Measured over a real multi-task feature, construction — implement, refactor, audit, and the retries they cause — was **64% of wall clock**, while review produced nearly all of the value. Construction is serial, judgment-dense and context-heavy: the work a main agent is fastest at and fan-out helps least with. Review is embarrassingly parallel and *benefits* from independence, because a lens with no attachment to the code is exactly what you want.
+Construction and review cost differently. Measured over a real multi-task feature that agents built and reviewed, construction — implement, refactor, audit, and the retries they cause — was **64% of wall clock**, while review produced nearly all of the value. Construction is serial, judgment-dense and context-heavy: the work a main agent is fastest at and fan-out helps least with. Review is embarrassingly parallel and *benefits* from independence, because a lens with no attachment to the code is exactly what you want.
 
 **Use `audit-implement`** when you (or a colleague) already built the thing and want it genuinely challenged: several specialist lenses at once, each claim reproduced before it reaches you.
-
-**Use `implement-flow` instead** when the work is a large mechanical migration with genuinely disjoint files, when you want an unattended overnight run, or when you specifically want an independent implementer — e.g. to test whether a spec is unambiguous enough for a fresh agent to satisfy.
 
 **Use `/code-review`** for a quick pass on a small diff. This skill is heavier: it spawns a scoping agent, one agent per lens, and one or more verifiers per candidate finding.
 
@@ -72,7 +70,7 @@ The flags that shape a round:
 **Cost.** One scoping agent, one per lens, one deduper, one to three refuters per
 *distinct* runtime or test finding, one reader for up to eight quality findings settled by
 reading, and one report. A typical branch lands around 10–20 agents and 15–25
-minutes — an order of magnitude below a full `implement-flow` run, but not free. Lens
+minutes. Lens
 count is the multiplier that surprises people: the panel is *per language*, so a diff
 touching Go, TypeScript and CUE runs three sets before either specialist. A secondary
 language owning fewer than three changed files is folded rather than given a panel of its

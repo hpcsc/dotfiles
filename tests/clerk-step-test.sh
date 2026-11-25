@@ -684,6 +684,33 @@ git -C "$RL" merge -q --ff-only lz && git -C "$RL" worktree remove "$WL" && git 
 eq "merged and gone, the run moves to learn in the main checkout" "learn" "$(run "$RL" step | field .step)"
 eq "whose learnings path is reported" "$RL/tasks/learnings.md" "$(run "$RL" step | field .learnings_path)"
 
+# The request typed to `clerk step start` outranks the repo's files for every flag, so a
+# bare land reads it from the ledger, as step and isolate do.
+reach_land() {  # repo slug request
+  run "$1" step start "$2" --request "$3" >/dev/null; run "$1" step done ground --caller ui >/dev/null
+  run "$1" isolate "$2" --in-place >/dev/null
+  seed "$1" "$2"; run "$1" step done decompose --tasks-file "tasks/$2.md" >/dev/null; commit_all "$1" "Breakdown"
+  build_tasks "$1"
+  receipt_ok "$1" true >/dev/null
+  run "$1" audit round --report "$REP" >/dev/null; run "$1" audit accept >/dev/null
+  run "$1" step done match-request --no-guard "the fixture states no behaviour" >/dev/null
+  receipt_ok "$1" true >/dev/null
+  run "$1" step done verify-run >/dev/null
+}
+RQ=$(new_repo)
+reach_land "$RQ" rq "Land it --integrate"
+eq "an in-place run whose request says --integrate reaches land" "land" "$(run "$RQ" step | field .step)"
+eq "a bare land integrates it, and names the request as the source" "true|request" \
+   "$(run "$RQ" land | jq -r '[(.landed|tostring), .integrate_source] | join("|")')"
+eq "and main holds the work of the run" "main|1" \
+   "$(git -C "$RQ" branch --show-current)|$(git -C "$RQ" log --oneline main | grep -c 'Task 2')"
+
+RN=$(new_repo)
+mkdir -p "$RN/tasks" && printf '{"integrate": true}\n' > "$RN/tasks/clerk.json" && commit_all "$RN" "Config"
+reach_land "$RN" rn "Land it --no-integrate"
+eq "a request that says --no-integrate wins over a clerk.json that says to integrate" "false|request" \
+   "$(run "$RN" land | jq -r '[(.landed|tostring), .integrate_source] | join("|")')"
+
 # A branch merged and deleted without clerk ever being told: nobody comes back to write a
 # learning for a run they finished elsewhere, and the ledger reads as open for months.
 # Nine such runs were open on one machine, the oldest for eleven days.
@@ -1872,6 +1899,6 @@ rm -rf "$(dirname "$PLOG")"
 unset CLERK_AUDIT_PROMPTS
 
 # --------------------------------------------------------------------------------
-rm -rf "$R" "$RI" "$RP" "$RC" "$RL" "$RM" "$RE" "$RJ" "$RG" "$RS" "$GD" "$MD" "$REP" "$RA" "$PR" 2>/dev/null
+rm -rf "$R" "$RI" "$RP" "$RC" "$RL" "$RQ" "$RN" "$RM" "$RE" "$RJ" "$RG" "$RS" "$GD" "$MD" "$REP" "$RA" "$PR" 2>/dev/null
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

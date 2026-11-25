@@ -252,11 +252,12 @@ def land(integrate=None, audit=False, name=None, tasks_override=None, check=Fals
     root, wt, th, state = here.repo_root, here.work_tree, here.tasks_home, here.state_dir
     default, branch = here.default_branch, here.current_branch
 
-    # Nothing typed means the repo decides, after those checks: a config file cannot change
-    # whether the branch is fit to land, only whether a fit branch goes on to be merged.
+    # Nothing typed means the request of the run decides, then the repo, after those checks:
+    # neither can change whether the branch is fit to land, only whether a fit branch goes on
+    # to be merged.
     integrate_src = "request"
     if integrate is None:
-        integrate, integrate_src = resolve_flag(root, "integrate")
+        integrate, integrate_src = resolve_flag(root, "integrate", here.request_from_ledger or "")
 
     tasks, rc = here.breakdown_for(tasks_override)
     if rc == 3:

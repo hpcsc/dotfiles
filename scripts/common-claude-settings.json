@@ -12,7 +12,8 @@
   "includeCoAuthoredBy": false,
   "permissions": {
     "additionalDirectories": [
-      "~/.config/ai/"
+      "~/.config/ai/",
+      "~/dotfiles/link/common/dot-config/.config/ai/"
     ]
   },
   "statusLine": {

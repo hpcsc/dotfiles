@@ -54,3 +54,13 @@ vim.api.nvim_create_autocmd("FileType", {
 		vim.keymap.set("n", "<CR>", "<CR>", { buffer = args.buf, remap = false, silent = true })
 	end,
 })
+
+-- wrap prose; code keeps the global nowrap from options.lua
+local prose_wrap_group = vim.api.nvim_create_augroup("prose_wrap", { clear = true })
+vim.api.nvim_create_autocmd("FileType", {
+	group = prose_wrap_group,
+	pattern = { "markdown", "text", "gitcommit" },
+	callback = function()
+		vim.opt_local.wrap = true
+	end,
+})

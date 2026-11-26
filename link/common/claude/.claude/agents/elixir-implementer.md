@@ -88,6 +88,10 @@ Write the minimum production code to make the tests pass.
 - A behaviour only at a boundary (a vendor, HTTP, email, a file store, the clock) or where more than one real implementation exists; call every other module directly
 - At a boundary, inject the implementation via arguments/options or config at the composition root
 - Small, focused behaviours (Role Behaviour pattern)
+- Call only the top module of another context; only the owner of a schema writes it
+- Calls go down the layers, never up, and no two contexts call each other
+- Interface code (controllers, LiveViews, Oban workers) decodes, calls one context function and encodes
+- A new function goes in the context that owns the records it writes
 - Processes only for runtime properties (state, serialization, fault isolation) — never for code organization
 - Tagged tuples for expected errors; raise and let it crash for bugs
 

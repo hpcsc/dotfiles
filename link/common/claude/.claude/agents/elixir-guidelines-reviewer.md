@@ -72,6 +72,10 @@ Read full files when needed to understand:
 - At a boundary, the implementation is injected (argument/option or config at the composition root), not hardcoded
 - A behaviour only at a boundary, or where more than one real implementation exists; a behaviour with one implementation and no fake is speculative
 - Behaviours are small and focused (no monolithic contracts)
+- Code outside a context calls only its top module; only the context that owns a schema builds its changesets and writes its rows
+- No new call goes to a context in a higher layer, and no two contexts call each other
+- Controllers, LiveViews and Oban workers decode, call one context function and encode; no business rule in them
+- A new function sits in the context that owns the records it writes; a write across two contexts goes in a third context that calls both
 - New processes (GenServer/Agent) justified by a runtime property (shared state, serialization, fault isolation) — not code organization
 - Expected errors return tagged tuples; no defensive `try/rescue` around code that should crash
 - `with` passes a tagged error through; an `else` only changes a shape that one clause returns, and never catches everything

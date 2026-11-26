@@ -86,7 +86,7 @@ config :my_app, :mailer, MyApp.Mailer.Mock
 ## When Organizing Code
 
 ### 1. Use Feature-Based Organization
-Group related functionality by business domain (context), not by technical layer.
+Group related functionality by business domain (context), not by technical layer. `architecture-principles.md` principle 4 says which context a new function goes in, and which modules of a context other code can call.
 
 ```
 lib/my_app/
@@ -128,6 +128,10 @@ mix dialyzer                        # type checks (when the project uses Dialyze
 
 When creating new components, verify:
 - [ ] Module name is a domain noun (not `Manager`, `Helper`, `Utils`)
+- [ ] Code outside a context calls only its top module; only the context that owns a schema writes it
+- [ ] No new call goes to a context in a higher layer, and no two contexts call each other
+- [ ] Controllers, LiveViews and Oban workers decode, call one context function and encode; they hold no business rule
+- [ ] A new function is in the context that owns the records it writes, or, when it writes nothing, the records it reads
 - [ ] A behaviour only at a boundary, or where more than one real implementation exists; no behaviour with one implementation and no fake
 - [ ] At a boundary: the behaviour lives in the parent module, and the implementations in submodules with descriptive names
 - [ ] Every callback implementation marked `@impl true`

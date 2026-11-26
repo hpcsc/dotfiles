@@ -18,10 +18,42 @@
 - Every other module is a plain module that callers call directly: a context, a domain module, a schema, a validator. Its tests go through its public functions, with the database sandbox where it reads or writes
 - A behaviour with one implementation and no fake is speculative generality. Remove it and call the module
 
-### 4. Single Responsibility Principle (SRP)
-- Each context owns one well-defined domain responsibility
-- Behaviours are small and focused
-- Clear separation between concerns — a context exposes intent-revealing functions, not its schemas
+### 4. A Context Has One Public Module, and Calls Go One Way
+A context is a top module, such as `Billing`, and the modules under it, such as `Billing.Pricing`. Phoenix does not say which of them other code can call, or which context can call which. These rules say it.
+
+- Code outside a context calls only its top module. When an internal function is already the right API, the top module delegates to it with `defdelegate`.
+- A schema is the one exception. Other code can match on it, read its fields and join on its table. Only the context that owns the schema builds its changesets and writes its rows.
+- Each context has a layer. Use the layers that the project's guidelines name. When they name none, use these three:
+  - **Interface:** controllers, LiveViews and Oban workers
+  - **Domain:** the contexts that own records
+  - **Base:** the scope, accounts, and values with no domain rule, such as money
+- A context calls only contexts in its own layer or a lower one. Two contexts never call each other.
+- To break a cycle, try these fixes in this order:
+  1. Move the function to the context that owns the data that it reads.
+  2. Let a caller in a higher layer call both contexts and combine the results.
+  3. Publish an event that the other context reacts to. When the reaction must happen, write the event in the same transaction as the change, because PubSub loses a message that no process receives.
+- Interface code decodes its input, calls one context function and encodes the result. It holds no business rule. A line that a second interface for the same action must copy is a business rule, and it goes in the context.
+- A new function goes in the context that owns the records that it writes. A function that only reads goes in the context that owns what it reads.
+- A function that writes the records of two contexts in one action goes in a third context that calls both, such as `Checkout` over `Orders` and `Payments`.
+- A context holds one subject. When its public functions form groups that share no schema and no private function, it holds two: split it. One context for each table is the opposite mistake.
+- When the project uses the `boundary` library, a new context declares `use Boundary` with its `deps` and `exports`. Never add a context to `deps` when that context has yours in its own `deps`.
+
+```elixir
+# ✅ Good — the LiveView calls the top module
+def handle_event("issue", %{"invoice" => params}, socket) do
+  case Billing.issue_invoice(socket.assigns.current_scope, params) do
+    {:ok, invoice} -> {:noreply, push_navigate(socket, to: ~p"/invoices/#{invoice}")}
+    {:error, changeset} -> {:noreply, assign(socket, form: to_form(changeset))}
+  end
+end
+
+# ❌ Avoid — the LiveView calls internal modules and holds the order of the steps
+def handle_event("issue", %{"invoice" => params}, socket) do
+  total = Billing.Pricing.total(params["lines"])
+  {:ok, invoice} = Billing.Invoices.insert(params, total)
+  ...
+end
+```
 
 ### 5. Role Behaviour Pattern
 - Define behaviours based on what consumers need, not what implementers provide

@@ -115,6 +115,8 @@ Apply project Elixir guidelines when deciding what to refactor:
 - A behaviour only at a boundary (a vendor, HTTP, email, a file store, the clock) or where more than one real implementation exists; call every other module directly
 - At a boundary, implementations injected via arguments or config, not hardcoded
 - Small, focused behaviours (Role Behaviour pattern)
+- Code outside a context calls only its top module; only the owner of a schema writes it
+- Calls go down the layers, never up, and no two contexts call each other
 - No processes used purely for code organization
 
 **Structure rules** (from `development-workflow.md`):

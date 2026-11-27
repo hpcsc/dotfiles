@@ -14,9 +14,17 @@ KILLED, it lists each changed line where a test caught a change, with the operat
 changes: a gate whose line shows a change of its condition needs no proposal for it.
 
 With --since-last-run, it makes mutants only in the changed source files whose content differs
-from what the last run of every operator read, and keeps the rows of the other files. It exits
-3 when no such file changed. With no such run, or with a run against another base, it reads
-every changed file, as does a mutants with no --only.
+from what the last run of every operator read, and keeps the rows of the other files. In such a
+file, it makes mutants only in the changed lines that differ from what that run read, and in the
+lines of its rows that no --id killed: the id of a row counts the mutants above it in its
+function, so an edit there changes the id. The rows of the file then come from the new run. A
+second run makes no mutant, and checks the caller gaps of those files against each changed line.
+For the first run, a replace ref under refs/worktree/clerk-mutants/ gives git a base where only
+those lines differ, and the run removes it after. A file gets each changed line when it is
+untracked, a rename, a file whose earlier content git no longer has, or a file with mutants that
+no test runs. With --json, "lines" gives the lines of each file that the run read in part. It
+exits 3 when no such file changed. With no such run, or with a run against another base, it
+reads every changed file, as does a mutants with no --only.
 
 The open run keeps the last run, and `clerk finish` reads it: it refuses a task while the
 tests of that run fail with the real code, while a Go, Python or Elixir file of the task
@@ -147,7 +155,7 @@ def main(argv):
             and not mutants.changed_sources(root, args.base):
         return no_change(r, args)
 
-    only = None
+    only, plan = None, None
     if args.since_last_run:
         only, why = mutants.changed_since_last_run(r.ledger_dir, root, args.base)
         if only is None:
@@ -155,9 +163,11 @@ def main(argv):
         elif not only:
             return no_change(r, args, "no Go, Python or Elixir file changed after the last clerk mutants run, "
                                       "so its rows stand")
+        else:
+            plan = mutants.lines_since_last_run(r.ledger_dir, root, args.base, only)
     proposals = str(Path(args.proposals).resolve()) if args.proposals else None
     code, result = mutants.run(root, args.base, proposals=proposals, anywhere=args.proposals_anywhere,
-                               operators=args.operators, only=only, echo=not args.json)
+                               operators=args.operators, only=only, plan=plan, echo=not args.json)
     mutants.save(r.ledger_dir, root, args.base, result, every_operator=not args.operators, task=open_task(r))
     if args.json:
         print(json.dumps(result, indent=2))

@@ -210,7 +210,7 @@ def cmd_finish(n, files, tasks_override=None):
     if kind == "stale":
         refuse({"task": n, "done": False, "mutants_findings": mutants_findings, "staged": list(files),
               "next_step": "run clerk mutants --since-last-run: these files changed after its last run, or no "
-                           "run read them, and it tests only those files; "
+                           "run read them, and it tests only the lines of those files that changed after that run; "
                            "then run clerk finish again; the paths stay staged"}, 1)
     if kind == "rows":
         refuse({"task": n, "done": False, "mutants_findings": mutants_findings, "staged": list(files),

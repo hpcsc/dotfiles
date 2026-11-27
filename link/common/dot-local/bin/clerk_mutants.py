@@ -592,16 +592,30 @@ def merge_no_tests(kept, fresh, files):
     return [no_tests_group(d, by_file) for d, by_file in sorted(by_detail.items())]
 
 
-def merge(earlier, result, files):
-    """A run with proposals runs each of them again, so the earlier proposed rows go."""
+def merge(earlier, result, files, hunks=None):
+    """A run with proposals runs each of them again, so the earlier proposed rows go. In a file that the run
+    read in part, an earlier kill on a line that the run did not read stays, at the number of that line now."""
     files = set(files)
     proposed = result.get("proposals") is not None
     mutants = [m for m in outside(earlier.get("mutants"), files) if not (proposed and m.get("type") == PROPOSED)]
     return dict(result, mutants=mutants + result["mutants"],
-                kills=outside(earlier.get("kills"), files) + result["kills"],
+                kills=outside(earlier.get("kills"), files) + _moved_kills(earlier, result, hunks or {})
+                + result["kills"],
                 no_tests=merge_no_tests(earlier.get("no_tests"), result["no_tests"], files),
                 caller_gaps=outside(earlier.get("caller_gaps"), files) + result["caller_gaps"],
                 complete=bool(earlier.get("complete")) and result["complete"])
+
+
+def _moved_kills(earlier, result, hunks):
+    kept = []
+    for kill in earlier.get("kills") or []:
+        tested = (result.get("lines") or {}).get(kill.get("file"))
+        if tested is None or kill.get("file") not in hunks or not kill.get("line"):
+            continue
+        line = moved_line(hunks[kill["file"]], kill["line"])
+        if line is not None and line not in tested:
+            kept.append(dict(kill, line=line))
+    return kept
 
 
 def content_hashes(cwd, paths):

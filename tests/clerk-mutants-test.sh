@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Fixture-repo tests for the runs of `clerk mutants --since-last-run`, which make mutants only in the lines
-# that changed after the earlier run. Run with: tests/clerk-mutants-test.sh
+# Fixture-repo tests for the runs of `clerk mutants --since-last-run` and of a later audit round, which make
+# mutants only in the lines that changed after the earlier run. Run with: tests/clerk-mutants-test.sh
 #
 # The stub of mutants reads the changed lines with git, as mutants does, so the base that clerk gives git
 # decides what it tests. Each line that holds "call" is one mutant. A mutant lives when its line holds
@@ -14,6 +14,7 @@ CLERK="$BIN/clerk"
 export PATH="$BIN:$PATH"
 unset CLAUDECODE CLAUDE_CODE_SESSION_ID
 export CLERK_HARNESS=claude
+export CLERK_AUDIT_PROMPTS="$BIN/../../dot-config/.config/ai/method/audit-implement/prompts"
 PASS=0
 FAIL=0
 
@@ -229,6 +230,53 @@ eq "when git aligns a marked line with an equal line, the run marks that line to
    "@@ -3,0 +4 @@ @@ -5 +6,2 @@|[4,5,6]|[4,5,6]|6" \
    "$(git -C "$R" diff --merge-base base --unified=0 -- i.go | grep '^@@' | cut -d' ' -f1-4 | paste -sd' ' -)|$(call 2 '.lines["i.go"] | tojson')|$(printf '%s' "$J" | jq -c '.lines["i.go"]')|$(jq -r '[.rows[] | .line] | join(",")' "$L/mutants.json")"
 rm -rf "$R"
+
+# --------------------------------------------------------------------------------
+printf '\nclerk audit — a round after another makes mutants only in the lines that changed after it\n'
+
+R=$(new_repo)
+open_run "$R"
+PR=$(cd "$(mktemp -d)" && pwd -P); mkdir -p "$PR/audit-implement/prompts"
+for f in scope-open scope-rules review-open review-rules finding-contract lens-semantic \
+         lens-guidelines lens-tests lens-concurrency lens-performance lens-security lens-deliverables \
+         precedents project-rules dedupe-open dedupe-rules dedupe-output refute-open refute-file-rule \
+         refute-runtime refute-quality report-open report-rules report-tail regrade mechanical \
+         mechanical-tail mutants propose kills; do printf 'FRAGMENT %s\n' "$f" > "$PR/audit-implement/prompts/$f.md"; done
+cp "$BIN/../../dot-config/.config/ai/method/audit-implement/schemas.json" "$PR/audit-implement/schemas.json"
+export CLERK_AUDIT_PROMPTS="$PR/audit-implement/prompts"
+lines 'package a' '' 'func F() {' '	call(1)' '	call(2) live' '	call(3)' '	call(4)' '	call(5)' '}' > "$R/a.go"
+commit_all "$R" "Work"
+cat > "$R/scope.json" <<'JSON'
+{"base":"main","head":"HEAD","summary":"adds F","files":["a.go"],"languages":["Go"],
+ "by_language":[{"language":"Go","files":["a.go"]}],
+ "signals":{"tests_changed":false,"concurrency":false,"performance":false},"has_code":true}
+JSON
+AJ="$R/.git/clerk/runs/story/audit.json"
+calls
+run "$R" audit begin --base main >/dev/null 2>&1
+run "$R" audit record --phase scope --results "$R/scope.json" >/dev/null 2>&1
+eq "round 1 reads each changed line, and keeps the content that it read" "1|true" \
+   "$(ncalls)|$(jq -r --arg h "$(git -C "$R" hash-object a.go)" '.live.scope.mutants_read["a.go"] == $h' "$AJ")"
+python3 - "$AJ" "$(git -C "$R" rev-parse HEAD)" <<'PY'
+import json, sys
+path, sha = sys.argv[1], sys.argv[2]
+aud = json.load(open(path))
+aud.update(last_scope=aud["live"]["scope"], live=None, rounds=[{"n": 1, "sha": sha}])
+json.dump(aud, open(path, "w"))
+PY
+awk 'NR==4{print "\tcall(0)"} {print}' "$R/a.go" > "$R/a.go.new" && /bin/mv -f "$R/a.go.new" "$R/a.go"
+commit_all "$R" "Fix"
+calls
+run "$R" audit begin --base main --restart >/dev/null 2>&1
+run "$R" audit record --phase scope --results "$R/scope.json" >/dev/null 2>&1
+eq "round 2 makes mutants only in the new line and at the moved line of the row of round 1" \
+   "2|[4,6]|a.go:F:STATEMENT_REMOVE#3@6" \
+   "$(ncalls)|$(call 2 '.lines["a.go"] | tojson')|$(jq -r '[.live.scope.mutants[] | "\(.id)@\(.line)"] | join(",")' "$AJ")"
+eq "the kills of round 1 on the other lines stay, at the numbers of their lines now" "4,5,7,8,9" \
+   "$(jq -r '[.live.scope.mutants_kills[] | .line] | sort | map(tostring) | join(",")' "$AJ")"
+eq "the reason says which lines ran" "true" \
+   "$(jq -r '.live.scope.mutants_reason | contains("mutants ran only on the 2 lines that changed after round 1, or that hold a row of round 1, in 1 source files")' "$AJ")"
+rm -rf "$R" "$PR"
 
 rm -rf "$MS"
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"

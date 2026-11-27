@@ -206,7 +206,10 @@ what was fixed, widening to the full panel if any fix touched behaviour.
 Before the lenses start, clerk runs `mutants` once for the round, and the tests lens judges
 each change that no test caught. The tests, semantic and concurrency lenses and the report
 also get each change that a test caught, with the test, so that no one reports a line as
-untested, or a change as untried, when `mutants` already showed a test fail. With the run flag `proposals` on, round 1 also has a
+untested, or a change as untried, when `mutants` already showed a test fail. A round after
+round 1, and `clerk mutants --since-last-run`, make mutants only in the lines that changed
+after the run before and in the lines of its rows, because the id of a row moves with an edit
+above it; a second run with no mutant checks the caller gaps against the whole diff. With the run flag `proposals` on, round 1 also has a
 propose phase: one agent writes mutants for the domain, which the built-in operators cannot
 make, and clerk runs them with the rest. In the refute phase, clerk settles each claim that
 names a mutation with `mutants`, and only the other claims get an agent.

@@ -512,23 +512,37 @@ def add_mutants(scope, cwd, ldir, proposals=None, prior=None, last_round=None):
     import clerk_mutants
     base = scope.get("base") or "HEAD"
     earlier = earlier_mutants(prior, base, last_round, cwd)
+    read = prior.get("mutants_read") if earlier else None
     only = clerk_mutants.sources_changed_since(cwd, last_round["sha"]) if earlier else None
+    plan = clerk_mutants.lines_to_test(cwd, base, only, read, earlier["mutants"], earlier["no_tests"]) \
+        if read and only else {}
     started = time.monotonic()
     if only == []:
         result = earlier
+        scope["mutants_read"] = read
     else:
-        _, result = clerk_mutants.run(cwd, base, proposals=proposals, only=only)
+        now_read = clerk_mutants.store_contents(cwd, clerk_mutants.changed_sources(cwd, base))
+        _, result = clerk_mutants.run(cwd, base, proposals=proposals, only=only, plan=plan)
+        if result["ran"]:
+            scope["mutants_read"] = now_read
         if result.get("only") is not None:
-            result = clerk_mutants.merge(earlier, result, result["only"])
+            result = clerk_mutants.merge(earlier, result, result["only"], {f: p["hunks"] for f, p in plan.items()})
     scope["mutants_seconds"] = round(time.monotonic() - started)
     scope["mutants_complete"] = result["complete"]
     reasons = [result["reason"]] if result["reason"] else []
+    n = last_round.get("n") if last_round else None
     if result is earlier:
-        reasons.append(f"no source file changed after round {last_round.get('n')}, so the rows are those of "
-                       f"round {last_round.get('n')}")
+        reasons.append(f"no source file changed after round {n}, so the rows are those of round {n}")
+    elif result.get("lines"):
+        whole = [f for f in only if f not in result["lines"]]
+        reasons.append(f"mutants ran only on the {sum(len(ls) for ls in result['lines'].values())} lines that "
+                       f"changed after round {n}, or that hold a row of round {n}, in "
+                       f"{len(result['lines'])} source files"
+                       + (f", and on each changed line of {len(whole)} other source files" if whole else "")
+                       + f"; the kills of the other lines and the rows of the other files are those of round {n}")
     elif result.get("only") is not None:
         reasons.append(f"mutants ran only on the {len(only)} source files that changed after round "
-                       f"{last_round.get('n')}, and the rows of the other files are those of round {last_round.get('n')}")
+                       f"{n}, and the rows of the other files are those of round {n}")
     if result["ran"] and not result["complete"]:
         reasons.append("mutants stopped at its time limit, so the rows hold only the mutants that got a verdict")
     if result["ran"] and base == "HEAD":

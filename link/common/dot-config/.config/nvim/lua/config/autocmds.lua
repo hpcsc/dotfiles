@@ -46,12 +46,28 @@ vim.api.nvim_create_autocmd("BufLeave", {
 	end,
 })
 
--- restore native <CR> (open entry) in quickfix/loclist windows;
--- the global normal-mode <CR> is remapped to :nohlsearch, which otherwise shadows it
+local function remove_entry_under_cursor()
+	local window = vim.api.nvim_get_current_win()
+	local is_loclist = vim.fn.getwininfo(window)[1].loclist == 1
+	local entries = is_loclist and vim.fn.getloclist(window) or vim.fn.getqflist()
+	local line = vim.api.nvim_win_get_cursor(window)[1]
+	table.remove(entries, line)
+	if is_loclist then
+		vim.fn.setloclist(window, {}, "r", { items = entries })
+	else
+		vim.fn.setqflist({}, "r", { items = entries })
+	end
+	vim.api.nvim_win_set_cursor(window, { math.max(1, math.min(line, #entries)), 0 })
+end
+
 vim.api.nvim_create_autocmd("FileType", {
 	pattern = "qf",
 	callback = function(args)
+		-- restore native <CR> (open entry) in quickfix/loclist windows;
+		-- the global normal-mode <CR> is remapped to :nohlsearch, which otherwise shadows it
 		vim.keymap.set("n", "<CR>", "<CR>", { buffer = args.buf, remap = false, silent = true })
+		vim.keymap.set("n", "dd", remove_entry_under_cursor, { buffer = args.buf, desc = "Remove the entry" })
+		vim.keymap.set("n", "q", "<cmd>close<CR>", { buffer = args.buf, desc = "Close the list window" })
 	end,
 })
 

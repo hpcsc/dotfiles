@@ -95,6 +95,13 @@ map("n", "<c-y>", ":BTags<cr>", opts("fzf buffer tags"))
 -- quickfix navigation
 map("n", "]q", ":cnext<cr>", opts("Next quickfix", { silent = true }))
 map("n", "[q", ":cprev<cr>", opts("Previous quickfix", { silent = true }))
+map("n", "<leader>xq", function()
+	if vim.fn.getqflist({ winid = 0 }).winid ~= 0 then
+		vim.cmd.cclose()
+	else
+		vim.cmd.copen()
+	end
+end, opts("Toggle quickfix window", { silent = true }))
 
 -- Insert mode mappings
 map("i", "jk", "<Esc>", opts("Escape"))

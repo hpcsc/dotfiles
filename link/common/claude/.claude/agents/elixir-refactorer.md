@@ -124,6 +124,7 @@ Apply project Elixir guidelines when deciding what to refactor:
 - Folders group whole modules by role: `lib/my_app/adapters/`, `lib/my_app/use_cases/`, contexts at the top of `lib/my_app/`; module names follow the folders
 - A use case runs the five steps, and a decision is a pure function of the facts and the time
 - A port lives in the module that calls the service, its adapter in `lib/my_app/adapters/`, its fake in `test/support/`
+- A job has one owner; its worker lives in the owner's folder, and only the owner names it
 - `@impl true` on every callback implementation
 
 ### Must Refactor

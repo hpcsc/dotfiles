@@ -102,6 +102,7 @@ Against `project-structure.md`, for a Phoenix project:
 - A use case calls no other use case
 - An outside service has a port in the module that calls it, an adapter in `lib/my_app/adapters/`, and config that chooses the adapter; the caller's code never names the adapter
 - An outbound adapter uses only its port and the base
+- A job has one owner: its worker lives in the owner's folder, only the owner names it, and a message that must go out with a change is a job in the same `Multi`
 
 ### Step 8: Check Phoenix, Ecto and Oban Conventions
 

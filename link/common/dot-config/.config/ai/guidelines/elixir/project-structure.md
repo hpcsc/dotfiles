@@ -10,7 +10,7 @@ A module depends only on modules lower in this list. Inside one layer, the order
 
 | Layer | Folder | What it holds | What it can use |
 |---|---|---|---|
-| Inbound adapters | `lib/my_app_web/`, and Oban workers and Mix tasks where they live | Code that the outside starts: LiveViews, controllers, webhook handlers, workers | Use cases, contexts, the base |
+| Inbound adapters | `lib/my_app_web/`. An Oban worker lives in the folder of the module that owns it (rule 6). | Code that the outside starts: LiveViews, controllers, webhook handlers, workers, Mix tasks | Use cases, contexts, the base. A worker calls only its owner. |
 | Outbound adapters | `lib/my_app/adapters/<service>/` | Code that the app starts: the implementation of a port for email, SMS, a payment API, a file store | Its port and the base only |
 | Use cases | `lib/my_app/use_cases/` | Feature-shaped modules that run one use case over more than one context, and read models | Contexts and the base |
 | Contexts | A module with a folder, at the top of `lib/my_app/` | Subjects. Each one owns its tables and the rules for them. | Lower contexts and the base |
@@ -25,7 +25,9 @@ A module depends only on modules lower in this list. Inside one layer, the order
 3. **Only the context that owns a table builds its changesets and writes its rows.**
 4. **An outbound adapter uses only the port that it implements and the base.** It never calls a use case or a context. The port data carries all that the adapter needs.
 5. **A use case calls no other use case.** A step that two use cases share belongs in a context.
-6. **A new top-level module gets its place in the layer list in the same change that adds it.**
+6. **A job has one owner: the module whose function the worker calls.** The worker lives in the folder of its owner, and only the owner names it. Other modules add the job through a step function of the owner. The owner of a cron worker is the use case that it calls, and `config/` names the worker.
+7. **A port is only for an outside service.** An Oban job is a row in the same database, in the same transaction, so it needs no port, as `Repo` needs none. A message to an outside queue, such as SQS or Kafka, is an outbound call, so it gets a port.
+8. **A new top-level module gets its place in the layer list in the same change that adds it.**
 
 Rule 4 stops a hidden loop. An email adapter that loads the member to find the address makes the use case call the adapter, and the adapter call a context. Its read also happens after the commit, outside the transaction that locked the data.
 
@@ -73,12 +75,12 @@ end
 | 2. Load the facts | `Multi.run(:facts, ...)`, inside the transaction, with a row lock where two requests can race | A read that decides a write cannot change before the write |
 | 3. Decide | `UseCase.Decision.decide/2`, a pure function of the facts and the time. It returns a plan or `{:error, reason}`. | The rules have tests with no database and no clock |
 | 4. Write | `Multi.merge/2` with the `Multi` steps of the contexts | Each context writes only its own tables |
-| 5. Publish | After `Repo.transaction/1` returns: broadcasts, and calls to outbound adapters | A rollback cannot take back a message that went out |
+| 5. Publish | Broadcasts after `Repo.transaction/1` returns. A message that must go out is an Oban job that a step adds to the `Multi`, and its worker calls the outbound adapter. | A rollback cannot take back a message that went out. A job commits with the change, and Oban retries it. |
 
 - **Facts and plans are structs with `@enforce_keys`** in the folder of the use case, such as `Borrowing.Facts` and `Borrowing.Plan`.
 - **The time is a value.** The use case reads the clock once at its edge, with `DateTime.utc_now(:second)`, and a `now:` option lets a test choose it. Randomness works the same way.
 - **The use case translates errors into its own terms.** It matches the four-element error of the `Multi`. A unique-constraint error becomes a domain reason, such as `{:error, :copy_on_loan}`. A lookup that two steps share gets a private function, so each step returns its own reason, such as `:member_not_found` or `:copy_not_found`.
-- **An outbound adapter that fails after the commit leaves a log line.** The use case still returns `{:ok, ...}`, because the change committed.
+- **A use case that a job starts with ids that it reads itself has no step 1.** For example, a cron job that expires holds reads their ids, then runs steps 2 to 5 once for each hold, each in its own transaction, so one failure does not undo the others.
 - **A read model is a use-case module that only reads.** It reads the tables of many contexts and owns none, such as `MemberActivity` for a member page.
 
 ## Ports and Adapters
@@ -96,10 +98,30 @@ The role decides the kind, not the folder. An Oban worker in the folder of a con
 
 `development-workflow.md` steps 3 to 7 give the code. In short:
 
-- The module that calls the service defines the port, usually a use case, such as `MyApp.UseCases.Returning.Notice`. The layer list exports it.
+- The module that calls the service defines the port: a use case, or a context when the call is a rule of its subject, such as `MyApp.Holds.Notice` for "a hold that becomes ready sends its member a notice". The layer list exports it.
 - The adapter lives in `lib/my_app/adapters/<service>/` and declares `@behaviour` for the port.
 - Config at the composition root chooses the adapter, and the caller reads it with `Application.compile_env!/2`, so its code never names the adapter.
 - The fake lives in `test/support/`, and a test passes it as an option. A test never changes `Application` env.
+
+### Jobs
+
+A worker is an inbound adapter by role, because the queue starts it. It decodes its args, calls one function of its owner, and turns the result into the value that Oban expects.
+
+A worker cannot sit in a folder above the app, as `lib/my_app_web/` does. The module that enqueues a job must name its worker, so a worker above it makes that reference point up. That is why the worker lives in the folder of its owner (rule 6), and the lint counts it as part of its owner.
+
+```elixir
+# MyApp.Holds: the owner of the notice job
+def mark_ready(%Multi{} = multi, %Hold{} = hold, %Date{} = ready_until) do
+  multi
+  |> Multi.update({:ready_hold, hold.id}, Hold.status_changeset(hold, :ready, ready_until))
+  |> Oban.insert({:ready_notice, hold.id}, SendReadyNotice.new_for(hold.id))
+end
+```
+
+- Two use cases that both make a hold ready call `Holds.mark_ready/3`. Neither one names the worker, and the args have one builder.
+- Step names carry the id, such as `{:ready_hold, hold.id}`, so one `Multi` can hold the step more than once.
+- When a module needs the job without another change, the owner gives a separate step function for it.
+- The worker of an outside queue is different: the publisher is an outbound adapter behind a port, and the consumer is a separate inbound adapter.
 
 ### What gets no port
 
@@ -108,6 +130,7 @@ The role decides the kind, not the folder. An Oban worker in the folder of a con
 | `Repo` and Ecto | A changeset holds the validation rules of a context, and an `Ecto.Multi` lets several contexts write in one transaction. A repository port hides both, and each context then needs a second model. The decisions are pure functions over loaded facts, so the rules have tests with no database anyway, and the SQL sandbox makes database tests fast. |
 | The clock and randomness | They are values at the edge of the use case. A behaviour is only for a process that reads them itself, such as a timer. |
 | `Phoenix.PubSub` | A broadcast after the commit is a step at the edge of the use case, not a rule |
+| Oban | A job is a row in the same database, inserted in the same transaction as the change. A port must still take an `Ecto.Multi`, so it hides little, and `Oban.Testing` already gives `assert_enqueued/1` and `perform_job/3`. |
 
 ## The Lint
 
@@ -117,12 +140,12 @@ Each project with this structure has `mix xref.layers` in `lib/mix/tasks/`, and 
 @layers [
   inbound: [MyAppWeb],
   outbound: [MyApp.Adapters.Notifier],
-  use_cases: [MyApp.UseCases.MemberActivity, MyApp.UseCases.Returning, MyApp.UseCases.Borrowing],
+  use_cases: [MyApp.UseCases.MemberActivity, MyApp.UseCases.ExpireHolds, MyApp.UseCases.Returning, MyApp.UseCases.Borrowing],
   contexts: [MyApp.Fines, MyApp.Holds, MyApp.Loans, MyApp.Catalog, MyApp.Members],
   base: [MyApp.Scope, MyApp.Money, MyApp.Repo, MyApp.PubSub]
 ]
 
-@ports [MyApp.UseCases.Returning.Notice]
+@ports [MyApp.Holds.Notice]
 @may_use [outbound: [:base]]
 @composition_root [MyApp.Application]
 ```
@@ -147,6 +170,7 @@ Each project with this structure has `mix xref.layers` in `lib/mix/tasks/`, and 
 | A rule that a context owns | A pure test of the function, such as `Fines.late_fee/2`. Do not test it again through each use case that uses it. |
 | An inbound adapter | `Phoenix.LiveViewTest`, with `render_async/1` before each assertion that needs loaded data |
 | An outbound adapter | A contract test against the real service, with `@tag :integration` |
+| A worker | `perform_job/3` from `Oban.Testing`, with `testing: :manual` in `config/test.exs`. The test of the module that adds the job asserts it with `assert_enqueued/1`. |
 | The lint | Inline sources, one for each kind of failure |
 
 ## Where New Code Goes
@@ -156,8 +180,9 @@ Each project with this structure has `mix xref.layers` in `lib/mix/tasks/`, and 
 3. **A use case over two or more contexts** goes in a new module in `lib/my_app/use_cases/`, with the five steps.
 4. **A page that shows the data of many contexts** gets a read model in `lib/my_app/use_cases/`.
 5. **An outside service** gets a port in the module that calls it, an adapter in `lib/my_app/adapters/`, and a fake in `test/support/`.
-6. **A new entry point**, such as a JSON API, a webhook or an Oban worker, is an inbound adapter. It decodes its input and calls one function of the app.
-7. **A new top-level module** gets its place in the layer list in the same change.
+6. **A new entry point**, such as a JSON API or a webhook, is an inbound adapter. It decodes its input and calls one function of the app.
+7. **A new job** goes in the folder of its owner, the module whose function it calls. Other modules add it through a step function of the owner. A cron worker goes in the folder of the use case that it calls.
+8. **A new top-level module** gets its place in the layer list in the same change.
 
 ## Checklist
 
@@ -169,5 +194,7 @@ Each project with this structure has `mix xref.layers` in `lib/mix/tasks/`, and 
 - [ ] A use case calls no other use case
 - [ ] An outside service has a port in the module that calls it, an adapter in `lib/my_app/adapters/`, a fake in `test/support/`, and the choice of adapter in `config/`
 - [ ] An outbound adapter uses only its port and the base
+- [ ] A job has one owner: its worker lives in the owner's folder, only the owner names it, and other modules add it through a step function of the owner
+- [ ] A message that must go out with a change is a job in the same `Multi`; a port only for an outside service, not for Oban
 - [ ] An inbound adapter decodes, calls one function and maps the result. It holds no business rule.
 - [ ] Folders group whole modules by role, module names follow the folders, and no folder splits a subject by the kind of code

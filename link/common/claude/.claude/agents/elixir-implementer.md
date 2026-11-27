@@ -102,6 +102,7 @@ Write the minimum production code to make the tests pass.
 - A use case runs five steps: check the input, load the facts inside the transaction, decide in a pure function, write through the `Multi` steps of the contexts, publish after the commit
 - A use case calls no other use case
 - An outside service gets a port in the module that calls it, an adapter in `lib/my_app/adapters/`, and a fake in `test/support/`; an adapter uses only its port and the base
+- A job has one owner, the module whose function its worker calls: the worker lives in the owner's folder, and other modules add the job through a step function of the owner; Oban needs no port
 
 ### Step 4: Verify
 

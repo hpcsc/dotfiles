@@ -102,7 +102,7 @@ Write the minimum production code to make the tests pass.
 - A use case runs five steps: check the input, load the facts inside the transaction, decide in a pure function, write through the `Multi` steps of the contexts, publish after the commit
 - A use case calls no other use case
 - An outside service gets a port in the module that calls it, an adapter in `lib/my_app/adapters/outbound/`, and a fake in `test/support/`; an adapter uses only its port and the base
-- A worker is an inbound adapter in `lib/my_app/adapters/inbound/jobs/`; its owner, the module whose function it calls, enqueues it through a job port that `config/` maps to the worker; other modules add the job through a step function of the owner; Oban itself needs no port
+- A worker is an inbound adapter in `lib/my_app/adapters/inbound/jobs/`; its owner, the module whose function it calls, describes the job with a struct and enqueues it with `MyApp.Jobs.enqueue/4`; `config/` maps the struct to the worker, and the worker decodes with `MyApp.Jobs.decode/2`; `MyApp.Jobs` is a base module beside `Repo`, not a port
 
 ### Step 4: Verify
 

@@ -78,7 +78,7 @@ A worker is an inbound adapter: the queue starts it, as a request starts a contr
 
 - Args are JSON. A struct, a tuple or an atom key does not survive the trip: `perform/1` gets string keys and string values.
 - Args carry ids, never whole records. A record in the args is old by the time the job runs, and it puts personal data in the jobs table.
-- Build the args in one function on the worker, so that no producer and `perform/1` disagree on the keys. In the structure of `project-structure.md`, that function implements the job port of the owner, such as `job/1`, and the owner calls it through the port. Other modules add the job through a step function of the owner.
+- Build and read the args in one place, so that no producer and `perform/1` disagree on the keys. In the structure of `project-structure.md`, the owner of the job defines a struct, `MyApp.Jobs.enqueue/4` encodes it, and the worker decodes the args back into it with `MyApp.Jobs.decode/2`. Other modules add the job through a step function of the owner.
 
 ```elixir
 # ✅ Good — one place builds the args, and perform/1 reads them with fetch!

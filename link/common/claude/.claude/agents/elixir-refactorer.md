@@ -106,23 +106,24 @@ Apply project Elixir guidelines when deciding what to refactor:
 
 **Naming rules** (from `naming-patterns.md`):
 - Module names are domain nouns (`MyApp.Billing`, not `MyApp.BillingManager`)
-- Behaviours in the parent module; implementations in submodules with descriptive names (never `Impl`, `Default`)
+- A port lives in the folder of the module that calls it; adapters under `MyApp.Adapters.<Service>` with descriptive names (never `Impl`, `Default`)
 - Predicates end in `?`; bang/tagged-tuple pairs consistent
 - File paths mirror module names
 
 **Architecture rules** (from `architecture-principles.md`):
 - Functional core, imperative shell — pure domain logic separated from side effects
-- A behaviour only at a boundary (a vendor, HTTP, email, a file store, the clock) or where more than one real implementation exists; call every other module directly
+- A behaviour only at a boundary (a vendor, HTTP, email, a file store) or where more than one real implementation exists; call every other module directly; the clock and randomness enter as values
 - At a boundary, implementations injected via arguments or config, not hardcoded
 - Small, focused behaviours (Role Behaviour pattern)
 - Code outside a context calls only its top module; only the owner of a schema writes it
-- Calls go down the layers, never up, and no two contexts call each other
+- Every dependency points down the layer list: aliases, structs, calls, enqueued jobs and implemented behaviours all count
+- To fix a dependency that points up: move the function to the owner of its data, let a higher caller or a read model combine, build an `Ecto.Multi` below and run it above, pass values instead of a higher struct, or, last, publish an event
 - No processes used purely for code organization
 
-**Structure rules** (from `development-workflow.md`):
-- Behaviour in parent module, implementations in subdirectory
-- Test doubles co-located with real implementations
-- Feature-based organization by domain context
+**Structure rules** (from `project-structure.md` and `development-workflow.md`):
+- Folders group whole modules by role: `lib/my_app/adapters/`, `lib/my_app/use_cases/`, contexts at the top of `lib/my_app/`; module names follow the folders
+- A use case runs the five steps, and a decision is a pure function of the facts and the time
+- A port lives in the module that calls the service, its adapter in `lib/my_app/adapters/`, its fake in `test/support/`
 - `@impl true` on every callback implementation
 
 ### Must Refactor

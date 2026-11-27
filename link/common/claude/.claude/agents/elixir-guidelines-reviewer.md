@@ -25,12 +25,13 @@ Before reviewing:
 clerk guidelines --only \
   --file elixir/naming-patterns.md \
   --file elixir/architecture-principles.md \
+  --file elixir/project-structure.md \
   --file elixir/development-workflow.md \
   --file elixir/phoenix-patterns.md \
   --file elixir/ecto-oban-patterns.md
 ```
 
-`--only` is what keeps this to the five guidelines you review against: without it you would also be handed the testing and caller-pattern sections, which belong to the reviewers whose job those are.
+`--only` is what keeps this to the six guidelines you review against: without it you would also be handed the testing and caller-pattern sections, which belong to the reviewers whose job those are.
 
 If it prints a "Not loaded" section, read it — a concept no loaded guideline declares is reported there rather than silently omitted.
 
@@ -59,7 +60,7 @@ Read full files when needed to understand:
 ### Step 4: Check Naming Patterns
 
 - Module names are domain nouns (not `Manager`, `Helper`, `Utils`, `Service` suffixes)
-- Behaviours live in the parent module; no `Behaviour`/`Contract` suffixes
+- A port lives in the folder of the module that calls it; no `Behaviour`/`Contract` suffixes
 - Implementation modules have descriptive names (`Mailer.SMTP`, `EventStream.Memory`, not `Impl`, `Default`, `Base`)
 - Predicates end in `?` (no `is_` prefix outside guards); raising variants end in `!` and pair with a tagged-tuple variant
 - File paths mirror module names
@@ -73,9 +74,12 @@ Read full files when needed to understand:
 - A behaviour only at a boundary, or where more than one real implementation exists; a behaviour with one implementation and no fake is speculative
 - Behaviours are small and focused (no monolithic contracts)
 - Code outside a context calls only its top module; only the context that owns a schema builds its changesets and writes its rows
-- No new call goes to a context in a higher layer, and no two contexts call each other
-- Controllers, LiveViews and Oban workers decode, call one context function and encode; no business rule in them
-- A new function sits in the context that owns the records it writes; a write across two contexts goes in a third context that calls both
+- No new dependency points up the layer list: an alias, a struct, a call, an enqueued job or an implemented behaviour counts, and the schema exception does not let a module read the tables of a higher context
+- No new entry on a layer allowlist; a new top-level module has its place in the layer list
+- Domain code references nothing in the web layer
+- Controllers, LiveViews and Oban workers are inbound adapters: they decode, call one function of the app and encode; no business rule in them
+- A new function sits in the context that owns the records it writes; a write across two contexts goes in a use case above both
+- The clock and randomness enter as values (a `now:` option), not through a behaviour
 - New processes (GenServer/Agent) justified by a runtime property (shared state, serialization, fault isolation) — not code organization
 - Expected errors return tagged tuples; no defensive `try/rescue` around code that should crash
 - `with` passes a tagged error through; an `else` only changes a shape that one clause returns, and never catches everything
@@ -84,16 +88,20 @@ Read full files when needed to understand:
 ### Step 6: Check Development Workflow Conventions
 
 - Every callback implementation declares `@behaviour` and marks callbacks `@impl true`
-- Test doubles co-located with real implementations (or Mox mocks defined against the behaviour)
+- Fakes live in `test/support/` and tests pass them as an option (or Mox mocks defined against the port)
 - Primary struct type declared as `t()`
 - No `@moduledoc`, and a `@doc` only where `comments.md` keeps a comment
 - Public API functions on the context/parent module; implementation detail in submodules
 
-### Step 7: Check Module Structure
+### Step 7: Check Project Structure
 
-- Feature-based organization (by domain context, not by technical layer)
-- Behaviour in parent module file, implementations in the matching subdirectory
-- No mixing of contract and implementation in the same module (when the pattern applies)
+Against `project-structure.md`, for a Phoenix project:
+
+- Folders group whole modules by role (`adapters/`, `use_cases/`, contexts at the top of `lib/my_app/`); no folder splits a subject by the kind of code; module names follow the folders
+- A use case runs the five steps: check the input, load the facts inside the transaction, decide in a pure function, write through the `Multi` steps of the contexts, publish after the commit
+- A use case calls no other use case
+- An outside service has a port in the module that calls it, an adapter in `lib/my_app/adapters/`, and config that chooses the adapter; the caller's code never names the adapter
+- An outbound adapter uses only its port and the base
 
 ### Step 8: Check Phoenix, Ecto and Oban Conventions
 

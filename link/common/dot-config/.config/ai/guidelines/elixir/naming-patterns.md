@@ -48,9 +48,9 @@ defmodule MyApp.Utils do ... end
 
 ```elixir
 # ✅ Good — descriptive implementation names
-MyApp.Mailer.SMTP          # Describes the delivery mechanism
-MyApp.EventStream.ESDB     # Describes the backing technology
-MyApp.EventStream.Memory   # Describes the storage approach
+MyApp.Adapters.Mailer.SMTP         # Describes the delivery mechanism
+MyApp.Adapters.EventStream.ESDB    # Describes the backing technology
+MyApp.Adapters.EventStream.Memory  # Describes the storage approach
 
 # ❌ Avoid — generic implementation names
 MyApp.Mailer.Impl          # Says nothing about the implementation
@@ -58,16 +58,20 @@ MyApp.Mailer.Default       # Which default? Why?
 MyApp.MailerImplementation # Verbose and uninformative
 ```
 
-File paths mirror module names: `MyApp.Mailer.SMTP` lives in `lib/my_app/mailer/smtp.ex`.
+File paths mirror module names: `MyApp.Adapters.Mailer.SMTP` lives in `lib/my_app/adapters/mailer/smtp.ex`.
 
 ### 2. Behaviour Naming Rules
 
-The behaviour is the capability; it lives in the parent module so implementations read naturally beneath it:
+A behaviour at a boundary is a port. It is named for the role that it plays for the module that calls it, and it lives in the folder of that module. Its adapters live under `MyApp.Adapters.<Service>`, and each one is named for what it is or how it works. A reusable library that the project publishes is the exception: its behaviour is its parent module.
 
 ```elixir
-# ✅ Good — capability as the parent module
-defmodule MyApp.Mailer do
-  @callback deliver(Email.t()) :: {:ok, map()} | {:error, term()}
+# ✅ Good — the port is named for its role in the use case that calls it
+defmodule MyApp.UseCases.Invoicing.Mailer do
+  @callback deliver(%{to: String.t(), subject: String.t(), body: String.t()}) :: :ok | {:error, term()}
+end
+
+defmodule MyApp.Adapters.Mailer.SMTP do
+  @behaviour MyApp.UseCases.Invoicing.Mailer
 end
 
 # ❌ Avoid — Behaviour/Contract suffixes
@@ -132,13 +136,13 @@ end
 ## Summary
 
 Following these naming patterns creates:
-- **Self-documenting code**: `MyApp.Mailer.SMTP`, `MyApp.EventStream.Memory` read as natural English
+- **Self-documenting code**: `MyApp.Adapters.Mailer.SMTP`, `MyApp.Adapters.EventStream.Memory` read as natural English
 - **Clear module boundaries**: each context has a focused responsibility
-- **Discoverable contracts**: behaviours are easy to find — they are the parent module
+- **Discoverable contracts**: a port lives in the folder of the module that calls it
 - **Consistent structure**: predictable organization across the codebase
 
 **Key Takeaways:**
-- Module names are domain nouns; behaviours are capabilities living in the parent module
+- Module names are domain nouns; a port is named for its role for its caller and lives in the caller's folder
 - Implementation modules describe what they are or how they work (never `Impl` or `Default`)
 - Predicates end in `?`, raising variants end in `!` and pair with a tagged-tuple variant
 - Always mark callback implementations with `@behaviour` + `@impl true`

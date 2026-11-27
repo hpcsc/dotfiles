@@ -78,27 +78,30 @@ Write the minimum production code to make the tests pass.
 
 **Naming rules** (from `naming-patterns.md`):
 - Module names are domain nouns (`MyApp.Billing`, not `MyApp.BillingManager`)
-- Behaviours live in the parent module; implementations in submodules named for what they are (`Mailer.SMTP`, `EventStream.Memory`, never `Impl` or `Default`)
+- A port is named for its role for its caller and lives in the caller's folder; adapters live under `MyApp.Adapters.<Service>` and are named for what they are (`Adapters.Mailer.SMTP`, never `Impl` or `Default`)
 - Predicates end in `?`; raising variants end in `!` and pair with a tagged-tuple variant
 - Primary struct type is `t()`; `new/0,1` for infallible construction, tagged tuples when fallible
 - Every callback implementation carries `@behaviour` + `@impl true`
 
 **Architecture rules** (from `architecture-principles.md`):
 - Functional core, imperative shell — domain logic in pure functions, side effects at edges
-- A behaviour only at a boundary (a vendor, HTTP, email, a file store, the clock) or where more than one real implementation exists; call every other module directly
-- At a boundary, inject the implementation via arguments/options or config at the composition root
+- A behaviour only at a boundary (a vendor, HTTP, email, a file store) or where more than one real implementation exists; call every other module directly
+- The clock and randomness enter as values, such as a `now:` option
+- At a boundary, config at the composition root chooses the adapter, and an option overrides it
 - Small, focused behaviours (Role Behaviour pattern)
 - Call only the top module of another context; only the owner of a schema writes it
-- Calls go down the layers, never up, and no two contexts call each other
-- Interface code (controllers, LiveViews, Oban workers) decodes, calls one context function and encodes
+- Every dependency points down the layer list: aliases, structs, calls, enqueued jobs and implemented behaviours all count; never add an entry to a layer allowlist
+- Domain code references nothing in the web layer; pass values, not the struct of a higher context
+- Inbound adapters (controllers, LiveViews, Oban workers) decode, call one function of the app and encode
 - A new function goes in the context that owns the records it writes
 - Processes only for runtime properties (state, serialization, fault isolation) — never for code organization
 - Tagged tuples for expected errors; raise and let it crash for bugs
 
-**Structure rules** (from `development-workflow.md`):
-- Behaviour in parent module, implementations in subdirectory
-- Test doubles co-located with real implementations
-- Feature-based organization by domain context
+**Structure rules** (from `project-structure.md` and `development-workflow.md`):
+- Folders group whole modules by role: `lib/my_app/adapters/`, `lib/my_app/use_cases/`, contexts at the top of `lib/my_app/`; module names follow the folders
+- A use case runs five steps: check the input, load the facts inside the transaction, decide in a pure function, write through the `Multi` steps of the contexts, publish after the commit
+- A use case calls no other use case
+- An outside service gets a port in the module that calls it, an adapter in `lib/my_app/adapters/`, and a fake in `test/support/`; an adapter uses only its port and the base
 
 ### Step 4: Verify
 

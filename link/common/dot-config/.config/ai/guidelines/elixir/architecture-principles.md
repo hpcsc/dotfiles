@@ -13,30 +13,48 @@
 - Pure core functions are trivially testable without doubles; only the shell needs them
 
 ### 3. Behaviours Only at a Boundary
-- A module gets a behaviour where it talks to something outside the app: a vendor, HTTP, email, a file store, the clock, randomness. A module also gets one where more than one real implementation exists today, such as a set of tools or rules
-- At a boundary, the consumer depends on the behaviour, and the composition root selects the implementation. The fake for tests is the second implementation, so the behaviour is not a guess
+- A module gets a behaviour where it talks to an outside service: a vendor, HTTP, email, a file store. A module also gets one where more than one real implementation exists today, such as a set of tools or rules
+- At a boundary, the module that calls the service defines the behaviour (its port), and the composition root selects the implementation (the adapter). The fake for tests is the second implementation, so the behaviour is not a guess
+- The clock and randomness are values, not behaviours. The caller reads them once at its edge and passes them in, for example with a `now:` option. A behaviour is only for a process that reads them itself, such as a timer
 - Every other module is a plain module that callers call directly: a context, a domain module, a schema, a validator. Its tests go through its public functions, with the database sandbox where it reads or writes
 - A behaviour with one implementation and no fake is speculative generality. Remove it and call the module
 
-### 4. A Context Has One Public Module, and Calls Go One Way
-A context is a top module, such as `Billing`, and the modules under it, such as `Billing.Pricing`. Phoenix does not say which of them other code can call, or which context can call which. These rules say it.
+### 4. A Context Has One Public Module, and Dependencies Point Down
+A context is a top-level module that owns tables, such as `Billing`: a schema in its folder declares at least one table. The modules under it, such as `Billing.Pricing`, are its internals. A top-level module that owns no table is not a context. It is a use case, a read model, an adapter or a base module. Phoenix does not say which modules other code can call, or which module can depend on which. These rules say it.
 
+For a Phoenix project, `project-structure.md` gives the layers, their folders, the shape of a use case, and ports and adapters. The rules below apply to any Elixir project.
+
+**What other code can use**
 - Code outside a context calls only its top module. When an internal function is already the right API, the top module delegates to it with `defdelegate`.
-- A schema is the one exception. Other code can match on it, read its fields and join on its table. Only the context that owns the schema builds its changesets and writes its rows.
-- Each context has a layer. Use the layers that the project's guidelines name. When they name none, use these three:
-  - **Interface:** controllers, LiveViews and Oban workers
-  - **Domain:** the contexts that own records
-  - **Base:** the scope, accounts, and values with no domain rule, such as money
-- A context calls only contexts in its own layer or a lower one. Two contexts never call each other.
-- To break a cycle, try these fixes in this order:
-  1. Move the function to the context that owns the data that it reads.
-  2. Let a caller in a higher layer call both contexts and combine the results.
-  3. Publish an event that the other context reacts to. When the reaction must happen, write the event in the same transaction as the change, because PubSub loses a message that no process receives.
-- Interface code decodes its input, calls one context function and encodes the result. It holds no business rule. A line that a second interface for the same action must copy is a business rule, and it goes in the context.
+- A schema is one exception to this rule. Other code can match on it, read its fields and join on its table. Only the context that owns the schema builds its changesets and writes its rows.
+- A port that the project's layer list exports is the other exception: an adapter can implement it.
+- Neither exception changes the direction of a dependency. A module never reads the tables of a context higher in the list, by a query or by a struct.
+
+**Direction**
+- Each top-level module has one place in an ordered list of layers. Use the list that the project's guidelines give. For a Phoenix project with no list of its own, use the list in `project-structure.md`.
+- A module depends only on modules lower in the list. Inside one layer, the order of the list counts too. A dependency is any reference: an alias, a struct, a call, a job that the module enqueues, or a behaviour that it implements.
+- So no two modules depend on each other, and no loop of three or more modules exists.
+- A new top-level module gets its place in the list in the same change that adds it.
+- Domain code references nothing in the web layer. A link in a message comes from a base module that reads the base URL from config. A broadcast goes through `Phoenix.PubSub`, not through the endpoint.
+
+**How to fix a dependency that points up**
+
+Try these fixes in this order:
+1. Move the function to the module that owns the data that it reads.
+2. Let a caller higher in the list call both modules and combine the results. For a page that shows the data of many contexts, that caller is a read model in the use-case layer. It reads their tables and owns none.
+3. When one action must change the tables of two contexts in one transaction, the lower context builds its part as an `Ecto.Multi`. The higher context adds its own steps and runs the whole `Multi`. Give the function of the lower context a new name, so each old call site fails to compile until it moves.
+4. Pass values, not a struct of a higher context. A function that takes `%Call{}` depends on the context that owns `Call`.
+5. Publish an event that the higher module reacts to. When the reaction must happen, write the event in the same transaction as the change, because PubSub loses a message that no process receives. An event adds code and a delay, so it is the last choice.
+
+**Where new code goes**
+- Interface code, an inbound adapter in `project-structure.md`, decodes its input, calls one function of the app and encodes the result. It holds no business rule. A line that a second interface for the same action must copy is a business rule, and it goes in the app.
 - A new function goes in the context that owns the records that it writes. A function that only reads goes in the context that owns what it reads.
-- A function that writes the records of two contexts in one action goes in a third context that calls both, such as `Checkout` over `Orders` and `Payments`.
+- A function that writes the records of two contexts in one action goes in a use case above both, such as `Checkout` over `Orders` and `Payments`.
 - A context holds one subject. When its public functions form groups that share no schema and no private function, it holds two: split it. One context for each table is the opposite mistake.
-- When the project uses the `boundary` library, a new context declares `use Boundary` with its `deps` and `exports`. Never add a context to `deps` when that context has yours in its own `deps`.
+
+**Tools that check the list**
+- When the project uses the `boundary` library, a new context declares `use Boundary` with its `deps` and `exports`. A `deps` entry that points up the list is a defect.
+- When a lint keeps an allowlist of old dependencies that point up, never add an entry to it. An entry goes away only when a fix removes the dependency. A new dependency that points up is a defect, even when the lint lets the old ones pass.
 
 ```elixir
 # ✅ Good — the LiveView calls the top module
@@ -72,10 +90,10 @@ end
 
 ### 6. Dependency Injection
 These apply to a boundary from principle 3. A plain module needs no injection.
-- Pass the implementing module as an argument or option (`mailer: MyApp.Mailer.Fake`), or
-- Resolve it from config at the composition root (`Application.compile_env(:my_app, :mailer, MyApp.Mailer.SMTP)`)
+- The composition root chooses the adapter in config: `config :my_app, MyApp.UseCases.Invoicing, mailer: MyApp.Adapters.Mailer.SMTP`. The caller reads it with `Application.compile_env!(:my_app, [__MODULE__, :mailer])`, so its code never names the adapter
+- An option overrides the config for one call: `mailer: MyApp.Adapters.Mailer.Fake`. Tests use the option
 - Never call the real implementation of a boundary from domain logic; go through its behaviour
-- Avoid mutating `Application` env in tests — inject per call instead
+- Do not change `Application` env in tests. Inject per call instead
 
 ### 7. Processes Are Runtime Concerns, Not Code Organization
 - Reach for a process (GenServer, Agent) only for runtime properties: shared state, serialization, fault isolation, backpressure

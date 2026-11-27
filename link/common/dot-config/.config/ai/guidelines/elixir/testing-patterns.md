@@ -293,16 +293,16 @@ Preference order: **hand-rolled fakes > Mox (behaviour-verified mocks) > HTTP-bo
 
 ### Fakes (preferred)
 
-In-memory implementations of the behaviour, co-located with real implementations:
+In-memory implementations of the port, in `test/support/`. A test passes the fake as an option, such as `mailer: MyApp.Adapters.Mailer.Fake`:
 
 ```elixir
-defmodule MyApp.Mailer.Fake do
-  @behaviour MyApp.Mailer
+defmodule MyApp.Adapters.Mailer.Fake do
+  @behaviour MyApp.UseCases.Invoicing.Mailer
 
   @impl true
   def deliver(email) do
     send(self(), {:delivered, email})
-    {:ok, %{id: "fake-#{email.to}"}}
+    :ok
   end
 end
 ```

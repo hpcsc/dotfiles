@@ -72,6 +72,8 @@ Migrations run while the old release still serves traffic.
 
 ## Oban
 
+A worker is an inbound adapter: the queue starts it, as a request starts a controller. `perform/1` decodes its args, calls one use case or one context function, and turns the result into the value that Oban expects. It holds no business rule, so the rule also works for a call that does not come from a job.
+
 ### Args
 
 - Args are JSON. A struct, a tuple or an atom key does not survive the trip: `perform/1` gets string keys and string values.
@@ -99,6 +101,7 @@ SendReceipt.new(%{invoice: invoice})
 - A worker never bare-matches `{:ok, x} = Context.fun(...)`. Return `{:error, reason}` for a failure that a retry can fix, and `{:cancel, reason}` for one that it cannot.
 - Every queue that a worker names exists in the Oban config. A job in a queue with no config waits forever.
 - `unique:` stops a duplicate job inside its window. It does not make the side effect idempotent.
+- Each queued job stores the name of its worker module, and a cron entry in config names it too. To move or rename a worker, keep an Oban worker at the old name whose `perform/1` calls the new worker, for one release. Remove it when no job with the old name is left in the queue.
 
 ### Tests
 
@@ -120,3 +123,4 @@ SendReceipt.new(%{invoice: invoice})
 - [ ] Oban args have string keys and ids only, and one function builds them
 - [ ] `perform/1` is safe to repeat and returns a tagged result on every path
 - [ ] Every queue a worker names is configured
+- [ ] A moved or renamed worker keeps a module at its old name for one release, and the cron entries name the new one

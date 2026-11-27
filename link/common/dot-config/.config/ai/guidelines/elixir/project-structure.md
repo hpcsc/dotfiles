@@ -1,0 +1,173 @@
+# Elixir Project Structure: Layers, Use Cases, Ports and Adapters
+
+These rules apply when the project uses Phoenix and Ecto. They give each module one place, and they make every dependency point in one direction. Subjects that own the data sit at the bottom. Feature-shaped use cases combine them above. Adapters connect the app to the outside at the top.
+
+A reference implementation is in `~/Personal/Code/lending-library`. Each rule below stands alone without it.
+
+## The Layers
+
+A module depends only on modules lower in this list. Inside one layer, the order of the project's list counts too.
+
+| Layer | Folder | What it holds | What it can use |
+|---|---|---|---|
+| Inbound adapters | `lib/my_app_web/`, and Oban workers and Mix tasks where they live | Code that the outside starts: LiveViews, controllers, webhook handlers, workers | Use cases, contexts, the base |
+| Outbound adapters | `lib/my_app/adapters/<service>/` | Code that the app starts: the implementation of a port for email, SMS, a payment API, a file store | Its port and the base only |
+| Use cases | `lib/my_app/use_cases/` | Feature-shaped modules that run one use case over more than one context, and read models | Contexts and the base |
+| Contexts | A module with a folder, at the top of `lib/my_app/` | Subjects. Each one owns its tables and the rules for them. | Lower contexts and the base |
+| Base | A single file at the top of `lib/my_app/` | The scope of the caller, values with no domain rule such as money, `Repo`, `PubSub` | Lower base modules |
+
+`MyApp.Application` and `config/` are the composition root. `MyApp.Application` starts the processes and can use any module. `config/` chooses the adapter for each port.
+
+## The Rules
+
+1. **A module depends only on modules lower in the list.** An alias, a struct, a call, an enqueued job and an implemented behaviour all count.
+2. **Code outside a top-level module uses only its top module, its schemas and its exported ports.** Other code can match on a schema, read its fields and join on its table. An adapter can implement an exported port. Neither exception changes the direction of rule 1.
+3. **Only the context that owns a table builds its changesets and writes its rows.**
+4. **An outbound adapter uses only the port that it implements and the base.** It never calls a use case or a context. The port data carries all that the adapter needs.
+5. **A use case calls no other use case.** A step that two use cases share belongs in a context.
+6. **A new top-level module gets its place in the layer list in the same change that adds it.**
+
+Rule 4 stops a hidden loop. An email adapter that loads the member to find the address makes the use case call the adapter, and the adapter call a context. Its read also happens after the commit, outside the transaction that locked the data.
+
+## Folders
+
+A folder groups whole modules by their role. It never splits one subject by the kind of code.
+
+- `lib/my_app/use_cases/` holds whole use cases. Each one keeps all its code in its own folder, such as `use_cases/borrowing/`.
+- A folder for each kind of code, such as `schemas/`, `queries/` and `services/` with a piece of `Loans` in each, is the organization by technical layer that this structure avoids.
+- Contexts stay at the top of `lib/my_app/`, where `mix phx.gen.context` puts them. Do not add a `contexts/` folder.
+- Do not add a `base/`, `shared/` or `utils/` folder. A folder like that collects helpers with no subject.
+- Module names follow the folders: `MyApp.UseCases.Borrowing`, `MyApp.Adapters.Mailer.SMTP`. A module that moves to another layer gets a new name, so the move shows in the review.
+- Inside a large context or use case, sub-folders for its features are correct.
+- If a change for one feature touches the folders of three layers, the code sits with its kind and not with its subject.
+
+## Contexts
+
+- A context owns at least one table: a schema in its folder declares it.
+- Each write is a function that adds a step to an `Ecto.Multi`, such as `Loans.issue(multi, attrs)` and `Loans.close(multi, loan, returned_at, staff)`. The context builds its own changesets in those steps.
+- A rule that more than one feature uses lives in a context, as a pure function. For example, `Fines.late_fee/2` serves the return and the member page, so the two cannot disagree.
+- A module of rules inside the context, such as `Loans.Policy`, holds pure functions. The top module delegates to it with `defdelegate`.
+
+## Use Cases
+
+A use case runs five steps. The I/O happens only at the start and at the end.
+
+```elixir
+def borrow(%Scope{} = scope, params, opts \\ []) do
+  now = Keyword.get_lazy(opts, :now, fn -> DateTime.utc_now(:second) end)
+
+  with {:ok, request} <- Request.cast(params) do
+    Multi.new()
+    |> Multi.run(:facts, fn _repo, _changes -> load_facts(request) end)
+    |> Multi.run(:plan, fn _repo, %{facts: facts} -> Decision.decide(facts, now) end)
+    |> Multi.merge(fn %{plan: plan} -> write(scope, plan, now) end)
+    |> Repo.transaction()
+    |> finish()
+  end
+end
+```
+
+| Step | Where | Why |
+|---|---|---|
+| 1. Check the input | `UseCase.Request`, an embedded schema with `apply_action/2` | Only valid data reaches a query |
+| 2. Load the facts | `Multi.run(:facts, ...)`, inside the transaction, with a row lock where two requests can race | A read that decides a write cannot change before the write |
+| 3. Decide | `UseCase.Decision.decide/2`, a pure function of the facts and the time. It returns a plan or `{:error, reason}`. | The rules have tests with no database and no clock |
+| 4. Write | `Multi.merge/2` with the `Multi` steps of the contexts | Each context writes only its own tables |
+| 5. Publish | After `Repo.transaction/1` returns: broadcasts, and calls to outbound adapters | A rollback cannot take back a message that went out |
+
+- **Facts and plans are structs with `@enforce_keys`** in the folder of the use case, such as `Borrowing.Facts` and `Borrowing.Plan`.
+- **The time is a value.** The use case reads the clock once at its edge, with `DateTime.utc_now(:second)`, and a `now:` option lets a test choose it. Randomness works the same way.
+- **The use case translates errors into its own terms.** It matches the four-element error of the `Multi`. A unique-constraint error becomes a domain reason, such as `{:error, :copy_on_loan}`. A lookup that two steps share gets a private function, so each step returns its own reason, such as `:member_not_found` or `:copy_not_found`.
+- **An outbound adapter that fails after the commit leaves a log line.** The use case still returns `{:ok, ...}`, because the change committed.
+- **A read model is a use-case module that only reads.** It reads the tables of many contexts and owns none, such as `MemberActivity` for a member page.
+
+## Ports and Adapters
+
+| | Inbound adapter | Outbound adapter |
+|---|---|---|
+| Who starts the action | The outside: a person, a job, a webhook | The app |
+| How it depends on the app | It calls the public functions of the app. It needs no port. | It implements a port that the app defines. The dependency is inverted. |
+| Its own work | Check the permission, decode the input, call one function, map the result to a page, a status or a job result | Timeouts, retries, and the translation of each error of the service into a value that the port allows |
+| How to test it | Drive it with `Phoenix.LiveViewTest`, `Phoenix.ConnTest` or `Oban.Testing` | A fake replaces it in the tests of the app. A contract test can run the real adapter against the service. |
+
+The role decides the kind, not the folder. An Oban worker in the folder of a context is an inbound adapter, because the queue starts it.
+
+### A port and its adapter
+
+`development-workflow.md` steps 3 to 7 give the code. In short:
+
+- The module that calls the service defines the port, usually a use case, such as `MyApp.UseCases.Returning.Notice`. The layer list exports it.
+- The adapter lives in `lib/my_app/adapters/<service>/` and declares `@behaviour` for the port.
+- Config at the composition root chooses the adapter, and the caller reads it with `Application.compile_env!/2`, so its code never names the adapter.
+- The fake lives in `test/support/`, and a test passes it as an option. A test never changes `Application` env.
+
+### What gets no port
+
+| Dependency | Why it stays direct |
+|---|---|
+| `Repo` and Ecto | A changeset holds the validation rules of a context, and an `Ecto.Multi` lets several contexts write in one transaction. A repository port hides both, and each context then needs a second model. The decisions are pure functions over loaded facts, so the rules have tests with no database anyway, and the SQL sandbox makes database tests fast. |
+| The clock and randomness | They are values at the edge of the use case. A behaviour is only for a process that reads them itself, such as a timer. |
+| `Phoenix.PubSub` | A broadcast after the commit is a step at the edge of the use case, not a rule |
+
+## The Lint
+
+Each project with this structure has `mix xref.layers` in `lib/mix/tasks/`, and `mix precommit` runs it. Copy it from the reference implementation. The task holds the layer list as code:
+
+```elixir
+@layers [
+  inbound: [MyAppWeb],
+  outbound: [MyApp.Adapters.Notifier],
+  use_cases: [MyApp.UseCases.MemberActivity, MyApp.UseCases.Returning, MyApp.UseCases.Borrowing],
+  contexts: [MyApp.Fines, MyApp.Holds, MyApp.Loans, MyApp.Catalog, MyApp.Members],
+  base: [MyApp.Scope, MyApp.Money, MyApp.Repo, MyApp.PubSub]
+]
+
+@ports [MyApp.UseCases.Returning.Notice]
+@may_use [outbound: [:base]]
+@composition_root [MyApp.Application]
+```
+
+- It reads the syntax tree of each file in `lib/`, and resolves aliases, grouped aliases and `__MODULE__`. A module with `use Ecto.Schema` counts as a schema.
+- It fails on four kinds of reference:
+  - a dependency that points up the list
+  - a module inside another top-level module that is not a schema and not an exported port
+  - a reference from a limited layer, such as `outbound`, to a layer outside its `@may_use` list
+  - a top-level module with no place in the list
+- Its rules have tests that use small inline sources, one for each kind of failure.
+- The `boundary` library is the alternative. It declares `deps` and `exports` in each module, but it is a new dependency and it needs a line in each top-level module.
+- In an app that already breaks the rules, the lint starts with an allowlist. `architecture-principles.md` principle 4 says how to handle it.
+
+## Tests for Each Layer
+
+| What | How |
+|---|---|
+| A decision | `ExUnit.Case, async: true`, with no database. Build the facts as structs in the test, and give the time as a value. |
+| A use case | `DataCase`. Call the public function with `now:` and the fake ports. Assert through the public API, for example the read model. After a refusal, read back and check that nothing changed. |
+| A context | `DataCase`, through its public functions: the constraints, and the steps that a use case does not reach |
+| A rule that a context owns | A pure test of the function, such as `Fines.late_fee/2`. Do not test it again through each use case that uses it. |
+| An inbound adapter | `Phoenix.LiveViewTest`, with `render_async/1` before each assertion that needs loaded data |
+| An outbound adapter | A contract test against the real service, with `@tag :integration` |
+| The lint | Inline sources, one for each kind of failure |
+
+## Where New Code Goes
+
+1. **A rule of one subject** goes in its context, for example a new fee rule in `Fines`.
+2. **A write to the tables of one context** goes in that context, as a function or as a step for a `Multi`.
+3. **A use case over two or more contexts** goes in a new module in `lib/my_app/use_cases/`, with the five steps.
+4. **A page that shows the data of many contexts** gets a read model in `lib/my_app/use_cases/`.
+5. **An outside service** gets a port in the module that calls it, an adapter in `lib/my_app/adapters/`, and a fake in `test/support/`.
+6. **A new entry point**, such as a JSON API, a webhook or an Oban worker, is an inbound adapter. It decodes its input and calls one function of the app.
+7. **A new top-level module** gets its place in the layer list in the same change.
+
+## Checklist
+
+- [ ] Each new top-level module has its place in the layer list, and `mix xref.layers` passes
+- [ ] A use case runs the five steps: check, load inside the transaction, decide in a pure function, write through the contexts, publish after the commit
+- [ ] A decision is a pure function of the facts and the time, with tests that need no database
+- [ ] The time enters as a value, through a `now:` option
+- [ ] Each write of a context is a function that adds a step to an `Ecto.Multi`
+- [ ] A use case calls no other use case
+- [ ] An outside service has a port in the module that calls it, an adapter in `lib/my_app/adapters/`, a fake in `test/support/`, and the choice of adapter in `config/`
+- [ ] An outbound adapter uses only its port and the base
+- [ ] An inbound adapter decodes, calls one function and maps the result. It holds no business rule.
+- [ ] Folders group whole modules by role, module names follow the folders, and no folder splits a subject by the kind of code

@@ -61,8 +61,9 @@ LANGUAGE_FILES = {
                               "javascript/architecture-principles.md",
                               "javascript/development-workflow.md"],
     "Elixir": ["elixir/testing-patterns.md", "elixir/naming-patterns.md",
-               "elixir/architecture-principles.md", "elixir/development-workflow.md",
-               "elixir/phoenix-patterns.md", "elixir/ecto-oban-patterns.md"],
+               "elixir/architecture-principles.md", "elixir/project-structure.md",
+               "elixir/development-workflow.md", "elixir/phoenix-patterns.md",
+               "elixir/ecto-oban-patterns.md"],
 }
 
 # Asked for by flag, because whether a task touches the DOM or shared state is the

@@ -100,9 +100,9 @@ Against `project-structure.md`, for a Phoenix project:
 - Folders group whole modules by role (`adapters/`, `use_cases/`, contexts at the top of `lib/my_app/`); no folder splits a subject by the kind of code; module names follow the folders
 - A use case runs the five steps: check the input, load the facts inside the transaction, decide in a pure function, write through the `Multi` steps of the contexts, publish after the commit
 - A use case calls no other use case
-- An outside service has a port in the module that calls it, an adapter in `lib/my_app/adapters/`, and config that chooses the adapter; the caller's code never names the adapter
+- An outside service has a port in the module that calls it, an adapter in `lib/my_app/adapters/outbound/`, and config that chooses the adapter; the caller's code never names the adapter
 - An outbound adapter uses only its port and the base
-- A job has one owner: its worker lives in the owner's folder, only the owner names it, and a message that must go out with a change is a job in the same `Multi`
+- A worker lives in `lib/my_app/adapters/inbound/jobs/`; its owner enqueues it through a job port, never by its name; a message that must go out with a change is a job in the same `Multi`
 
 ### Step 8: Check Phoenix, Ecto and Oban Conventions
 

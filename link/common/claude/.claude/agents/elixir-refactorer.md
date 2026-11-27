@@ -106,7 +106,7 @@ Apply project Elixir guidelines when deciding what to refactor:
 
 **Naming rules** (from `naming-patterns.md`):
 - Module names are domain nouns (`MyApp.Billing`, not `MyApp.BillingManager`)
-- A port lives in the folder of the module that calls it; adapters under `MyApp.Adapters.<Service>` with descriptive names (never `Impl`, `Default`)
+- A port lives in the folder of the module that calls it; adapters under `MyApp.Adapters.Outbound.<Service>` with descriptive names (never `Impl`, `Default`)
 - Predicates end in `?`; bang/tagged-tuple pairs consistent
 - File paths mirror module names
 
@@ -121,10 +121,10 @@ Apply project Elixir guidelines when deciding what to refactor:
 - No processes used purely for code organization
 
 **Structure rules** (from `project-structure.md` and `development-workflow.md`):
-- Folders group whole modules by role: `lib/my_app/adapters/`, `lib/my_app/use_cases/`, contexts at the top of `lib/my_app/`; module names follow the folders
+- Folders group whole modules by role: `lib/my_app/adapters/outbound/`, `lib/my_app/use_cases/`, contexts at the top of `lib/my_app/`; module names follow the folders
 - A use case runs the five steps, and a decision is a pure function of the facts and the time
-- A port lives in the module that calls the service, its adapter in `lib/my_app/adapters/`, its fake in `test/support/`
-- A job has one owner; its worker lives in the owner's folder, and only the owner names it
+- A port lives in the module that calls the service, its adapter in `lib/my_app/adapters/outbound/`, its fake in `test/support/`
+- A worker lives in `lib/my_app/adapters/inbound/jobs/`, and its owner enqueues it through a job port
 - `@impl true` on every callback implementation
 
 ### Must Refactor

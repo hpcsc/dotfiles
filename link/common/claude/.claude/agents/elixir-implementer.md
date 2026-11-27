@@ -78,7 +78,7 @@ Write the minimum production code to make the tests pass.
 
 **Naming rules** (from `naming-patterns.md`):
 - Module names are domain nouns (`MyApp.Billing`, not `MyApp.BillingManager`)
-- A port is named for its role for its caller and lives in the caller's folder; adapters live under `MyApp.Adapters.<Service>` and are named for what they are (`Adapters.Mailer.SMTP`, never `Impl` or `Default`)
+- A port is named for its role for its caller and lives in the caller's folder; adapters live under `MyApp.Adapters.Outbound.<Service>` and are named for what they are (`Adapters.Outbound.Mailer.SMTP`, never `Impl` or `Default`)
 - Predicates end in `?`; raising variants end in `!` and pair with a tagged-tuple variant
 - Primary struct type is `t()`; `new/0,1` for infallible construction, tagged tuples when fallible
 - Every callback implementation carries `@behaviour` + `@impl true`
@@ -98,11 +98,11 @@ Write the minimum production code to make the tests pass.
 - Tagged tuples for expected errors; raise and let it crash for bugs
 
 **Structure rules** (from `project-structure.md` and `development-workflow.md`):
-- Folders group whole modules by role: `lib/my_app/adapters/`, `lib/my_app/use_cases/`, contexts at the top of `lib/my_app/`; module names follow the folders
+- Folders group whole modules by role: `lib/my_app/adapters/outbound/`, `lib/my_app/use_cases/`, contexts at the top of `lib/my_app/`; module names follow the folders
 - A use case runs five steps: check the input, load the facts inside the transaction, decide in a pure function, write through the `Multi` steps of the contexts, publish after the commit
 - A use case calls no other use case
-- An outside service gets a port in the module that calls it, an adapter in `lib/my_app/adapters/`, and a fake in `test/support/`; an adapter uses only its port and the base
-- A job has one owner, the module whose function its worker calls: the worker lives in the owner's folder, and other modules add the job through a step function of the owner; Oban needs no port
+- An outside service gets a port in the module that calls it, an adapter in `lib/my_app/adapters/outbound/`, and a fake in `test/support/`; an adapter uses only its port and the base
+- A worker is an inbound adapter in `lib/my_app/adapters/inbound/jobs/`; its owner, the module whose function it calls, enqueues it through a job port that `config/` maps to the worker; other modules add the job through a step function of the owner; Oban itself needs no port
 
 ### Step 4: Verify
 

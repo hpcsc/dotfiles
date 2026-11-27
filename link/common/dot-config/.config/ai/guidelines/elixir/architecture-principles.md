@@ -90,8 +90,8 @@ end
 
 ### 6. Dependency Injection
 These apply to a boundary from principle 3. A plain module needs no injection.
-- The composition root chooses the adapter in config: `config :my_app, MyApp.UseCases.Invoicing, mailer: MyApp.Adapters.Mailer.SMTP`. The caller reads it with `Application.compile_env!(:my_app, [__MODULE__, :mailer])`, so its code never names the adapter
-- An option overrides the config for one call: `mailer: MyApp.Adapters.Mailer.Fake`. Tests use the option
+- The composition root chooses the adapter in config: `config :my_app, MyApp.UseCases.Invoicing, mailer: MyApp.Adapters.Outbound.Mailer.SMTP`. The caller reads it with `Application.compile_env!(:my_app, [__MODULE__, :mailer])`, so its code never names the adapter
+- An option overrides the config for one call: `mailer: MyApp.Adapters.Outbound.Mailer.Fake`. Tests use the option
 - Never call the real implementation of a boundary from domain logic; go through its behaviour
 - Do not change `Application` env in tests. Inject per call instead
 

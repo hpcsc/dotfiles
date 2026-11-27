@@ -72,13 +72,13 @@ Migrations run while the old release still serves traffic.
 
 ## Oban
 
-A worker is an inbound adapter: the queue starts it, as a request starts a controller. `perform/1` decodes its args, calls one use case or one context function, and turns the result into the value that Oban expects. It holds no business rule, so the rule also works for a call that does not come from a job.
+A worker is an inbound adapter: the queue starts it, as a request starts a controller. It lives in `lib/my_app/adapters/inbound/jobs/`. `perform/1` decodes its args, calls one use case or one context function, and turns the result into the value that Oban expects. It holds no business rule, so the rule also works for a call that does not come from a job.
 
 ### Args
 
 - Args are JSON. A struct, a tuple or an atom key does not survive the trip: `perform/1` gets string keys and string values.
 - Args carry ids, never whole records. A record in the args is old by the time the job runs, and it puts personal data in the jobs table.
-- Build the args in one function on the worker, so that no producer and `perform/1` disagree on the keys. Only the module that owns the job calls that function. Other modules add the job through a step function of the owner, as `project-structure.md` rule 6 says.
+- Build the args in one function on the worker, so that no producer and `perform/1` disagree on the keys. In the structure of `project-structure.md`, that function implements the job port of the owner, such as `job/1`, and the owner calls it through the port. Other modules add the job through a step function of the owner.
 
 ```elixir
 # ✅ Good — one place builds the args, and perform/1 reads them with fetch!

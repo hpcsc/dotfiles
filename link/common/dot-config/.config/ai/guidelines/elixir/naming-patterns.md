@@ -48,9 +48,9 @@ defmodule MyApp.Utils do ... end
 
 ```elixir
 # ✅ Good — descriptive implementation names
-MyApp.Adapters.Mailer.SMTP         # Describes the delivery mechanism
-MyApp.Adapters.EventStream.ESDB    # Describes the backing technology
-MyApp.Adapters.EventStream.Memory  # Describes the storage approach
+MyApp.Adapters.Outbound.Mailer.SMTP         # Describes the delivery mechanism
+MyApp.Adapters.Outbound.EventStream.ESDB    # Describes the backing technology
+MyApp.Adapters.Outbound.EventStream.Memory  # Describes the storage approach
 
 # ❌ Avoid — generic implementation names
 MyApp.Mailer.Impl          # Says nothing about the implementation
@@ -58,11 +58,11 @@ MyApp.Mailer.Default       # Which default? Why?
 MyApp.MailerImplementation # Verbose and uninformative
 ```
 
-File paths mirror module names: `MyApp.Adapters.Mailer.SMTP` lives in `lib/my_app/adapters/mailer/smtp.ex`.
+File paths mirror module names: `MyApp.Adapters.Outbound.Mailer.SMTP` lives in `lib/my_app/adapters/outbound/mailer/smtp.ex`.
 
 ### 2. Behaviour Naming Rules
 
-A behaviour at a boundary is a port. It is named for the role that it plays for the module that calls it, and it lives in the folder of that module. Its adapters live under `MyApp.Adapters.<Service>`, and each one is named for what it is or how it works. A reusable library that the project publishes is the exception: its behaviour is its parent module.
+A behaviour at a boundary is a port. It is named for the role that it plays for the module that calls it, and it lives in the folder of that module. Its adapters live under `MyApp.Adapters.Outbound.<Service>`, and each one is named for what it is or how it works. A reusable library that the project publishes is the exception: its behaviour is its parent module.
 
 ```elixir
 # ✅ Good — the port is named for its role in the use case that calls it
@@ -70,7 +70,7 @@ defmodule MyApp.UseCases.Invoicing.Mailer do
   @callback deliver(%{to: String.t(), subject: String.t(), body: String.t()}) :: :ok | {:error, term()}
 end
 
-defmodule MyApp.Adapters.Mailer.SMTP do
+defmodule MyApp.Adapters.Outbound.Mailer.SMTP do
   @behaviour MyApp.UseCases.Invoicing.Mailer
 end
 
@@ -136,7 +136,7 @@ end
 ## Summary
 
 Following these naming patterns creates:
-- **Self-documenting code**: `MyApp.Adapters.Mailer.SMTP`, `MyApp.Adapters.EventStream.Memory` read as natural English
+- **Self-documenting code**: `MyApp.Adapters.Outbound.Mailer.SMTP`, `MyApp.Adapters.Outbound.EventStream.Memory` read as natural English
 - **Clear module boundaries**: each context has a focused responsibility
 - **Discoverable contracts**: a port lives in the folder of the module that calls it
 - **Consistent structure**: predictable organization across the codebase

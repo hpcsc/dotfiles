@@ -45,6 +45,7 @@ opt.splitright = true
 opt.jumpoptions = "stack" -- make jumplist behaves like a stack
 -- Use rg over Grep
 opt.grepprg = "rg --vimgrep"
+vim.cmd.packadd("cfilter")
 -- [[
 -- use in combination with `checktime` (in autocmd)
 -- behavior:

@@ -16,7 +16,8 @@ clerk guidelines --language Go --file testing/patterns.md \
   --concept assertions --concept independent-verification --concept test-structure \
   --concept test-doubles --concept negative-paths --concept test-clarity \
   --concept no-test-only-exposure --concept identify-caller \
-  --concept caller-quick-reference
+  --concept caller-quick-reference \
+  --concept no-real-clock
 ```
 
 That is one call for the whole set, printed as text:

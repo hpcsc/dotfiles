@@ -30,7 +30,8 @@ clerk guidelines --only --file testing/caller-patterns.md --file testing/pattern
   --concept implementation-detail-tests --concept no-caller-cases \
   --concept identify-caller --concept caller-quick-reference \
   --concept anti-patterns --concept checklist --concept test-clarity \
-  --concept http-handler-scope --concept no-test-only-exposure
+  --concept http-handler-scope --concept no-test-only-exposure \
+  --concept no-real-clock
 ```
 
 That is the caller patterns (what to assert on for this component type) and the five sections of the shared testing guideline this review turns on, out of a 1,279-line file. `--only` keeps it to the language-agnostic guideline, which is the one this reviewer exists to apply.

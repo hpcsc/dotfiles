@@ -965,6 +965,181 @@ If you're only exposing it for tests, that's the wrong reason.
 
 ---
 
+## Time: A Test Never Waits on the Real Clock
+<!-- concept: no-real-clock -->
+> Use when: Code waits, times out, schedules work or reads the time, or a test calls `time.Sleep`, `require.Eventually` or `require.Never`
+
+**A test never waits on the real clock.** In Go, the first choice is `testing/synctest`. The test runs in a bubble with a fake clock, and the code uses the `time` package with no clock of its own. When synctest cannot cover the code, the code takes a clock from its constructor, and the test moves a fake clock.
+
+A test that waits on the real clock is slow on every run, and it is not deterministic. `mutants` runs the tests of a package once for each mutant, so one wait of 15 seconds adds hours to an audit.
+
+### Signs of a Wait on the Real Clock
+
+- `time.Sleep` in a test that does not run in a synctest bubble.
+- `require.Eventually` with a `waitFor` longer than about 1 second.
+- `require.Never`. It waits for its full `waitFor` every time it passes.
+- An interval or a timeout of the production code that a test makes short only for the test.
+
+### First Choice: `testing/synctest`
+
+`synctest.Test` (in the standard library since Go 1.25) runs a function in a bubble. In the bubble, `time.Now`, `time.Sleep`, `time.After`, timers and tickers use a fake clock. The fake clock moves forward when every goroutine in the bubble is durably blocked, so a wait of 15 seconds takes no real time. `synctest.Wait` returns when every other goroutine in the bubble is durably blocked. At that point the work that the clock started is complete.
+
+The code needs no clock:
+
+```go
+func NewPoller(source Source, store Store, interval time.Duration) *Poller
+```
+
+```go
+func TestPoller(t *testing.T) {
+	t.Run("poll", func(t *testing.T) {
+		t.Run("a second pass finds a change made after the first pass", func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				remote, saved := source.NewMemory(), store.NewMemory()
+				go poll.NewPoller(remote, saved, 15*time.Second).Run(t.Context())
+				synctest.Wait()
+
+				remote.Push(change)
+				time.Sleep(15 * time.Second)
+				synctest.Wait()
+
+				require.Equal(t, []poll.Change{change}, saved.Changes())
+			})
+		})
+
+		t.Run("no pass runs before the interval ends", func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				remote, saved := source.NewMemory(), store.NewMemory()
+				go poll.NewPoller(remote, saved, 15*time.Second).Run(t.Context())
+				synctest.Wait()
+
+				remote.Push(change)
+				time.Sleep(14 * time.Second)
+				synctest.Wait()
+
+				require.Empty(t, saved.Changes())
+			})
+		})
+	})
+}
+```
+
+The second test replaces a `require.Never`. It takes milliseconds, and it fails when the poller runs a pass early.
+
+- Call `synctest.Wait` after each `time.Sleep` of the test. When the test and the code wake at the same fake time, either one can run first. In Go 1.27 and later, `synctest.Sleep` does both steps.
+- Call `synctest.Test` in each leaf subtest. In the bubble, `t.Run`, `t.Parallel` and `t.Deadline` must not be called.
+- Start the goroutines of the code in the bubble, and stop them with `t.Context()`. `synctest.Test` returns only after every goroutine of the bubble ends.
+
+### When synctest Cannot Cover the Code
+
+A goroutine is durably blocked only when it waits on a channel of the bubble, in `time.Sleep`, in `sync.Cond.Wait` or in `sync.WaitGroup.Wait`. A goroutine that waits on a mutex, on network I/O or on a system call is not durably blocked, so the fake clock does not move while it waits. An `http.Client` keeps a goroutine that reads each open connection. So a bubble that calls an HTTP server, even an `httptest.Server` outside the bubble, stops until `go test` ends it at its timeout.
+
+For code that waits on real network I/O, a process or a file, the code takes a clock from its constructor. `main` gives it the real clock, and a test gives it a fake clock. The clock is a dependency at the boundary, the same as a store, so a clock in the constructor is not an exposure for tests only.
+
+Declare the port in the package that waits, with only the methods that the package calls:
+
+```go
+type Clock interface {
+	Now() time.Time
+	After(d time.Duration) <-chan time.Time
+}
+
+func NewPoller(clock Clock, source Source, store Store, interval time.Duration) *Poller
+```
+
+The real adapter and the fake live in one package, as the other test doubles do (see "Collocation"):
+
+```go
+// clock/clock.go
+type Real struct{}
+
+func (Real) Now() time.Time                         { return time.Now() }
+func (Real) After(d time.Duration) <-chan time.Time { return time.After(d) }
+```
+
+```go
+// clock/fake.go
+type Fake struct {
+	mu    sync.Mutex
+	now   time.Time
+	waits []wait
+}
+
+type wait struct {
+	until time.Time
+	ch    chan time.Time
+}
+
+func NewFake(now time.Time) *Fake { return &Fake{now: now} }
+
+func (f *Fake) Now() time.Time {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.now
+}
+
+func (f *Fake) After(d time.Duration) <-chan time.Time {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	ch := make(chan time.Time, 1)
+	f.waits = append(f.waits, wait{until: f.now.Add(d), ch: ch})
+	return ch
+}
+
+func (f *Fake) Waits() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.waits)
+}
+
+func (f *Fake) Advance(d time.Duration) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.now = f.now.Add(d)
+	var open []wait
+	for _, w := range f.waits {
+		if w.until.After(f.now) {
+			open = append(open, w)
+			continue
+		}
+		w.ch <- f.now
+	}
+	f.waits = open
+}
+```
+
+The test moves the fake clock. Then it waits until the code waits on the clock again, because at that point the work that the clock started is complete. A `require.Eventually` of 1 second is enough, because it ends as soon as the code calls `After`. To check that nothing happened, move the clock by less than the interval and assert in the same way.
+
+```go
+func TestPoller(t *testing.T) {
+	t.Run("poll", func(t *testing.T) {
+		t.Run("a second pass finds a change made after the first pass", func(t *testing.T) {
+			fake := clock.NewFake(time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC))
+			remote, saved := source.NewMemory(), store.NewMemory()
+			go poll.NewPoller(fake, remote, saved, 15*time.Second).Run(t.Context())
+			waitUntilWaiting(t, fake)
+
+			remote.Push(change)
+			fake.Advance(15 * time.Second)
+			waitUntilWaiting(t, fake)
+
+			require.Equal(t, []poll.Change{change}, saved.Changes())
+		})
+	})
+}
+
+func waitUntilWaiting(t *testing.T, fake *clock.Fake) {
+	t.Helper()
+	require.Eventually(t, func() bool { return fake.Waits() == 1 }, time.Second, time.Millisecond)
+}
+```
+
+### The One Exception
+
+A test of `clock.Real` itself uses the real clock. Keep its waits in milliseconds.
+
+---
+
 ## Test Clarity: Include Only Relevant Details
 <!-- concept: test-clarity -->
 > Use when: Balancing helper abstraction vs inline detail
@@ -1491,6 +1666,7 @@ When reviewing tests, check for these red flags:
 - [ ] Expected values copied from production code without domain justification (change detector)
 - [ ] Expected values computed from the code under test at runtime (tautology)
 - [ ] A new test duplicates a behavior an existing test already covers — same reason to fail (a new data point / enum / field / token) → fold it in, don't clone
+- [ ] `time.Sleep` outside a synctest bubble, a `require.Eventually` longer than about 1 second, or a `require.Never` → run the test in `testing/synctest`, or give the code a clock that the test can move
 
 ---
 
@@ -1511,6 +1687,7 @@ When reviewing tests, check for these red flags:
 - [ ] Using broken implementations to test error paths
 - [ ] Not verifying unnecessary dependency interactions
 - [ ] Tests are deterministic (no flakiness)
+- [ ] No test waits on the real clock: the test runs in `testing/synctest`, or the code takes a clock and the test moves a fake clock
 
 **Precision (pinpoints problems):**
 - [ ] Test names describe the specific scenario clearly

@@ -739,6 +739,63 @@ test "customer promote":
 
 ---
 
+## Time: A Test Never Waits on the Real Clock
+<!-- concept: no-real-clock -->
+
+**A test never waits on the real clock.** Code that waits, times out, schedules work or reads the time takes a clock from its constructor. Production code gives it the real clock. A test gives it a fake clock and moves the fake clock forward.
+
+### Why This Matters
+
+- A test that waits on the real clock is slow on every run. Ten tests that each wait 15 seconds add 150 seconds to the suite.
+- A tool that runs the suite many times multiplies the wait. A mutation tool runs the tests of a package once for each mutant, so a wait of seconds becomes hours.
+- A wait on the real clock is not deterministic. On a busy machine the work can take longer than the wait, and the test fails.
+- With a fake clock, a test of a wait of one hour takes as long as a test of a wait of one millisecond.
+
+### Signs of a Missing Clock
+
+Each of these in a test shows that the code reads the real clock and that the test cannot control it:
+
+- A sleep: `sleep(2s)`, `time.Sleep`, `Process.sleep`, or a `setTimeout` before an assertion.
+- A wait for a condition with a limit longer than about 1 second: `Eventually`, `waitFor`, or `assert_receive` with a timeout.
+- A check that something does not happen, such as `Never`. It waits for its full limit every time it passes.
+- An interval or a timeout of the production code that the test makes short, such as a poll interval of 10 milliseconds. The test still waits on the real clock, and it does not test the real interval.
+
+A wait for a condition of less than about 1 second is correct after the test moves the fake clock. The code under test can run in another thread or process, and the test waits until it shows its result.
+
+### The Clock Is a Dependency at the Boundary
+
+The real clock is an external dependency, the same as a database or a network service. A clock in the constructor is not an exposure for tests only (see "Never Expose Internals Just for Testing"). It is the port to that dependency. Give the port only the operations that the code uses: the current time, and a wait or a timer when the code waits.
+
+### The One Exception
+
+A test of the real clock adapter itself uses the real clock. Keep that test small, and keep its waits in milliseconds.
+
+### Example
+
+❌ **Waits on the real clock:**
+```
+test "a second pass finds a change made after the first pass":
+    poller = Poller(source, store, interval = 15s)
+    poller.start()
+    source.add(change)
+    sleep(16s)                        // 16 real seconds on every run
+    assert store.changes() == [change]
+```
+
+✅ **Moves a fake clock:**
+```
+test "a second pass finds a change made after the first pass":
+    clock = FakeClock(now = "2024-01-01T00:00:00Z")
+    poller = Poller(clock, source, store, interval = 15s)
+    poller.start()
+    source.add(change)
+    clock.advance(15s)                // no real wait
+    waitUntil(clock.waits == 1)       // the second pass ended, and the poller waits again
+    assert store.changes() == [change]
+```
+
+---
+
 ## Test Clarity: Include Only Relevant Details
 <!-- concept: test-clarity -->
 
@@ -1234,6 +1291,7 @@ When reviewing tests, check for these red flags:
 - [ ] Expected values copied from production code without domain justification (change detector)
 - [ ] Expected values computed from the code under test at runtime (tautology)
 - [ ] A new test duplicates a behavior an existing test already covers — same reason to fail (a new data point / enum / field / token) → fold it in, don't clone
+- [ ] A sleep, a wait for a condition longer than about 1 second, or a check that something does not happen → the code needs a clock that the test can move
 
 ---
 
@@ -1254,6 +1312,7 @@ Before writing a test, verify the three essential qualities:
 - [ ] Using fakes/in-memory implementations instead of mocks when possible
 - [ ] Not verifying unnecessary dependency interactions
 - [ ] Tests are deterministic (no flakiness)
+- [ ] No test waits on the real clock: code that waits takes a clock, and the test moves a fake clock
 
 **Precision (pinpoints problems):**
 - [ ] Test names describe the specific scenario clearly

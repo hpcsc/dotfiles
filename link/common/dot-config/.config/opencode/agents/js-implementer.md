@@ -18,7 +18,8 @@ clerk guidelines --language JavaScript/TypeScript --dom --state --file testing/p
   --concept assertions --concept independent-verification --concept test-structure \
   --concept test-doubles --concept test-clarity --concept no-test-only-exposure \
   --concept dom-testing --concept async-testing --concept identify-caller \
-  --concept caller-quick-reference
+  --concept caller-quick-reference \
+  --concept no-real-clock
 ```
 
 Naming, architecture and workflow arrive whole; the testing guidelines are cut to the concepts above. `--dom` and `--state` add the DOM and shared-state guidelines — drop whichever this task does not touch. Each `--concept` names a section by the name its guideline declares, so it arrives whatever its heading happens to be called and wherever it has moved to. Read what it prints; do not re-fetch any of it.

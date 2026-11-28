@@ -33,7 +33,8 @@ clerk guidelines --only --file testing/caller-patterns.md --file javascript/test
   --concept identify-caller --concept caller-quick-reference \
   --concept anti-patterns --concept checklist --concept test-clarity \
   --concept test-doubles --concept http-handler-scope \
-  --concept no-test-only-exposure --concept summary
+  --concept no-test-only-exposure --concept summary \
+  --concept no-real-clock
 ```
 
 That is the caller patterns (what to assert on for this component type), then each concept above from whichever guideline declares it — the JS one first, the language-agnostic set for anything it does not carry. Each `--concept` names a section by the name its guideline declares, so it arrives whatever its heading happens to be called. Read what it prints; do not re-fetch any of it.

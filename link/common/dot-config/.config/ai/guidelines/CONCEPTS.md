@@ -31,8 +31,8 @@ is delivered whole, so there is nothing to address and no marker to write.
 | Guideline | Concepts |
 |---|---:|
 | `testing/caller-patterns.md` | 8 |
-| `testing/patterns.md` | 17 |
-| `go/testing-patterns.md` | 19 |
+| `testing/patterns.md` | 18 |
+| `go/testing-patterns.md` | 20 |
 | `javascript/testing-patterns.md` | 12 |
 | `elixir/testing-patterns.md` | 13 |
 
@@ -59,6 +59,7 @@ absence of a marker means two different things.
 | `http-handler-scope` | Why the endpoint, not the function, is the component under test | go, testing |
 | `no-test-only-exposure` | Never widening visibility just to let a test reach something | go, testing |
 | `test-clarity` | Including only the details the test's own failure depends on | go, testing |
+| `no-real-clock` | A test moves a fake clock instead of a wait on the real one: `testing/synctest` in Go, else a clock that the code takes | go, testing |
 | `negative-paths` | Error paths and the invariants that must hold on them | go, elixir |
 | `summary` | The closing table of practices — titled "Summary" in two guidelines and "Quick Reference" in the others | all 4 |
 | `contract-tests` | One suite run against every implementation of an interface | go |
@@ -86,11 +87,11 @@ own language's treatment of the same concepts.
 
 | Role | Concepts |
 |---|---|
-| **implementer** | `public-api-only` `what-to-test` `unit-of-behavior` `assertions` `independent-verification` `test-structure` `test-doubles` `negative-paths` `test-clarity` `no-test-only-exposure` `identify-caller` `caller-quick-reference` |
+| **implementer** | `public-api-only` `what-to-test` `unit-of-behavior` `assertions` `independent-verification` `test-structure` `test-doubles` `negative-paths` `test-clarity` `no-test-only-exposure` `no-real-clock` `identify-caller` `caller-quick-reference` |
 | **refactorer** | `public-api-only` `unit-of-behavior` `test-structure` `no-test-only-exposure` `implementation-detail-tests` `test-clarity` |
-| **test designer** | `identify-caller` `caller-quick-reference` `no-caller-cases` `what-to-test` `unit-of-behavior` `independent-verification` `coupling-levels` `test-qualities` `assertions` `observable-behavior-examples` `http-handler-scope` |
+| **test designer** | `identify-caller` `caller-quick-reference` `no-caller-cases` `what-to-test` `unit-of-behavior` `independent-verification` `coupling-levels` `test-qualities` `assertions` `observable-behavior-examples` `http-handler-scope` `no-real-clock` |
 | **semantic reviewer** | `public-api-only` `what-to-test` `unit-of-behavior` `assertions` `independent-verification` `test-qualities` `implementation-detail-tests` `negative-paths` `no-caller-cases` `identify-caller` `caller-quick-reference` |
-| **test reviewer** | everything the semantic reviewer reads, plus `anti-patterns` `checklist` `test-clarity` `test-doubles` `test-helpers` `contract-tests` `http-handler-scope` `no-test-only-exposure` `summary` |
+| **test reviewer** | everything the semantic reviewer reads, plus `anti-patterns` `checklist` `test-clarity` `test-doubles` `test-helpers` `contract-tests` `http-handler-scope` `no-test-only-exposure` `no-real-clock` `summary` |
 | **concurrency reviewer** | `concurrency-testing`, alongside its language's concurrency guideline |
 
 Two additions are conditional rather than role-wide: `dom-testing` and `async-testing`

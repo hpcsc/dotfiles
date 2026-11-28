@@ -36,7 +36,8 @@ clerk guidelines --file testing/patterns.md \
   --concept no-caller-cases --concept what-to-test --concept unit-of-behavior \
   --concept independent-verification --concept coupling-levels \
   --concept test-qualities --concept assertions \
-  --concept observable-behavior-examples --concept http-handler-scope
+  --concept observable-behavior-examples --concept http-handler-scope \
+  --concept no-real-clock
 ```
 
 **In a repo with more than one language, add `--language <L>` for this task's** — read it off the Affected Files above. Detection is per repo, not per task, so a Go task in a repo that also carries a package.json is otherwise handed the JavaScript and Elixir guidelines too, and designs against whichever it read last.

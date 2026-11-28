@@ -223,7 +223,9 @@ def cmd_finish(n, files, tasks_override=None):
                            "--proposals-anywhere for a line that the task did not change). Do not kill a row "
                            "with a test that reads private state, a symbol exported only for the test, the "
                            "order or the count of calls to a fake, the text of a log line, or the text of an "
-                           "error that the caller also gets with the mutant. When no caller sees a difference, "
+                           "error that the caller also gets with the mutant. Do not accept a row of a guard: kill "
+                           "it with a test. A guard is a lock, an auth or sign-in check, or a check of a token, a "
+                           "permission or an address that guards access. When no caller sees a difference, "
                            "for example when the caller gets an error either way or the same result after one "
                            "more call, remove the code, or record why no test is worth it with clerk mutants "
                            "accept <key> \"<reason>\"; then run clerk finish again; the paths stay staged"}, 1)

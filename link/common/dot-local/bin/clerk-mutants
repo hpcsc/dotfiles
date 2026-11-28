@@ -81,7 +81,11 @@ the mutant changes, and the change. It closes the row in a later run while these
 same, also when the counter at the end of the id changes: an edit above the row changes the
 counter. When the text of the line or the change differs, the accept does not close the row,
 and the row is open again. An accept of any other key closes only that key. clerk mutants
-names the rows that an earlier accept closes, and exits 0 when an accept closes each row."""
+names the rows that an earlier accept closes, and exits 0 when an accept closes each row.
+
+Do not accept a row of a guard: kill it with a test. A guard is a lock or other mutual
+exclusion, or an auth or sign-in check. A check of a token, a permission or an address that
+guards access is also a guard."""
 
 
 def open_task(r):

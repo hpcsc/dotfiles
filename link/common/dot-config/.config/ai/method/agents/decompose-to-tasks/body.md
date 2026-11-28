@@ -295,6 +295,16 @@ dependencies:
 - **In Elixir, a type is a module.** Write its full name (`Billing.Refund`), the directory of its file as `package`, its struct or schema fields under `fields`, and its public functions under `methods`. Each name in this file is public on purpose. Any other public function that no other file names is refused at the last task; for a module under `test/`, the tests count as callers.
 - **List the main fields and methods, not all of them.** The run decides the rest, and the design check reads what it decides.
 
+**A design that waits says how a test moves the time.** When the story adds a wait, a timer, a schedule or a read of the time, its planned design says how a test moves a fake clock, so that no test waits on the real one:
+
+- In Go, for code that waits on no real network I/O, the tests run in `testing/synctest`, and the design names no clock. Say so in the Patterns to Follow of each task that tests the wait.
+- For all other code, the design names the clock that the code takes from its constructor. Put the clock in the `fields` of the type that waits, and in its constructor under `functions`.
+
+When the design says neither, the run reads the real clock directly, and each test of the wait waits real seconds.
+
+- Bad: the poll waits 15 seconds between passes, and the design names no clock. Each test of a second pass waits 15 real seconds, and the suite of the package grew from 40 to 100 seconds in two deliverables (gh-pipeline, 2026-11).
+- Good: the poller calls an HTTP API, so `Poller` lists `Clock` in `fields`, and `functions` lists `NewPoller(clock, source, store, interval) *Poller`. The tests move a fake clock.
+
 The planned design is a first guess. When the code shows that a type or a name is wrong, the run changes it and records the reason; `clerk finish` refuses a new type that this file does not name until it has one. So plan the types you are sure the story needs, and leave out the ones you are not.
 
 **When the story needs no design**, write the reason instead:
@@ -345,3 +355,4 @@ Before saving, verify:
 - [ ] Saved to `tasks/[story-name].md`
 - [ ] A planned design saved to `tasks/[story-name].design.yaml` and named as `design_file` in the task record, with `design: none` and a reason when the story needs no design
 - [ ] Each planned type has one main concept, named in the domain's word, and each capitalised name in it has a caller outside its package or a reason to exist without one
+- [ ] Every planned design that adds a wait, a timer, a schedule or a read of the time says how a test moves the time: `testing/synctest` in Go, or the clock that the code takes.

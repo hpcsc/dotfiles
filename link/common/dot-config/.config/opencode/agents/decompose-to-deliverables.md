@@ -164,6 +164,16 @@ For every deliverable, write **three files** in the **exact `decompose-to-tasks`
 
 A type that one deliverable adds and a later one uses belongs to the planned design of the deliverable that adds it. Name the later deliverable's use of it in that deliverable's tasks, not in its planned design.
 
+**A design that waits says how a test moves the time.** When a deliverable adds a wait, a timer, a schedule or a read of the time, its planned design says how a test moves a fake clock, so that no test waits on the real one:
+
+- In Go, for code that waits on no real network I/O, the tests run in `testing/synctest`, and the design names no clock. Say so in the Patterns to Follow of each task that tests the wait.
+- For all other code, the design names the clock that the code takes from its constructor. Put the clock in the `fields` of the type that waits, and in its constructor under `functions`.
+
+When the design says neither, the run reads the real clock directly, and each test of the wait waits real seconds.
+
+- Bad: the poll waits 15 seconds between passes, and the design names no clock. Each test of a second pass waits 15 real seconds, and the suite of the package grew from 40 to 100 seconds in two deliverables (gh-pipeline, 2026-11).
+- Good: the poller calls an HTTP API, so `Poller` lists `Clock` in `fields`, and `functions` lists `NewPoller(clock, source, store, interval) *Poller`. The tests move a fake clock.
+
 `patterns_to_follow` in the task record is the references alone, as an array — `internal/events/order.go:40-70`, or `task:2` for a precedent an earlier task in the same deliverable creates. Run `clerk lint --rule certainty-unevidenced <each tasks.json>` before returning and fix what it reports: an assessment of `high` or `medium` with no precedent, or one citing a file that is not there, is a claim with nothing behind it.
 
 The task record is where a run records progress, so a deliverable without one forces its run through a recovery parse before it can start. Both files describe the same tasks; revise them together.
@@ -284,6 +294,7 @@ Before returning, verify:
 - [ ] Every deliverable's Boundaries names where it stops, in behavioural terms, without naming the deliverable that picks it up.
 - [ ] Every deliverable has a `tasks.md` in `decompose-to-tasks` format, adoptable by `/implement` unchanged.
 - [ ] Every deliverable has a `design.yaml` that `clerk design show --planned` reads, named as `design_file` in its task record.
+- [ ] Every planned design that adds a wait, a timer, a schedule or a read of the time says how a test moves the time: `testing/synctest` in Go, or the clock that the code takes.
 - [ ] Branch names are `<story-slug>-<deliverable-slug>` with no author prefix.
 - [ ] The `story-slug` uses the ticket the caller gave, or — none given — is named the way its siblings under `tasks/` are, with the id looked for in the story's header and URLs rather than only its title.
 - [ ] The manifest has a `story_id:` line when a stories file holds the story.

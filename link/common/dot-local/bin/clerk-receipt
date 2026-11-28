@@ -8,7 +8,9 @@ still satisfy a check that said "the full suite green". That check and the verif
 compare it to HEAD by code tree, and the output tail is what the vacuity check reads.
 
 --output-file is required. The output is the evidence, and a receipt without it records an
-assertion nothing can check. It is refused when the file is missing, empty, older than the
+assertion nothing can check. The receipt also records the time of each package and of the
+slowest tests that the whole output shows, and the package times of the receipt that it
+replaces when that one passed with the same command: `clerk verify` warns from them. It is refused when the file is missing, empty, older than the
 commit it claims to describe, or records a `clerk_exit=` that contradicts --passed.
 """
 

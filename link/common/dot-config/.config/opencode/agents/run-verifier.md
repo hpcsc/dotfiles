@@ -19,6 +19,13 @@ clerk verify
 - **unproven-suite** — a missing receipt, one that failed, one describing a different code tree than HEAD, or one whose output shows nothing ran ("no files changed, skip", "no tests to run", "0 passed").
 - **scattered-task** — a task's files spread across more than one commit, computed from the per-task file lists `clerk finish` recorded.
 
+It also warns, and does not block, when the receipt shows a slow suite:
+
+- **slow-test** — a test that took longer than the limit, 5 seconds by default. A test this slow usually waits on the real clock.
+- **slow-package** — a package that took longer than the limit, 60 seconds by default, or much longer than in the receipt before it.
+
+Give each of these warnings to the caller as it is. Do not run the suite again to measure it.
+
 **Your job is what it could not settle, and only that.** The caller hands you the `not_checked` list; where it does not, take the one this pass returned. Each numbered section below answers one shape of gap — do the section a gap names, and skip the ones nothing named. Sweeping ground no gap named is a full agent spent on a question the script already closed.
 
 **`hints` is not your work.** It lists what the check could not *run* for want of a flag or a record — a breakdown it could not identify, a receipt recorded without `--output-file`, a range with no merge-base. There is nothing to judge there: repeat them to the caller in one line each so the next run is invoked properly, and move on.
@@ -40,7 +47,7 @@ Also read the run's learnings file if present (`tasks/learnings.md` in the main 
 Reply with your findings as readable text, then end with EXACTLY this JSON block and nothing after it:
 
 ```json
-{ "clean": true, "findings": [ { "check": "uncommitted-work|unproven-suite|scattered-task", "severity": "block|warn", "detail": "<file/commit + the concrete problem + the fix>" } ], "learnings_path": "<path or null>" }
+{ "clean": true, "findings": [ { "check": "uncommitted-work|unproven-suite|scattered-task|slow-test|slow-package", "severity": "block|warn", "detail": "<file/commit + the concrete problem + the fix>" } ], "learnings_path": "<path or null>" }
 ```
 
 Merge `clerk verify`'s findings into yours rather than reporting them separately — the caller wants one verdict. `clean` is true only when there are **no `block` findings**; warns are allowed. Order findings most-severe first. Never fix anything — remediation is the caller's job.

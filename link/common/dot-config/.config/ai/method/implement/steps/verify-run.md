@@ -2,6 +2,8 @@
 
 `clerk step` runs `clerk verify` when it reaches this step and hands you the result in `verify`: work left staged but uncommitted, a receipt that is missing, stale or hollow, and the commit arithmetic that says whether each task's work stayed in one commit, against the file lists `clerk finish` recorded. It reports what it could **not** check in `not_checked` rather than passing over it silently. A block holds the step until it is fixed.
 
+It also warns about a test or a package that the receipt shows as slow: `slow-test` and `slow-package`. A warning does not hold the step. Name each one when you hand the branch over, because a slow test usually waits on the real clock.
+
 **Do not run it yourself.** Before the audit is accepted, a stale receipt is the expected answer and not a finding. Let the step run it at the point its answer can mean something.
 
 {{variant:verify}}

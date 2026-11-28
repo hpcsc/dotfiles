@@ -3,15 +3,17 @@
 Three checks that need no judgment: work a task left uncommitted, a green that cannot be
 trusted, and a task whose work did not stay in one commit. Anything a check cannot settle
 is reported as not checked rather than guessed at, and ground it could not run for want of
-a flag is a hint, not a gap.
+a flag is a hint, not a gap. A fourth only warns: a test or a package that the receipt
+shows as slow.
 """
 
 import json
 import re
 from pathlib import Path
 
+from clerk_durations import slow_findings
 from clerk_lib import gitout
-from clerk_repo import Repo, run_records_dir
+from clerk_repo import Repo, resolve_suite_limits, run_records_dir
 
 VACUITY = re.compile(r"no files changed|no tests to run|no test files|\b0 passed|\b0 tests|skip running tests|no tests ran", re.I)
 _NOT_VACUOUS = re.compile(r"no test files|^ok\s.*no tests to run", re.I)
@@ -94,13 +96,15 @@ def verify(tasks_override=None, cwd=None):
     # 2. unproven-suite — judged from the recorded receipt, because the receipt is what
     #    land trusts and it is what must not be hollow.
     rs = repo.receipt_state(state, head)
+    receipt = {}
     if not rs["fresh"]:
         findings.append({"check": "unproven-suite", "severity": "block", "detail": rs["why"]})
     else:
         try:
-            tail = json.loads((Path(state) / "receipt.json").read_text()).get("output_tail") or ""
+            receipt = json.loads((Path(state) / "receipt.json").read_text())
         except (OSError, json.JSONDecodeError):
-            tail = ""
+            pass
+        tail = receipt.get("output_tail") or ""
         vac = vacuity(tail) if tail else None
         if vac:
             findings.append({"check": "unproven-suite", "severity": "block",
@@ -120,6 +124,10 @@ def verify(tasks_override=None, cwd=None):
         hints.append(f"scattered-task — no single breakdown under {th}/tasks, so this run's task records could not be identified; name it with --tasks-file")
     else:
         hints.append(f"scattered-task — no per-task file records for {Path(tasks).name.removesuffix('.md')}; run tasks through 'clerk finish' for this check")
+
+    # 4. slow-test and slow-package — warnings only, from the receipt that describes HEAD.
+    if rs["fresh"] and isinstance(receipt, dict):
+        findings += slow_findings(receipt, resolve_suite_limits(repo.repo_root))
 
     findings.sort(key=lambda f: 0 if f["severity"] == "block" else 1)
     clean = not any(f["severity"] == "block" for f in findings)

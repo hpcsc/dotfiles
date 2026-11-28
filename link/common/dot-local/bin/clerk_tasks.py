@@ -12,6 +12,7 @@ import re
 import subprocess
 from pathlib import Path
 
+from clerk_durations import durations
 from clerk_lib import die, emit, git, gitout, plugin_bin
 from clerk_repo import Repo, now, run_records_dir, task_record_for, tasks_hint
 
@@ -315,11 +316,27 @@ def cmd_receipt(command, passed, output_file):
             die("the output records clerk_exit=0 but --failed was given", 1)
 
     rec = {"sha": sha, "command": command, "passed": passed, "at": now(), "output_tail": tail,
-           "output_file": str(p), "output_bytes": len(data), "exit_code": rc}
+           "output_file": str(p), "output_bytes": len(data), "exit_code": rc,
+           "durations": durations(data.decode("utf-8", errors="replace"))}
+    earlier = _earlier_receipt(Path(state) / "receipt.json", command)
+    if earlier:
+        rec["earlier_receipt"] = earlier
     try:
         (Path(state) / "receipt.json").write_text(json.dumps(rec) + "\n")
     except OSError:
         die(f"cannot write {state}/receipt.json")
-    # Everything but the tail. The vacuity check reads that from the file; echoing it
-    # back spends a thousand tokens replaying output the caller just watched run.
-    return {k: v for k, v in rec.items() if k != "output_tail"}
+    # Everything but the tail and the durations. `clerk verify` reads those from the file;
+    # echoing them back spends a thousand tokens replaying output the caller just watched run.
+    return {k: v for k, v in rec.items() if k not in ("output_tail", "durations", "earlier_receipt")}
+
+
+def _earlier_receipt(path, command):
+    try:
+        r = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(r, dict) or r.get("passed") is not True or r.get("command") != command:
+        return None
+    d = r.get("durations")
+    packages = (d if isinstance(d, dict) else durations(r.get("output_tail") or "")).get("packages")
+    return {"sha": r.get("sha"), "at": r.get("at"), "packages": packages} if packages else None

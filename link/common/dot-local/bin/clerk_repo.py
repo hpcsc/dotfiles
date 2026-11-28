@@ -552,6 +552,21 @@ def resolve_mutants_env(root):
     return {**machine, **team}
 
 
+SUITE_LIMITS = {"test_seconds": 5, "package_seconds": 60,
+                "package_growth_percent": 50, "package_growth_seconds": 10}
+
+
+def resolve_suite_limits(root):
+    cfg = _json_file(Path(root) / "tasks" / "clerk.json") if root else None
+    team = cfg.get("suite_limits") if isinstance(cfg, dict) else None
+    limits = dict(SUITE_LIMITS)
+    for key in limits:
+        v = team.get(key) if isinstance(team, dict) else None
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0:
+            limits[key] = v
+    return limits
+
+
 def _variables(raw):
     if isinstance(raw, str):
         try:

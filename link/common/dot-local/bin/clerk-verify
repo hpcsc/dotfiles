@@ -7,6 +7,15 @@ work stayed in one commit.
 
 Exit 0 when clean, 1 on a block. `not_checked` is ground the check could not judge and a
 reader has to look at; `hints` is ground it could not run for want of a flag.
+
+It also warns, and does not block, when the receipt shows a slow suite: `slow-test` for a
+test that took more than 5s, and `slow-package` for a package that took more than 60s,
+or that took 50% and 10s more than in the receipt before it for the same command. A repo
+changes these limits under `suite_limits` in tasks/clerk.json, with the keys
+test_seconds, package_seconds, package_growth_percent and package_growth_seconds. A
+value of 0 turns off its check, and for package_growth_seconds it means no floor. The
+times come from `go test` and gotestsum lines; the time of each test needs `go test -v`,
+`go test -json` or gotestsum `--format testname`.
 """
 
 import sys

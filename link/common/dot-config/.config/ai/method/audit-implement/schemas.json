@@ -204,6 +204,7 @@
                 "redundant-test",
                 "broken-test",
                 "coupled-test",
+                "slow-test",
                 "naming",
                 "structure",
                 "other",

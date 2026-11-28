@@ -1899,6 +1899,31 @@ rm -rf "$(dirname "$PLOG")"
 unset CLERK_AUDIT_PROMPTS
 
 # --------------------------------------------------------------------------------
+printf '\naudit schema — a kind that the tests lens names is a kind that the schema takes\n'
+
+# A headless lens answers against schemas.json, so the schema refuses a finding whose
+# kind the prompt names and the enum leaves out.
+lens_kinds() {
+  python3 - "$(cd "$(dirname "$0")/.." && pwd)/link/common/dot-config/.config/ai/method/audit-implement" <<'PY'
+import json, pathlib, re, sys
+d = pathlib.Path(sys.argv[1])
+named = set(re.findall(r'"([a-z]+-test)"', (d / "prompts" / "lens-tests.md").read_text()))
+def enum(node):
+    if isinstance(node, dict):
+        if "quality_kind" in node:
+            return set(node["quality_kind"].get("enum") or [])
+        return set().union(*(enum(v) for v in node.values()))
+    if isinstance(node, list):
+        return set().union(*(enum(v) for v in node))
+    return set()
+taken = enum(json.loads((d / "schemas.json").read_text()))
+print(f"{'slow-test' in named}|{' '.join(sorted(named - taken))}")
+PY
+}
+eq "the tests lens names slow-test, and the schema takes every test kind that the lens names" \
+   "True|" "$(lens_kinds)"
+
+# --------------------------------------------------------------------------------
 rm -rf "$R" "$RI" "$RP" "$RC" "$RL" "$RQ" "$RN" "$RM" "$RE" "$RJ" "$RG" "$RS" "$GD" "$MD" "$REP" "$RA" "$PR" 2>/dev/null
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

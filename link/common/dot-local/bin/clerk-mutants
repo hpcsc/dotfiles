@@ -30,9 +30,8 @@ The open run keeps the last run, and `clerk finish` reads it: it refuses a task 
 tests of that run fail with the real code, while a Go, Python or Elixir file of the task
 changed after that run, while a row in the task's files is neither killed by `--id` nor
 accepted, or while a proposal is rejected. A row of a proposal stays until a run with that
-proposal closes it. `accept` records why no test is worth it for a row. Its key is the id
-of a mutant, <file>:<function> of a caller gap, the text of a group that no test runs, such
-as "package cmd/x has no test files", or the bug of a rejected proposal.
+proposal closes it. `accept` records why no test is worth it for a row, and
+`clerk mutants accept --help` says which rows of a later run an accept closes.
 
 Each row that closes adds one line to mutants-closures.jsonl of the open run: killed, with the
 test file that killed it, accepted, with the reason, or gone, when a later run that read each
@@ -41,9 +40,9 @@ changed file against the same base no longer lists it, with whether its source f
 A run with no proposals and no changed Go, Python or Elixir file outside the tests against
 <ref> runs nothing: after a commit, the work tree against HEAD holds no change of the task.
 
-Exit 0 nothing to report, 10 survivors, caller gaps, rejected proposals or mutants with no
-verdict, 1 the tests fail with the real code, 3 no source file changes against <ref>, 124 the
-time limit, 2 a tool error.
+Exit 0 nothing to report, or an accept closes each row of the run, 10 survivors, caller gaps,
+rejected proposals or mutants with no verdict that no accept closes, 1 the tests fail with
+the real code, 3 no source file changes against <ref>, 124 the time limit, 2 a tool error.
 With --id: 0 a test kills the mutant, 10 it lives or no test runs it, 1 no verdict, 2 an
 unknown id.
 
@@ -67,6 +66,22 @@ USAGE = """\
   clerk mutants --since-last-run [--base <ref>] [--json]
   clerk mutants --id <mutant id> [--base <ref>]
   clerk mutants accept <key> "<reason>\""""
+
+ACCEPT_HELP = """\
+clerk mutants accept — record why no test is worth it for a row of the last clerk mutants run.
+
+USAGE
+  clerk mutants accept <key> "<reason>"
+
+The key is the id of a mutant, <file>:<function> of a caller gap, the text of a group that no
+test runs, such as "package cmd/x has no test files", or the bug of a rejected proposal.
+
+An accept of a mutant records the file, the function, the operator, the text of the line that
+the mutant changes, and the change. It closes the row in a later run while these five stay the
+same, also when the counter at the end of the id changes: an edit above the row changes the
+counter. When the text of the line or the change differs, the accept does not close the row,
+and the row is open again. An accept of any other key closes only that key. clerk mutants
+names the rows that an earlier accept closes, and exits 0 when an accept closes each row."""
 
 
 def open_task(r):
@@ -119,7 +134,8 @@ def main(argv):
     if argv[:1] == ["accept"] and not any(a in ("-h", "--help") for a in argv):
         return accept(argv[1:])
     if argv[:1] == ["accept"]:
-        argv = ["--help"]
+        print(ACCEPT_HELP)
+        return 0
     ap = Parser()
     ap.add_argument("--base", default="HEAD", metavar="REF")
     ap.add_argument("--json", action="store_true")
@@ -169,13 +185,32 @@ def main(argv):
     code, result = mutants.run(root, args.base, proposals=proposals, anywhere=args.proposals_anywhere,
                                operators=args.operators, only=only, plan=plan, echo=not args.json)
     mutants.save(r.ledger_dir, root, args.base, result, every_operator=not args.operators, task=open_task(r))
+    mutants.mark_accepted(r.ledger_dir, result)
+    items = mutants.keyed(result)
+    still_open = [key for item, key in items if not item.get("accepted")]
     if args.json:
         print(json.dumps(result, indent=2))
     elif result["tests_fail"]:
         print(f"clerk: mutants: {result['reason']}: make the tests pass, then run clerk mutants again")
     elif not result["ran"]:
         print(f"clerk: mutants: {result['reason']}")
+    else:
+        print_accepts(r.ledger_dir, result, still_open)
+    if code == mutants.ROWS_TO_CLOSE and items and not still_open:
+        return 0
     return code
+
+
+def print_accepts(ldir, result, still_open):
+    closed = [(key, item["accepted"]) for item, key in mutants.keyed(result) if item.get("accepted")]
+    if closed:
+        print("clerk: mutants: an earlier accept closes each of these rows, so they need no new accept:")
+        for key, reason in closed:
+            print(f"  [{key}] {reason}")
+    changed = mutants.changed_after_accept(ldir, still_open)
+    if changed:
+        print("clerk: mutants: the line or the change of each of these rows differs from the one that its accept "
+              f"named, so the row is open again: {', '.join(changed)}")
 
 
 if __name__ == "__main__":

@@ -305,8 +305,28 @@ def _run_once(exe, cwd, base, *, proposals=None, anywhere=False, operators=None,
     if branch:
         data["mutants"] = [m for m in data.get("mutants") or [] if _touches(m, branch)]
     result = summarise(data, complete=code != TIMED_OUT)
+    _add_text(cwd, result["mutants"])
     _echo(_with_kills(out, result["kills"]), echo)
     return code, result
+
+
+def _add_text(cwd, rows):
+    """Each row gets "text": the lines of its file that the mutant changes, or None when the file has no such
+    lines. An accept of the row records the text."""
+    contents = {}
+    for row in rows:
+        path, start = row.get("file"), row.get("line")
+        if path not in contents:
+            try:
+                contents[path] = (Path(cwd) / path).read_text(encoding="utf-8", errors="replace").splitlines()
+            except (OSError, TypeError):
+                contents[path] = []
+        lines = contents[path]
+        if not isinstance(start, int) or start < 1:
+            row["text"] = None
+            continue
+        end = start + (row.get("original") or "").count("\n")
+        row["text"] = "\n".join(lines[start - 1:end]) if end <= len(lines) else None
 
 
 def _touches(mutant, branch):
@@ -744,7 +764,7 @@ def _rows_by_key(saved):
 
 def closures(ldir, cwd, kept, record, result, task):
     before, after = _rows_by_key(kept), _rows_by_key(record)
-    closed = set(kept.get("killed") or []) | set(accepted(ldir))
+    closed = set(kept.get("killed") or []) | set(accepted(ldir, kept.get("rows")))
     left = [key for key in before if key not in after and key not in closed]
     kills = {k["id"]: k for k in result.get("kills") or []}
     kills.update({k["bug"]: k for k in result.get("kills") or [] if k.get("bug")})
@@ -796,16 +816,38 @@ def keys(saved):
 
 
 def accept(ldir, key, reason, task=None):
+    saved = load(ldir)
+    row = next((r for r in (saved or {}).get("rows") or [] if r.get("id") == key), None)
     with (Path(ldir) / ACCEPTED).open("a") as fh:
-        fh.write(json.dumps({"key": key, "reason": reason, "at": now(), "task": task}) + "\n")
-    row = _rows_by_key(load(ldir)).get(key) or {"status": None, "type": None, "file": None}
-    _log_closures(ldir, [_closure(key, row, "accepted", task, reason=reason)])
+        fh.write(json.dumps({"key": key, "reason": reason, "at": now(), "task": task,
+                             **line_and_change(row)}) + "\n")
+    closed = _rows_by_key(saved).get(key) or {"status": None, "type": None, "file": None}
+    _log_closures(ldir, [_closure(key, closed, "accepted", task, reason=reason)])
 
 
-def accepted(ldir):
+def line_and_change(row):
+    """The fields of a mutant row that an accept records: all but the counter at the end of its id. A row from an
+    older clerk has no text, and gives none."""
+    if not row or row.get("text") is None:
+        return {}
+    return {"file": row.get("file"), "function": _function(row), "type": row.get("type"), "text": row["text"],
+            "original": row.get("original") or "", "replacement": row.get("replacement") or ""}
+
+
+def _function(row):
+    """The function in a mutant id, which is <file>:<function>:<operator>#<counter>."""
+    head = f"{row.get('file')}:"
+    mutant_id = str(row.get("id") or "")
+    if not mutant_id.startswith(head) or ":" not in mutant_id[len(head):]:
+        return None
+    return mutant_id[len(head):].rsplit(":", 1)[0]
+
+
+def _accepts(ldir):
+    """The last accept of each key and line: an accept again of the same row and line adds nothing."""
     p = Path(ldir) / ACCEPTED if ldir else None
     if not p or not p.is_file():
-        return {}
+        return []
     out = {}
     for line in p.read_text().splitlines():
         try:
@@ -813,8 +855,66 @@ def accepted(ldir):
         except json.JSONDecodeError:
             continue
         if isinstance(entry, dict) and entry.get("key") and entry.get("reason"):
-            out[entry["key"]] = entry["reason"]
+            out[(entry["key"], entry.get("text"), entry.get("original"), entry.get("replacement"))] = entry
+    return list(out.values())
+
+
+def accepted(ldir, rows=()):
+    """{key: reason} for each key that an accept closes. An accept that records the line of a mutant closes one row
+    of rows with the same file, function, operator, text of the line and change. The counter in the id of that
+    row can differ, as an edit above the row changes it. Each other accept closes its own key."""
+    entries = _accepts(ldir)
+    out = {e["key"]: e["reason"] for e in entries if "text" not in e}
+    free = [e for e in entries if "text" in e]
+    for same_key in (True, False):
+        for row in rows or []:
+            if row.get("id") in out:
+                continue
+            entry = next((e for e in free if _closes(e, row, same_key)), None)
+            if entry:
+                out[row["id"]] = entry["reason"]
+                free.remove(entry)
     return out
+
+
+def _closes(entry, row, same_key):
+    if same_key and entry["key"] != row.get("id"):
+        return False
+    if row.get("text") is None:
+        return same_key
+    mine = line_and_change(row)
+    return all(_same_text(row.get("file"), entry.get(f), mine[f]) for f in ("text", "original", "replacement")) \
+        and all(entry.get(f) == mine[f] for f in ("file", "function", "type"))
+
+
+def _same_text(path, a, b):
+    if str(path).endswith(INDENTATION_MATTERS):
+        return a == b
+    return " ".join(str(a or "").split()) == " ".join(str(b or "").split())
+
+
+def keyed(result):
+    """(item, key) for each row, group, caller gap and rejection of result."""
+    return ([(m, m.get("id")) for m in result.get("mutants") or []]
+            + [(g, g.get("detail")) for g in result.get("no_tests") or []]
+            + [(g, gap_key(g)) for g in result.get("caller_gaps") or []]
+            + [(r, r.get("key")) for r in result.get("rejected") or []])
+
+
+def mark_accepted(ldir, result):
+    """Puts on each item of keyed(result) the reason of the accept that closes it."""
+    taken = accepted(ldir, result.get("mutants"))
+    for item, key in keyed(result):
+        if key in taken:
+            item["accepted"] = taken[key]
+        else:
+            item.pop("accepted", None)
+
+
+def changed_after_accept(ldir, open_keys):
+    """The keys of open_keys whose accept records a line or a change that the row now does not have."""
+    named = {e["key"] for e in _accepts(ldir) if "text" in e}
+    return [key for key in open_keys if key in named]
 
 
 def _one_line(text):
@@ -858,7 +958,7 @@ def check_sources(root, ldir, sources):
         return [{"file": p, "status": "CHANGED AFTER THE LAST RUN" if p in read else "NOT READ BY A RUN"}
                 for p in stale], "stale", None
 
-    taken, mine = accepted(ldir), set(sources)
+    taken, mine = accepted(ldir, saved.get("rows")), set(sources)
     closed = set(saved.get("killed") or []) | set(taken)
     findings = []
     for r in saved.get("rows") or []:

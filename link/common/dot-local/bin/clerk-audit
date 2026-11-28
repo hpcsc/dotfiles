@@ -549,16 +549,7 @@ def add_mutants(scope, cwd, ldir, proposals=None, prior=None, last_round=None):
         reasons.append("the target is the staged changes, and mutants reads the whole work tree")
     scope["mutants_ran"] = result["ran"]
     scope["mutants_reason"] = "; ".join(reasons) or None
-    taken = clerk_mutants.accepted(ldir)
-    for m in result["mutants"]:
-        if m["id"] in taken:
-            m["accepted"] = taken[m["id"]]
-    for e in result["no_tests"]:
-        if e["detail"] in taken:
-            e["accepted"] = taken[e["detail"]]
-    for g in result["caller_gaps"]:
-        if clerk_mutants.gap_key(g) in taken:
-            g["accepted"] = taken[clerk_mutants.gap_key(g)]
+    clerk_mutants.mark_accepted(ldir, result)
     scope["mutants"] = result["mutants"]
     scope["mutants_kills"] = result["kills"]
     scope["mutants_no_tests"] = result["no_tests"]

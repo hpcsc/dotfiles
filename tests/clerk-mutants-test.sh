@@ -232,6 +232,69 @@ eq "when git aligns a marked line with an equal line, the run marks that line to
 rm -rf "$R"
 
 # --------------------------------------------------------------------------------
+printf '\nclerk mutants accept — an accept closes its row in a later run while the line of the row stays the same\n'
+
+accepted_repo() {  # -> a repo whose first run gave one live row, a.go:F:STATEMENT_REMOVE#2 at line 5, and accepted it
+  local d
+  d=$(new_repo)
+  lines 'package a' > "$d/a.go"
+  commit_all "$d" "Base"
+  git -C "$d" tag base
+  open_run "$d"
+  lines 'package a' '' 'func F() {' '	call(1)' '	call(2) live' '}' > "$d/a.go"
+  run "$d" mutants --base base >/dev/null 2>&1
+  run "$d" mutants accept 'a.go:F:STATEMENT_REMOVE#2' 'call(2) only writes a log line' >/dev/null 2>&1
+  printf '%s' "$d"
+}
+insert_line() {  # dir, line number, text
+  awk -v n="$2" -v text="$3" 'NR==n{print text} {print}' "$1/a.go" > "$1/a.go.new" && /bin/mv -f "$1/a.go.new" "$1/a.go"
+}
+mut() { (cd "$R" && "$CLERK" mutants --base base "$@"); }
+
+R=$(accepted_repo)
+L="$R/.git/clerk/runs/story"
+eq "the accept records the file, the function, the operator, the text of the line and the change of the row" \
+   "a.go|F|STATEMENT_REMOVE|	call(2) live|call(2) live|" \
+   "$(jq -r '[.file, .function, .type, .text, .original, .replacement] | join("|")' "$L/mutants-accepted.jsonl")"
+insert_line "$R" 4 '	call(0)'
+OUT=$(mut --since-last-run 2>/dev/null); RC=$?
+eq "after a new line above the row, the row gets a new id, the run names the earlier accept that closes it, and exits 0" \
+   "0|a.go:F:STATEMENT_REMOVE#3@6|  [a.go:F:STATEMENT_REMOVE#3] call(2) only writes a log line" \
+   "$RC|$(rows)|$(printf '%s\n' "$OUT" | grep -F '[a.go:F:STATEMENT_REMOVE#3]')"
+F=$(run "$R" finish 1 -- a.go); FRC=$?
+eq "clerk finish takes the row of the new id as accepted, and no closure says that the row of the old id is gone" \
+   "0|clean|accepted" \
+   "$FRC|$(printf '%s' "$F" | jq -r '.mutants')|$(jq -rs 'map(.how) | join(",")' "$L/mutants-closures.jsonl")"
+rm -rf "$R"
+
+R=$(accepted_repo)
+insert_line "$R" 6 '	call(3)'
+calls; OUT=$(mut --since-last-run 2>/dev/null); RC=$?
+eq "a later run that makes the row again under the same id names the earlier accept, and exits 0" \
+   "[5,6]|0|  [a.go:F:STATEMENT_REMOVE#2] call(2) only writes a log line" \
+   "$(call 2 '.lines["a.go"] | tojson')|$RC|$(printf '%s\n' "$OUT" | grep -F '[a.go:F:STATEMENT_REMOVE#2]')"
+rm -rf "$R"
+
+R=$(accepted_repo)
+L="$R/.git/clerk/runs/story"
+sed -i.bak 's/call(2) live/call(2, true) live/' "$R/a.go" && rm -f "$R/a.go.bak"
+OUT=$(mut --since-last-run 2>/dev/null); RC=$?
+eq "after an edit of the line of the row, the accept does not close the row: the run says so, and exits 10" "10|true" \
+   "$RC|$(printf '%s' "$OUT" | grep -qF 'so the row is open again: a.go:F:STATEMENT_REMOVE#2' && echo true || echo false)"
+F=$(run "$R" finish 1 -- a.go); FRC=$?
+eq "and clerk finish refuses the task by the row" "1|a.go:F:STATEMENT_REMOVE#2" \
+   "$FRC|$(printf '%s' "$F" | jq -r '[.mutants_findings[].key] | join(",")')"
+rm -rf "$R"
+
+R=$(accepted_repo)
+insert_line "$R" 6 '	call(2) live'
+J=$(mut --since-last-run --json 2>/dev/null); RC=$?
+eq "an accept closes one row: a new row with the same line and the same change stays open" \
+   "10|a.go:F:STATEMENT_REMOVE#2|a.go:F:STATEMENT_REMOVE#3" \
+   "$RC|$(printf '%s' "$J" | jq -r '[.mutants[] | select(.accepted) | .id] | join(",")')|$(printf '%s' "$J" | jq -r '[.mutants[] | select(.accepted | not) | .id] | join(",")')"
+rm -rf "$R"
+
+# --------------------------------------------------------------------------------
 printf '\nclerk audit — a round after another makes mutants only in the lines that changed after it\n'
 
 R=$(new_repo)
@@ -252,6 +315,8 @@ cat > "$R/scope.json" <<'JSON'
  "signals":{"tests_changed":false,"concurrency":false,"performance":false},"has_code":true}
 JSON
 AJ="$R/.git/clerk/runs/story/audit.json"
+run "$R" mutants --base main >/dev/null 2>&1
+run "$R" mutants accept 'a.go:F:STATEMENT_REMOVE#2' 'call(2) only writes a log line' >/dev/null 2>&1
 calls
 run "$R" audit begin --base main >/dev/null 2>&1
 run "$R" audit record --phase scope --results "$R/scope.json" >/dev/null 2>&1
@@ -272,6 +337,8 @@ run "$R" audit record --phase scope --results "$R/scope.json" >/dev/null 2>&1
 eq "round 2 makes mutants only in the new line and at the moved line of the row of round 1" \
    "2|[4,6]|a.go:F:STATEMENT_REMOVE#3@6" \
    "$(ncalls)|$(call 2 '.lines["a.go"] | tojson')|$(jq -r '[.live.scope.mutants[] | "\(.id)@\(.line)"] | join(",")' "$AJ")"
+eq "the row of the moved line shows the accept made at build, under its new id" "call(2) only writes a log line" \
+   "$(jq -r '.live.scope.mutants[0].accepted' "$AJ")"
 eq "the kills of round 1 on the other lines stay, at the numbers of their lines now" "4,5,7,8,9" \
    "$(jq -r '[.live.scope.mutants_kills[] | .line] | sort | map(tostring) | join(",")' "$AJ")"
 eq "the reason says which lines ran" "true" \

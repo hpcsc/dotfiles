@@ -706,6 +706,9 @@ git -C "$RL" merge -q --ff-only lz && git -C "$RL" worktree remove "$WL" && git 
 eq "the branch brought one archive commit, in the archive" "1|yes" \
    "$(git -C "$RL" log --oneline main | grep -c 'Archive completed task')|$([ -f "$RL/tasks/completed/lz.md" ] && echo yes || echo no)"
 eq "merged and gone, the run moves to learn in the main checkout" "learn" "$(run "$RL" step | field .step)"
+eq "and its land record says it landed, at the time of the fast-forward" \
+   "true|$(TZ=UTC git -C "$RL" reflog show --date=iso-strict-local --format=%gd%x09%gs refs/heads/main | awk -F'\t' '$2 == "merge lz: Fast-forward" {print $1; exit}' | sed -E 's/.*@\{(.*)\}/\1/; s/\+00:00$/Z/')" \
+   "$(jq -r '.land | "\(.landed)|\(.at)"' "$RL/.git/clerk/runs/lz/run.json")"
 eq "whose learnings path is reported" "$RL/tasks/learnings.md" "$(run "$RL" step | field .learnings_path)"
 
 # The request typed to `clerk step start` outranks the repo's files for every flag, so a

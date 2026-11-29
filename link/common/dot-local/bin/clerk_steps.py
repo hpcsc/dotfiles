@@ -14,6 +14,7 @@ import json
 import os
 import re
 import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 
 from clerk_lib import CLERK, clerk, die, gitout, worktree_for
@@ -402,6 +403,20 @@ def row_verify_run(ctx):
                verify=data, done_by=done_by)
 
 
+def fast_forward_at(ctx):
+    """When the default branch fast-forwarded to the branch of the run, from its reflog, or
+    None. A run in a worktree lands by a fast-forward that runs outside `clerk land`, so
+    its land record cannot say that it landed."""
+    out = gitout("reflog", "show", "--date=unix", "--format=%gd%x09%gs", f"refs/heads/{ctx.default}", cwd=ctx.cwd) or ""
+    for line in out.splitlines():
+        selector, _, subject = line.partition("\t")
+        if subject == f"merge {ctx.run.slug}: Fast-forward":
+            seconds = selector[selector.rfind("{") + 1:].rstrip("}")
+            if seconds.isdigit():
+                return datetime.fromtimestamp(int(seconds), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return None
+
+
 def row_land(ctx):
     slug = ctx.run.slug
     stamp = ctx.run.section("land")
@@ -422,6 +437,10 @@ def row_land(ctx):
         return row("land", True, archived=True, integrated=False)
     b = run_branch(ctx)
     if not b["exists"]:
+        if stamp and stamp.get("integrate") and not ctx.read_only:
+            at = fast_forward_at(ctx)
+            if at:
+                ctx.run.put(land={**stamp, "landed": True, "at": at})
         return row("land", True, archived=True, integrated=True)
     wt = b["worktree"]
     if b["merged"]:

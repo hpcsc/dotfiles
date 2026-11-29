@@ -686,15 +686,25 @@ git -C "$RL" switch -q -c elsewhere
 eq "a main checkout on another branch holds the land, because the fast-forward would move that branch" "switch|true" \
    "$(run "$RL" step --run lz | jq -r '[.action, (.why_not_done | contains("on elsewhere")) | tostring] | join("|")')"
 git -C "$RL" switch -q main
-git -C "$RL" commit -q --allow-empty -m "Another run lands"
+# The run that lands here brings the breakdown of another story, so after the rebase the
+# worktree has a breakdown in tasks/ that is not the one of this run.
+mkdir -p "$RL/tasks"
+printf -- '### Task 1: Other\n' > "$RL/tasks/other.md"
+printf '{"tasks":[{"n":1,"title":"Other","depends_on":[],"done":false}]}\n' > "$RL/tasks/other.json"
+git -C "$RL" add tasks/other.md tasks/other.json && git -C "$RL" commit -q -m "Another run lands, with the breakdown of another story"
 eq "a default branch that moved after the rebase holds the land, and step says to rebase in the worktree" "rebase|true" \
    "$(run "$RL" step --run lz | jq -r --arg wt "$WL" '[.action, (.done_by | contains("in " + $wt + ", run clerk land --integrate") | tostring)] | join("|")')"
 eq "land --integrate in the worktree rebases onto the moved branch and asks for the suite again" "true" \
    "$(run "$WL" land --integrate 2>/dev/null | jq -r '.rebased')"
 receipt_ok "$WL" true >/dev/null
-eq "after a new receipt, land stops before the fast-forward again" "3" "$(rc "$WL" land --integrate)"
+eq "after a new receipt, land finds the breakdown of the run in the archive, beside the breakdown of the other story, and stops before the fast-forward again" "3" \
+   "$(rc "$WL" land --integrate)"
+eq "a land named the archived breakdown does not archive it again" "3|no" \
+   "$(rc "$WL" land --integrate --tasks-file tasks/completed/lz.md)|$([ -e "$WL/tasks/completed/completed" ] && echo yes || echo no)"
 eq "and the fast-forward is possible again" "merge" "$(run "$RL" step --run lz | field .action)"
 git -C "$RL" merge -q --ff-only lz && git -C "$RL" worktree remove "$WL" && git -C "$RL" branch -qd lz
+eq "the branch brought one archive commit, in the archive" "1|yes" \
+   "$(git -C "$RL" log --oneline main | grep -c 'Archive completed task')|$([ -f "$RL/tasks/completed/lz.md" ] && echo yes || echo no)"
 eq "merged and gone, the run moves to learn in the main checkout" "learn" "$(run "$RL" step | field .step)"
 eq "whose learnings path is reported" "$RL/tasks/learnings.md" "$(run "$RL" step | field .learnings_path)"
 

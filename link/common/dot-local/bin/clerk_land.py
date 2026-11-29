@@ -27,6 +27,18 @@ def run_breakdown():
     return bd.get("tasks_file") if bd else None
 
 
+def breakdown_or_archive(repo, state, tasks_override):
+    """(breakdown, rc, archive record) for a land. Once a land archived the breakdown that
+    the run bound, its archive record comes first: the search of tasks/ then finds only the
+    breakdowns of other stories, and with one of them it takes that one."""
+    bound = None if tasks_override else run_breakdown()
+    rec = archive_record(state, bound) if bound else None
+    if rec:
+        return None, 0, rec
+    tasks, rc = repo.breakdown_for(tasks_override)
+    return tasks, rc, None
+
+
 def stamp_land(record):
     """The run's land record, when this call belongs to one. `clerk land` also archives a
     breakdown outside any run, and then there is no ledger to write to."""
@@ -160,11 +172,12 @@ def land_checks(audit_accepted=False, tasks_override=None):
     head = repo.head_sha
     checks = []
 
-    tasks, _ = repo.breakdown_for(tasks_override)
+    tasks, _, rec = breakdown_or_archive(repo, state, tasks_override)
     # Archiving needs every task closed, so the archive record IS that evidence, and a
     # second `land` after a rebase does not refuse a run that already satisfied it. It
     # must be this run's archive: the record outlives the run that wrote it.
-    rec = archive_record(state, run_breakdown()) if not tasks else None
+    if not rec and not tasks:
+        rec = archive_record(state, run_breakdown())
     if rec:
         ok, detail = True, f"breakdown already archived at {rec.get('path')}"
     elif not tasks:
@@ -259,7 +272,7 @@ def land(integrate=None, audit=False, name=None, tasks_override=None, check=Fals
     if integrate is None:
         integrate, integrate_src = resolve_flag(root, "integrate", here.request_from_ledger or "")
 
-    tasks, rc = here.breakdown_for(tasks_override)
+    tasks, rc, prior = breakdown_or_archive(here, state, tasks_override)
     if rc == 3:
         die(tasks_hint(th, "land"))
     if rc != 0:
@@ -267,8 +280,10 @@ def land(integrate=None, audit=False, name=None, tasks_override=None, check=Fals
 
     # Archive first, on the feature branch, so the archive commit rides with the work it
     # belongs to. It also has to come before any rebase: `git mv` leaves a dirty tree.
-    archived = None
-    if tasks and Path(tasks).is_file():
+    archived = prior.get("path") if prior else None
+    if tasks and Path(tasks).is_file() and archive_path(tasks) == Path(tasks):
+        archived = os.path.relpath(Path(tasks).resolve(), wt)
+    elif tasks and Path(tasks).is_file():
         target = archive_path(tasks)
         done_dir = next((p for p in target.parents if p.name == "completed"), target.parent)
         name = name or target.relative_to(done_dir).as_posix().removesuffix(".md")

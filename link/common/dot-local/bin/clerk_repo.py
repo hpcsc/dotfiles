@@ -282,10 +282,13 @@ def archive_path(path):
     """Where `clerk land` archives a breakdown or its task record: under tasks/completed/,
     at the path the file has under tasks/. Every deliverable's breakdown is
     tasks/<story>/<deliverable>/tasks.md, so the file name alone makes one deliverable's
-    archive overwrite another's."""
+    archive overwrite another's. A file in the archive already stays where it is."""
     p = Path(path)
     d = _tasks_dir(p)
-    return d / "completed" / p.relative_to(d) if d else p.parent / "completed" / p.name
+    if not d:
+        return p if p.parent.name == "completed" else p.parent / "completed" / p.name
+    rel = p.relative_to(d)
+    return p if rel.parts[0] == "completed" else d / "completed" / rel
 
 
 def find_archived(path, legacy=False):

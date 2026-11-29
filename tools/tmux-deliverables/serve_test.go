@@ -1,7 +1,11 @@
 package main
 
 import (
+	"bufio"
+	"context"
 	"encoding/json"
+	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -103,16 +107,67 @@ func TestServer(t *testing.T) {
 		})
 	})
 
-	t.Run("idle", func(t *testing.T) {
-		t.Run("counts from the last request", func(t *testing.T) {
-			s := serverOn(newFake(nil, nil))
-			now := time.Date(2026, 10, 20, 9, 0, 0, 0, time.UTC)
-			s.now = func() time.Time { return now }
-			get(s, "127.0.0.1:7468", "/api/ping", nil)
+	t.Run("pages", func(t *testing.T) {
+		t.Run("the server must not stop while a page is open", func(t *testing.T) {
+			s, address := runningServer(t)
+			openPage(t, address)
 
-			now = now.Add(25 * time.Minute)
+			time.Sleep(50 * time.Millisecond)
 
-			require.Equal(t, 25*time.Minute, s.idleFor())
+			require.False(t, s.mustStop(10*time.Millisecond))
+		})
+
+		t.Run("the server must stop when no page has been open for the idle time since the last page closed", func(t *testing.T) {
+			s, address := runningServer(t)
+			time.Sleep(100 * time.Millisecond)
+			closePage := openPage(t, address)
+
+			closePage()
+			stoppedAtOnce := s.mustStop(80 * time.Millisecond)
+
+			require.False(t, stoppedAtOnce)
+			require.Eventually(t, func() bool { return s.mustStop(80 * time.Millisecond) }, 2*time.Second, 10*time.Millisecond)
+		})
+
+		t.Run("with no page ever open, the server must stop when the idle time from its start is over", func(t *testing.T) {
+			s := newServer(newFake(nil, nil), 7468, 2)
+
+			stoppedAtOnce := s.mustStop(time.Minute)
+
+			require.False(t, stoppedAtOnce)
+			require.Eventually(t, func() bool { return s.mustStop(20 * time.Millisecond) }, 2*time.Second, 10*time.Millisecond)
 		})
 	})
+}
+
+// runningServer is a server that listens on a port of 127.0.0.1, with its address.
+func runningServer(t *testing.T) (*server, string) {
+	t.Helper()
+	listening := httptest.NewUnstartedServer(nil)
+	port := listening.Listener.Addr().(*net.TCPAddr).Port
+	s := newServer(newFake(nil, nil), port, 2)
+	listening.Config.Handler = s
+	listening.Start()
+	t.Cleanup(listening.Close)
+	return s, fmt.Sprintf("http://127.0.0.1:%d", port)
+}
+
+// openPage opens a page on the server as the chart page does, and returns when the server
+// counts it. The function that it returns closes the page.
+func openPage(t *testing.T, address string) func() {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	r, err := http.NewRequestWithContext(ctx, http.MethodGet, address+"/api/page", nil)
+	require.NoError(t, err)
+	resp, err := http.DefaultClient.Do(r)
+	require.NoError(t, err)
+	line, err := bufio.NewReader(resp.Body).ReadString('\n')
+	require.NoError(t, err)
+	require.Equal(t, ": open\n", line)
+	closePage := func() {
+		cancel()
+		_ = resp.Body.Close()
+	}
+	t.Cleanup(closePage)
+	return closePage
 }

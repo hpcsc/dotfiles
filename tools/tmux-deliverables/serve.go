@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"slices"
-	"sync/atomic"
+	"sync"
 	"time"
 )
 
@@ -25,19 +25,19 @@ type server struct {
 	now   func() time.Time
 	// hosts are the Host headers that it answers. A page of another site that a DNS name
 	// points at 127.0.0.1 sends its own name, and gets no chart.
-	hosts       []string
-	lastRequest atomic.Int64
+	hosts []string
+
+	mu          sync.Mutex
+	pages       int       // the pages that hold /api/page open
+	noPageSince time.Time // when the last page closed, or when the server started
 }
 
 func newServer(run runner, port, limit int) *server {
-	s := &server{run: run, limit: limit, now: time.Now,
+	return &server{run: run, limit: limit, now: time.Now, noPageSince: time.Now(),
 		hosts: []string{fmt.Sprintf("127.0.0.1:%d", port), fmt.Sprintf("localhost:%d", port)}}
-	s.lastRequest.Store(time.Now().UnixNano())
-	return s
 }
 
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	s.lastRequest.Store(s.now().UnixNano())
 	if !slices.Contains(s.hosts, r.Host) {
 		http.Error(w, "this server answers only at "+s.hosts[0], http.StatusForbidden)
 		return
@@ -52,6 +52,8 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.features(w, r)
 	case "/api/chart":
 		s.chart(w, r)
+	case "/api/page":
+		s.holdPage(w, r)
 	default:
 		http.NotFound(w, r)
 	}
@@ -103,6 +105,35 @@ func (s *server) writeJSON(w http.ResponseWriter, value any) {
 	_ = json.NewEncoder(w).Encode(value)
 }
 
-func (s *server) idleFor() time.Duration {
-	return s.now().Sub(time.Unix(0, s.lastRequest.Load()))
+// holdPage keeps the request of a page open until the page closes, so that the server
+// knows that a page is open.
+func (s *server) holdPage(w http.ResponseWriter, r *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "this connection cannot stay open", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	s.mu.Lock()
+	s.pages++
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		s.pages--
+		if s.pages == 0 {
+			s.noPageSince = s.now()
+		}
+		s.mu.Unlock()
+	}()
+	_, _ = fmt.Fprint(w, ": open\n\n")
+	flusher.Flush()
+	<-r.Context().Done()
+}
+
+// mustStop says whether no page has been open for `idle`.
+func (s *server) mustStop(idle time.Duration) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.pages == 0 && s.now().Sub(s.noPageSince) > idle
 }

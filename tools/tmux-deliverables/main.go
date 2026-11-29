@@ -27,7 +27,7 @@
 //	    none answers; with no feature, the page lists the features of the repo
 //	tmux-deliverables serve [--port <n>] [--idle <duration>]
 //	    serve the chart page at http://127.0.0.1:<port>; with --idle, stop after that long
-//	    with no request
+//	    with no page open
 //
 // TMUX_DELIVERABLES_ROOTS sets the project roots, separated by colons; the default is
 // ~/Workspace/Code and ~/Personal/Code. TMUX_DELIVERABLES_LIMIT is the number of runs at
@@ -145,14 +145,14 @@ func openChartPage(args []string) error {
 func serve(args []string) error {
 	flags := flag.NewFlagSet("serve", flag.ExitOnError)
 	port := flags.Int("port", chartPort(), "the port on 127.0.0.1")
-	idle := flags.Duration("idle", 0, "stop after this long with no request; 0 serves until a signal stops it")
+	idle := flags.Duration("idle", 0, "stop after this long with no page open; 0 serves until a signal stops it")
 	_ = flags.Parse(args)
 	s := newServer(newCommands(projectRoots()), *port, limit())
 	srv := &http.Server{Addr: fmt.Sprintf("127.0.0.1:%d", *port), Handler: s, ReadHeaderTimeout: 10 * time.Second}
 	if *idle > 0 {
 		go func() {
-			for range time.Tick(time.Minute) {
-				if s.idleFor() > *idle {
+			for range time.Tick(10 * time.Second) {
+				if s.mustStop(*idle) {
 					_ = srv.Close()
 				}
 			}

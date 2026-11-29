@@ -143,6 +143,8 @@ td.nowrap { white-space: nowrap; }
   let chart = null;
   let view = 'chart';
   let showMerged = readShowMerged();
+  let loadedAt = 0;
+  let serverGone = false;
   let folds = readFolds();
 
   function svg(name, attrs, parent) {
@@ -231,6 +233,7 @@ td.nowrap { white-space: nowrap; }
     try {
       views = await readJSON('/api/chart?' + new URLSearchParams({ root, feature: featurePath }));
       render();
+      loadedAt = Date.now();
       setStatus('read at ' + new Date().toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }));
     } catch (error) {
       setStatus('The chart was not read: ' + error.message, true);
@@ -580,13 +583,36 @@ td.nowrap { white-space: nowrap; }
     if (chart && chart.lanes.length > 0 && view === 'chart' && Math.abs(window.innerWidth - width) > 40) { width = window.innerWidth; renderChart(); }
   });
 
+  // The server stops a minute after the last page closes this connection.
+  function watchServer() {
+    const events = new EventSource('/api/page');
+    events.addEventListener('open', () => {
+      if (!serverGone) return;
+      serverGone = false;
+      if (featurePath) load(); else listFeatures();
+    });
+    events.addEventListener('error', () => {
+      serverGone = true;
+      const text = 'The chart server stopped. Press o in the planner, or run tmux-deliverables chart, to start it again.';
+      if (featurePath) setStatus(text, true); else card.replaceChildren(tag('p', text));
+    });
+  }
+
+  function isVisible() { return document.visibilityState === 'visible'; }
+
   if (!root) {
     card.replaceChildren(tag('p', 'Open this page with tmux-deliverables chart, or from the planner with o.'));
-  } else if (!featurePath) {
-    listFeatures();
   } else {
-    load();
-    setInterval(load, 60000);
+    watchServer();
+    if (!featurePath) {
+      listFeatures();
+    } else {
+      load();
+      setInterval(() => { if (isVisible() && !serverGone) load(); }, 60000);
+      document.addEventListener('visibilitychange', () => {
+        if (isVisible() && !serverGone && Date.now() - loadedAt > 60000) load();
+      });
+    }
   }
 })();
 </script>

@@ -500,7 +500,7 @@ func (c *commands) chartServerAnswers(address string) bool {
 }
 
 // startChartServer starts `tmux-deliverables serve` in a session of its own, so that it
-// stays when the popup closes. It stops after 30 minutes with no request.
+// stays when the popup closes. It stops one minute after the last page closes.
 func (c *commands) startChartServer(address string) error {
 	self, err := os.Executable()
 	if err != nil {
@@ -512,7 +512,7 @@ func (c *commands) startChartServer(address string) error {
 		return err
 	}
 	defer logFile.Close()
-	cmd := exec.Command(self, "serve", "--port", strconv.Itoa(c.chartPort), "--idle", "30m")
+	cmd := exec.Command(self, "serve", "--port", strconv.Itoa(c.chartPort), "--idle", "1m")
 	cmd.Stdout, cmd.Stderr = logFile, logFile
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {

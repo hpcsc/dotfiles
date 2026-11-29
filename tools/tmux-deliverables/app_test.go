@@ -74,6 +74,18 @@ func (s *screen) press(keys ...string) {
 // lines are the lines of the view, under the tab bar.
 func (s *screen) lines() []string { return strings.Split(ansi.Strip(s.m.View()), "\n")[1:] }
 
+// lineWithColours is the line of the view that contains `text`, with its colour codes.
+func (s *screen) lineWithColours(text string) string {
+	s.t.Helper()
+	for _, l := range strings.Split(s.m.View(), "\n") {
+		if strings.Contains(ansi.Strip(l), text) {
+			return l
+		}
+	}
+	s.t.Fatalf("no line contains %q", text)
+	return ""
+}
+
 func (s *screen) tabBar() string { return strings.Split(ansi.Strip(s.m.View()), "\n")[0] }
 
 func (s *screen) header() string { return s.lines()[0] }

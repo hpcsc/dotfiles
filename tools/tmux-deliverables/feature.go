@@ -74,4 +74,5 @@ type featureStory struct {
 
 	deliverables []*deliverable
 	orchestrator *window
+	colour       string
 }

@@ -477,6 +477,7 @@ func (v *plannerView) rebuild() {
 			stPlans = append(stPlans, &plan{Path: path})
 		}
 		st.orchestrator = orchestratorOf(stPlans, windows)
+		st.colour = colourOf(stPlans, v.panes)
 		for _, d := range st.deliverables {
 			d.window = windowOfWorktree(d.Worktree, v.panes, windows)
 			d.need = needOf(d)
@@ -639,7 +640,11 @@ func styledState(state string, width int) string {
 }
 
 func (v plannerView) storyLine(st *featureStory) string {
-	text := styledState(st.State, 15) + cell(v.name(st.Key), v.nameWidth()) + cell(st.Ticket, 10) +
+	name := cell(v.name(st.Key), v.nameWidth())
+	if st.colour != "" {
+		name = inStoryColour(lipgloss.NewStyle(), st.colour).Render(name)
+	}
+	text := styledState(st.State, 15) + name + cell(st.Ticket, 10) +
 		cell(fmt.Sprintf("↑%d", st.Unblocks), 5) + st.Title
 	if len(st.BlockedBy) > 0 {
 		text += "  " + dimmed.Render("[blocked by "+strings.Join(v.names(st.BlockedBy), ", ")+"]")

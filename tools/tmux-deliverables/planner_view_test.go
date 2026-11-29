@@ -236,6 +236,19 @@ func TestPlannerView(t *testing.T) {
 				strings.Join(strings.Fields(s.rows()[3]), " "))
 		})
 
+		t.Run("the ID of a story takes the colour that the driver gave the windows of the story", func(t *testing.T) {
+			inTrueColour(t)
+			window := pane{window: "W:4", name: "age-2-gate", id: "%4", path: "/repos/a",
+				storyPlan: "/repos/a/tasks/age-2-planned/plan.yaml", storyColour: "#50fa7b"}
+
+			s, _ := plannerOn(t, signIn(), []pane{window})
+
+			require.Equal(t, []bool{true, false}, []bool{
+				strings.Contains(s.lineWithColours("US-002"), "38;2;80;250;123m"),
+				strings.Contains(s.lineWithColours("US-003"), "38;2;"),
+			})
+		})
+
 		t.Run("the header names the feature and the runs under way against the limit", func(t *testing.T) {
 			s, _ := plannerOn(t, signIn(), nil)
 

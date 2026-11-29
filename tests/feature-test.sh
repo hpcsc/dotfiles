@@ -487,7 +487,39 @@ eq "next names the files that two stories in flight both plan to change, and lea
    '[{"stories":["stories/US-001","stories/US-002"],"files":["shared.go"]}]' \
    "$(run "$H" next stories.md | jq -c '.shared_files')"
 
+printf '\nfeature landed — what a land changed, and who else plans to change it\n'
+
+L=$(new_repo)
+printf 'tasks/\n' >> "$L/.git/info/exclude"
+plan "$L" s1 T-1 2026-10-08 a
+plan "$L" s2 T-2 2026-10-08 b c
+plan "$L" s3 T-3 2026-10-01 m
+affected "$L" s1 a true  shared.go own.go
+affected "$L" s2 b false shared.go two.go
+affected "$L" s2 c true  three.go
+affected "$L" s3 m true  shared.go
+land_branch() {  # repo branch files...
+  local r=$1 b=$2 f; shift 2
+  git -C "$r" checkout -q -b "$b"
+  for f in "$@"; do printf '%s\n' "$b" > "$r/$f"; done
+  git -C "$r" add -A && git -C "$r" commit -qm "Build $b"
+  git -C "$r" checkout -q main && git -C "$r" merge -q --ff-only "$b" && git -C "$r" branch -qd "$b"
+}
+land_branch "$L" br-s1-a shared.go own.go
+land_branch "$L" br-s2-c three.go
+eq "landed gives the files of the land, and each deliverable in flight that plans to change one of them" \
+   '[["own.go","shared.go"],["b:shared.go"]]' \
+   "$(run "$L" landed tasks/s1/plan.yaml a --no-fetch | jq -c '[.files, [.affected[] | "\(.deliverable):\(.files | join(","))"]]')"
+eq "it finds the land in the reflog after another deliverable lands on top of it" 2 \
+   "$(run "$L" landed tasks/s1/plan.yaml a --no-fetch | jq -r '.range | split("..") | map(select(length == 40)) | length')"
+eq "each affected deliverable names its plan, so the orchestrator knows which decisions.md to write" "$L/tasks/s2/plan.yaml" \
+   "$(run "$L" landed tasks/s1/plan.yaml a --no-fetch | jq -r '.affected[0].plan')"
+eq "a deliverable that did not land is refused" 2 "$(run "$L" landed tasks/s2/plan.yaml b --no-fetch >/dev/null 2>&1; echo $?)"
+has "with the reason" "no fast-forward of br-s2-b" "$(run "$L" landed tasks/s2/plan.yaml b --no-fetch 2>&1)"
+has "and so is a deliverable that the plan does not have" "has no deliverable zz" \
+   "$(run "$L" landed tasks/s1/plan.yaml zz --no-fetch 2>&1)"
+
 # --------------------------------------------------------------------------------
-rm -rf "$V" "$P" "$O" "$D" "$K" "$R" "$Q" "$F" "$T" "$A" "$E" "$H" 2>/dev/null
+rm -rf "$V" "$P" "$O" "$D" "$K" "$R" "$Q" "$F" "$T" "$A" "$E" "$H" "$L" 2>/dev/null
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

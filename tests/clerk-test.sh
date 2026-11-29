@@ -1658,6 +1658,17 @@ eq "a live breakdown is not archived" "false" \
 eq "each deliverable names the files that its tasks change, once each" "a.go,b.go" \
    "$(printf '%s' "$A45" | jq -r '.[] | select(.story_slug == "faster") | .deliverables[0].affected_files | join(",")')"
 
+R45L=$(new_repo)
+mkdir -p "$R45L/tasks/landing/a" "$R45L/tasks/completed/landing/b"
+printf 'story: Landing\nstory_slug: landing\ndeliverables:\n  - id: a\n    branch: landing-a\n    base: main\n    wave: 1\n    depends_on: []\n    tasks: tasks/landing/a/tasks.md\n  - id: b\n    branch: landing-b\n    base: main\n    wave: 1\n    depends_on: []\n    tasks: tasks/landing/b/tasks.md\n' \
+  > "$R45L/tasks/landing/plan.yaml"
+printf '# a\n' > "$R45L/tasks/landing/a/tasks.md"; record "$R45L/tasks/landing/a/tasks.json" "" 1 0
+printf '# b\n' > "$R45L/tasks/completed/landing/b/tasks.md"; record "$R45L/tasks/completed/landing/b/tasks.json" "" 1 1
+git -C "$R45L" add -A && git -C "$R45L" commit -qm "Plan, with one deliverable landed"
+eq "the breakdown of a landed deliverable, which clerk land moves to the archive, stays a deliverable of its plan" "landing:a,b" \
+   "$(run "$R45L" story --no-fetch --breakdowns --archived | jq -r '[.[] | "\(.story_slug):\([.deliverables[].id] | join(","))"] | join(" ")')"
+rm -rf "$R45L"
+
 # --------------------------------------------------------------------------------
 printf '\nstory archive — the folder of a story, moved to tasks/completed/\n'
 

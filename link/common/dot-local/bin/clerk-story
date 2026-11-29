@@ -97,8 +97,10 @@ def find_plans(tasks_home, archived=False):
 
 def breakdowns_without_plan(tasks_home, plans, archived=False):
     """Each breakdown with its task record that no plan holds, as decompose-to-tasks writes
-    it. A plan holds every file in its folder."""
+    it. A plan holds every file in its folder, and in the archive of its folder, where
+    `clerk land` moves the breakdown of a deliverable that landed."""
     held = [Path(p).parent for p in plans]
+    held += [archive_path(h) for h in held]
     return [b for b in breakdown_paths(tasks_home, include_archived=archived)
             if Path(b).with_suffix(".json").is_file() and not any(h in Path(b).parents for h in held)]
 

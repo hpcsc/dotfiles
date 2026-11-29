@@ -148,9 +148,13 @@ Before writing anything, challenge your own cut. For each adjacent pair in the D
 
 Deliverable count is a result, not a plan. If you have more deliverables than the story has acceptance criteria, the merge pass has almost certainly failed to run; go back through it.
 
-### Branch naming
+### Names
 
-`branch: <story-slug>-<deliverable-slug>`. A deliverable-position number MAY be included in the branch only if it aids ordering (`<story-slug>-pr2-<deliverable-slug>`) — but never a person/author prefix, and the number never appears anywhere except the branch string. Keep branch names lowercase, kebab-case, no `.`/`:`/spaces (tmux and git safe).
+The `id` of a deliverable is its slug: two or three words in kebab-case that name what it adds, for example `reusable-workflows` or `deploy-job-environments`, not `environments-of-reusable-workflows`. Leave out `of`, `and`, `the` and `to`. The id names the directory of the deliverable, and the tmux window and the worktree of its run, and a tmux status bar has little room. Each id is unique in the plan.
+
+`branch: <prefix>-<deliverable-slug>`. The prefix is the ticket, lowercased, when the story has one. Otherwise it is the story ID in `story_id:`, lowercased: `us-011` for `mcp-server/US-011`. Only a story with neither takes the story slug as its prefix. `deliver-story` names the tmux window and the worktree of each deliverable with the same prefix. A deliverable-position number MAY be included in the branch only if it aids ordering (`<prefix>-pr2-<deliverable-slug>`) — but never a person/author prefix, and the number never appears anywhere except the branch string. Keep branch names lowercase, kebab-case, no `.`/`:`/spaces (tmux and git safe).
+
+A story ID is unique only in its stories file, so a branch name can already be in use. Check `git branch --list '<branch>'` and the `branch:` lines of the other plans under `tasks/`. When the name is in use, add a word to the deliverable slug.
 
 ---
 
@@ -246,9 +250,9 @@ ticket: "<tracker id, e.g. AGE-713>"     # omit the line entirely when the story
 story_id: "<stories file name>/<story ID>"  # e.g. mcp-server/US-011; omit it when no stories file holds the story
 source: "<path to the story file, or 'inline'>"
 deliverables:
-  - id: <deliverable-slug>                        # stable id; used in paths and the tmux/worktree handle
+  - id: <deliverable-slug>                        # stable id of two or three words; used in paths and the tmux/worktree handle
     title: "<domain behavior this PR delivers>"   # PR-facing; NO position/wave vocabulary
-    branch: <story-slug>-<deliverable-slug>        # no author prefix; pr number optional, branch-only
+    branch: <prefix>-<deliverable-slug>            # prefix: ticket, else story ID, else story slug; no author prefix
     base: master                             # the default branch, or a sibling deliverable id (stacked)
     wave: 1                                  # derived parallel cohort (informational)
     depends_on: []                           # sibling deliverable ids that must merge (or exist, if stacked) first
@@ -295,7 +299,8 @@ Before returning, verify:
 - [ ] Every deliverable has a `tasks.md` in `decompose-to-tasks` format, adoptable by `/implement` unchanged.
 - [ ] Every deliverable has a `design.yaml` that `clerk design show --planned` reads, named as `design_file` in its task record.
 - [ ] Every planned design that adds a wait, a timer, a schedule or a read of the time says how a test moves the time: `testing/synctest` in Go, or the clock that the code takes.
-- [ ] Branch names are `<story-slug>-<deliverable-slug>` with no author prefix.
+- [ ] Every deliverable id is two or three words.
+- [ ] Branch names are `<prefix>-<deliverable-slug>` with no author prefix, and no other branch or plan uses one of them.
 - [ ] The `story-slug` uses the ticket the caller gave, or — none given — is named the way its siblings under `tasks/` are, with the id looked for in the story's header and URLs rather than only its title.
 - [ ] The manifest has a `story_id:` line when a stories file holds the story.
 - [ ] All of the story's acceptance criteria are covered across the deliverables; any deferred ones are named.

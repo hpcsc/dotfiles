@@ -418,7 +418,7 @@ def row_land(ctx):
         if integrate and ctx.in_worktree:
             return row("land", False, action="leave",
                        why_not_done="archived; integration is on and cannot finish from inside the worktree",
-                       done_by=f"leave the worktree keeping the branch (ExitWorktree keep on Claude Code), run the command `clerk land` printed in {ctx.repo_root}, then clerk step there")
+                       done_by=f"leave the worktree keeping the branch (ExitWorktree keep on Claude Code), run the command `clerk land` printed in {ctx.repo_root}, then clerk step --run {slug} there")
         return row("land", True, archived=True, integrated=False)
     b = run_branch(ctx)
     if not b["exists"]:
@@ -427,15 +427,25 @@ def row_land(ctx):
     if b["merged"]:
         if wt:
             return row("land", False, action="cleanup", why_not_done=f"merged; the worktree at {wt} remains",
-                       done_by=f"git worktree remove {wt} && git branch -d {slug}; then clerk step")
+                       done_by=f"git worktree remove {wt} && git branch -d {slug}; then clerk step --run {slug}")
         return row("land", False, action="cleanup", why_not_done=f"merged; branch {slug} remains",
-                   done_by=f"git branch -d {slug}; then clerk step")
+                   done_by=f"git branch -d {slug}; then clerk step --run {slug}")
+    if ctx.default and ctx.branch != ctx.default:
+        return row("land", False, action="switch",
+                   why_not_done=f"archived on {slug}, but the main checkout is on {ctx.branch or 'a detached HEAD'}, "
+                                f"and the fast-forward moves the branch that the main checkout holds",
+                   done_by=f"ask the person who uses the main checkout to put it back on {ctx.default}; then clerk step --run {slug}")
+    if ctx.default and not is_ancestor(ctx.default, slug, ctx.cwd):
+        where = f"in {wt}" if wt else f"on {slug}"
+        return row("land", False, action="rebase",
+                   why_not_done=f"archived on {slug}, but {ctx.default} has commits that {slug} lacks, so it cannot fast-forward",
+                   done_by=f"{where}, run clerk land --integrate: it rebases onto {ctx.default} and asks for the suite again; then clerk step there")
     cmd = f"git -C {ctx.repo_root} merge --ff-only {slug}"
     if wt:
         cmd += f" && git -C {ctx.repo_root} worktree remove {wt}"
     cmd += f" && git -C {ctx.repo_root} branch -d {slug}"
     return row("land", False, action="merge", why_not_done=f"archived on {slug}, not yet on {ctx.default}",
-               done_by=f"{cmd}; then clerk step")
+               done_by=f"{cmd}; then clerk step --run {slug}")
 
 
 def breakdown_signals(ctx):

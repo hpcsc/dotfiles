@@ -680,6 +680,20 @@ eq "and step reads the stamp — no config says integrate — and says to finish
 L=$(run "$RL" step)
 eq "from the main checkout the same run is found, at land" "lz|land" "$(printf '%s' "$L" | jq -r '[.run, .step] | join("|")')"
 eq "with the fast-forward command" "merge|true" "$(printf '%s' "$L" | jq -r '[.action, (.done_by | contains("merge --ff-only lz") | tostring)] | join("|")')"
+eq "and the next step names the run, because other runs can be open on the default branch" "true" \
+   "$(printf '%s' "$L" | jq -r '.done_by | endswith("clerk step --run lz")')"
+git -C "$RL" switch -q -c elsewhere
+eq "a main checkout on another branch holds the land, because the fast-forward would move that branch" "switch|true" \
+   "$(run "$RL" step --run lz | jq -r '[.action, (.why_not_done | contains("on elsewhere")) | tostring] | join("|")')"
+git -C "$RL" switch -q main
+git -C "$RL" commit -q --allow-empty -m "Another run lands"
+eq "a default branch that moved after the rebase holds the land, and step says to rebase in the worktree" "rebase|true" \
+   "$(run "$RL" step --run lz | jq -r --arg wt "$WL" '[.action, (.done_by | contains("in " + $wt + ", run clerk land --integrate") | tostring)] | join("|")')"
+eq "land --integrate in the worktree rebases onto the moved branch and asks for the suite again" "true" \
+   "$(run "$WL" land --integrate 2>/dev/null | jq -r '.rebased')"
+receipt_ok "$WL" true >/dev/null
+eq "after a new receipt, land stops before the fast-forward again" "3" "$(rc "$WL" land --integrate)"
+eq "and the fast-forward is possible again" "merge" "$(run "$RL" step --run lz | field .action)"
 git -C "$RL" merge -q --ff-only lz && git -C "$RL" worktree remove "$WL" && git -C "$RL" branch -qd lz
 eq "merged and gone, the run moves to learn in the main checkout" "learn" "$(run "$RL" step | field .step)"
 eq "whose learnings path is reported" "$RL/tasks/learnings.md" "$(run "$RL" step | field .learnings_path)"

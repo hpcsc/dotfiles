@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests for the mark that the deliver-story driver puts on the tmux pane that orchestrates a
 # plan, for the prompt that it launches a deliverable with, for when a stacked deliverable
-# is ready, and for trunk mode. tmux, workmux and clerk are stubs on PATH; the tmux stub keeps
+# is ready, for trunk mode, and for runs in worktrees that land. tmux, workmux and clerk are stubs on PATH; the tmux stub keeps
 # the pane option in a file, so no tmux server is needed, and the clerk stub prints the story
 # and the prepared facts from files. Run with:
 # tests/deliver-story-test.sh
@@ -245,8 +245,8 @@ yq -i '(.deliverables[] | select(.id == "one").status) = "pending"' "$R5/tasks/a
 story_is one:ready two:blocked
 
 prepared true false
-eq "with one of the two flags on, the driver stays in team mode and says so" "1 1" \
-   "$(trunk --dry-run | grep -c '^deliver-story: team mode: trunk mode needs in_place and integrate both on') $(trunk --dry-run | grep -c -e 'workmux add age-7-one')"
+eq "with in_place alone, the driver stays in team mode and says so" "1 1" \
+   "$(trunk --dry-run | grep -c '^deliver-story: team mode: in_place from tasks/clerk.json changes nothing without integrate') $(trunk --dry-run | grep -c -e 'workmux add age-7-one')"
 
 prepared true true
 story_is one:merged two:ready
@@ -311,6 +311,92 @@ mkdir -p "$R5/.worktrees/elsewhere/tasks"
 cp -R "$R5/tasks/age-7-seven" "$R5/.worktrees/elsewhere/tasks/"
 eq "trunk mode refuses to run from a worktree" 1 \
    "$(IN="$R5/.worktrees/elsewhere" trunk --dry-run | grep -c 'trunk mode runs each deliverable in the main checkout')"
+
+printf '\ndeliver-story driver — integrate without in_place: runs in worktrees that land\n'
+
+R6=$(repo age-7-seven)
+printf 'tasks/\n' >> "$R6/.git/info/exclude"
+for d in one two three; do
+  mkdir -p "$R6/tasks/age-7-seven/$d"
+  printf '# %s\n' "$d" > "$R6/tasks/age-7-seven/$d/tasks.md"
+done
+cat > "$R6/tasks/age-7-seven/plan.yaml" <<'EOF'
+story: S
+story_slug: age-7-seven
+deliverables:
+  - id: one
+    branch: age-7-one
+    base: main
+    wave: 1
+    depends_on: []
+    tasks: tasks/age-7-seven/one/tasks.md
+    status: pending
+  - id: two
+    branch: age-7-two
+    base: one
+    wave: 2
+    depends_on: [one]
+    tasks: tasks/age-7-seven/two/tasks.md
+    status: pending
+  - id: three
+    branch: age-7-three
+    base: main
+    wave: 1
+    depends_on: []
+    tasks: tasks/age-7-seven/three/tasks.md
+    status: pending
+EOF
+git -C "$R6" update-ref refs/remotes/origin/main "$(git -C "$R6" rev-parse main)"
+git -C "$R6" -c user.email=t@t -c user.name=T -c commit.gpgsign=false commit -q --allow-empty -m "A run lands"
+LOCAL=$(git -C "$R6" rev-parse main)
+land() { (cd "$R6" && PATH="$STUBS:$PATH" bash "$DRIVER" tasks/age-7-seven/plan.yaml "$@" 2>&1); }
+add_line() { land --dry-run | grep -e "workmux add age-7-$1 "; }
+
+prepared false true
+story_is one:ready two:blocked three:ready
+eq "with integrate alone, the driver says that each deliverable runs in a worktree and lands" 1 \
+   "$(land --dry-run | grep -c '^deliver-story: integrate from request: each deliverable runs in a worktree of its own and lands on main when its run ends')"
+eq "each ready deliverable gets a worktree, and none opens in the main checkout" "2 0" \
+   "$(land --dry-run | grep -c -e '^  workmux add ') $(land --dry-run | grep -c -e 'new-window')"
+eq "the prompt carries --in-place --integrate, and says to land on the default branch" 1 \
+   "$(add_line one | grep -c -F -- '--in-place\ --integrate\ \(adopt\ this\ task\ file\;\ land\ it\ on\ main\ when\ it\ is\ done')"
+eq "a worktree starts from the local default branch, because nothing pushes the runs that landed" 1 \
+   "$(add_line one | grep -c -e "--base $LOCAL ")"
+eq "the driver writes no status into the plan" 0 "$(land --dry-run | grep -c 'would set')"
+eq "and marks the pane of each run with the handle of its deliverable" 1 \
+   "$(land --dry-run | grep -c -x -F '  tmux set-option -p -t Work:age-7-one.\{top-left\} @deliverable age-7-one')"
+
+story_is one:in-progress two:blocked three:ready
+eq "a dependent waits until its prerequisite lands" 1 "$(land --dry-run | grep -c '^deliver-story: waiting: two')"
+story_is one:merged two:ready three:ready
+eq "after the land, the dependent starts from the default branch, not from the branch of its base" "1 1" \
+   "$(land --dry-run | grep -c '^deliver-story: launch: two  branch=age-7-two  base=main@') $(add_line two | grep -c -e "--base $LOCAL ")"
+
+printf '%%5|age-7-one\n' > "$STUBS/panes"
+printf '✅' > "$STUBS/pane_status"
+eq "the window of a landed deliverable closes when its agent is done, found by its pane option" 1 \
+   "$(land --dry-run | grep -c '^deliver-story: would close window age-7-one')"
+rm -f "$STUBS/panes" "$STUBS/pane_status"
+
+printf '[{"deliverables":[{"id":"three","state":"scaffolded","worktree":"/work/age-7-three","handle":"age-7-three"}]}]' > "$STUBS/story.json"
+printf '/work/age-7-three\n' > "$STUBS/panes"
+eq "an empty worktree with an agent in it is skipped, so the run does not get a second agent" 1 \
+   "$(land --dry-run --only three | grep -c '^deliver-story: skip: three is being worked on at /work/age-7-three')"
+rm -f "$STUBS/panes"
+eq "and with no agent in it, the run starts again there" 1 \
+   "$(land --dry-run --only three | grep -c '^deliver-story: resume: three has an empty worktree')"
+
+story_is one:ready two:blocked three:ready
+git -C "$R6" checkout -q -b someone-else
+eq "a main checkout on another branch gives a warning, and the runs still start" "1 2" \
+   "$(land --dry-run | grep -c '^deliver-story: warning: the main checkout is on someone-else') $(land --dry-run | grep -c '^deliver-story: launch: ')"
+git -C "$R6" checkout -q main
+
+rm -f "$STUBS/log"
+prepared false true true
+land --only one >/dev/null
+eq "a launch marks the pane of the run" 1 "$(grep -c -x 'tmux set-option -p -t Work:age-7-one.{top-left} @deliverable age-7-one' "$STUBS/log")"
+eq "with a tracked tasks/, decisions.md is excluded from git in this clone" 1 "$(grep -c -x '/tasks/\*\*/decisions.md' "$R6/.git/info/exclude")"
 
 rm -rf "$STUBS"
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"

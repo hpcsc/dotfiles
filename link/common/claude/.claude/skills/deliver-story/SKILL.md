@@ -11,7 +11,7 @@ This is the layer above `implement`. `implement` delivers one story on one branc
 
 The layer above is `/deliver-feature`: it delivers every story of a feature in dependency order, plans each story with the same gate, and starts deliverables with this skill's driver.
 
-The phases below describe team mode, the default: a worktree and a pull request for each deliverable. With the `/implement` flags `in_place` and `integrate` both on, the driver works in trunk mode: one deliverable at a time in the main checkout, each one landed on the default branch. *Trunk mode* below gives what changes.
+The phases below describe team mode, the default: a worktree and a pull request for each deliverable. With the `/implement` flag `integrate` on, each run lands on the local default branch when it ends, and no pull request opens. With `in_place` on too, the driver works in trunk mode: one deliverable at a time in the main checkout. *Runs that land* below gives what changes.
 
 ---
 
@@ -73,7 +73,7 @@ The dry run prints the worktree name, the resolved base commit and the absolute 
 
 The path must be absolute, or relative to the main checkout: a worktree branches from the default branch and does not contain a gitignored `tasks/` tree. `clerk` resolves a relative one against the main root, but the deliverable's own breakdown is never in the worktree itself.
 
-In trunk mode there is no worktree. *Trunk mode* below gives the by-hand path.
+With `integrate` on, add `--integrate` to the `/implement` line. In trunk mode there is no worktree: *Runs that land* below gives the by-hand path.
 
 ### Decompose (first run only)
 
@@ -83,7 +83,7 @@ Spawn the `decompose-to-deliverables` agent, passing the story **as data**. It e
 
 **Pass a story key through in the same way** — `story_id: mcp-server/US-011`, as the planner of `tmux-deliverables` sends it for a story with no ticket. It becomes the manifest's `story_id:` field, and `feature` finds the plan of that story by it.
 
-**Pass `delivery: trunk` in trunk mode.** Get the mode with `clerk prepare --request "$ARGUMENTS" | jq .flags`: trunk mode has `in_place` and `integrate` both `true`. The agent then gives every deliverable the default branch as its base.
+**Pass `delivery: trunk` when `integrate` is on.** Get the flags with `clerk prepare --request "$ARGUMENTS" | jq .flags`. The agent then gives every deliverable the default branch as its base.
 - `tasks/<story-slug>/plan.yaml` — the delivery manifest the driver reads.
 - `tasks/<story-slug>/<deliverable-slug>/tasks.md` — one `implement`-adoptable task file per deliverable.
 
@@ -97,7 +97,7 @@ Mark this pane first, with the `--mark` line above, so the window shows as the o
 - **Show each deliverable's planned design.** It is Markdown with a Mermaid diagram, which a terminal does not draw, so write it to a file outside the repository and give the path: `clerk design show --planned tasks/<story-slug>/<deliverable-slug>/design.yaml --out <file>`. Name its types in one line beside the path. This is the cheapest moment to correct a type or a name: one line in the file now, against a change in every task that uses it once the wave has built. A deliverable that needs no design shows its reason instead.
 - **Name the `blast_radius: high` deliverables and say what they touch.** This is the one question the plan can answer and the DAG cannot: a wave fires everything ready into background panes at once, so absent a decision here, a deliverable rewriting the permission model is delivered exactly like one adding a formatter. Recommend `--gears` when the cut contains one.
 - **Say how wide the first wave will be**, and offer `--wave-size N` if it is wider than the user will want to read at once. Five deliverables landing together is five pull requests arriving together.
-- **In trunk mode**, waves, bases and `--wave-size` do not apply. *Trunk mode* below gives what to say at the gate instead, and the commit of the plan when `tasks/` is tracked.
+- **With `integrate` on**, the bases do not apply, and in trunk mode the waves and `--wave-size` do not apply either. *Runs that land* below gives what to say at the gate instead, and the commit of the plan when `tasks/` is tracked.
 - Ask the user to approve or request changes.
 - On changes, either let the user edit `plan.yaml` directly, or re-spawn `decompose-to-deliverables` with the feedback, then re-present.
 - Loop until approved. Do NOT proceed to Phase 2 until the plan is approved.
@@ -123,7 +123,7 @@ Two flags shape *how much* fires, and both default to today's behaviour — ever
 
 Neither flag hides anything. `certainty` and `blast_radius` are printed beside every launch either way; the flags decide only whether the driver acts on them.
 
-In trunk mode, the driver starts one deliverable, in the main checkout. *Trunk mode* below gives the details.
+With `integrate` on, each run lands when it ends. In trunk mode, the driver also starts only one deliverable, in the main checkout. *Runs that land* below gives the details.
 
 The driver, in one pass:
 1. **Reconciles** — any `running`/`in-review` deliverable that `clerk story` reports as merged is advanced to `merged`, by patch id or by its merged PR. That unlocks its dependents. Then it closes the tmux window of each merged deliverable with `workmux close`, which keeps the worktree and the branch. A window whose agent is still working or waiting stays open.
@@ -135,7 +135,7 @@ Independent deliverables (wave 1) fire together; dependent deliverables that are
 
 ## Phase 3: Monitor, then deliver the next wave
 
-**Arm a watcher as soon as a wave launches — don't leave the user to poll.** Run it as a **background** shell command so the harness re-invokes you when it exits, turning monitoring from a poll into a push. A trunk run has no worktree and no `workmux` entry: use the loop in *Trunk mode* below.
+**Arm a watcher as soon as a wave launches — don't leave the user to poll.** Run it as a **background** shell command so the harness re-invokes you when it exits, turning monitoring from a poll into a push. With `integrate` on, the land of a run removes its worktree, and a trunk run has none: use the loop in *Runs that land* below.
 
 **`workmux wait --status done` is not a completion signal.** `done` means the deliverable's agent went *idle*, which happens many times mid-run: between turns, while a background workflow of its own is running, or after it crashed having committed nothing. Waiting on it alone reports a deliverable as finished while it is still working.
 
@@ -249,30 +249,32 @@ When every deliverable is merged, `clerk story archive tasks/<slug>/plan.yaml` m
 
 ---
 
-## Trunk mode
+## Runs that land
 
-With the `/implement` flags `in_place` and `integrate` both on, each deliverable goes on the default branch with no pull request. The driver resolves the two flags as `/implement` does: `--in-place --integrate` in the request, then `tasks/clerk.json`, then `tasks/.environment`. Its first line names the mode and what set each flag. With only one of the two flags on, the driver stays in team mode and says so.
+With the `/implement` flag `integrate` on, each deliverable goes on the local default branch with no pull request. The driver resolves the flags as `/implement` does: `--integrate` and `--in-place` in the request, then `tasks/clerk.json`, then `tasks/.environment`. Its first line names what set each flag. With `in_place` on too, the driver works in trunk mode. With `in_place` alone, the driver stays in team mode and says so.
 
-| | Team mode | Trunk mode |
-| --- | --- | --- |
-| Where a deliverable runs | in a worktree from `workmux add` | in a tmux window in the main checkout, on the branch that the plan names |
-| Runs at the same time | each ready deliverable, or `--wave-size` | one; the driver defers the others |
-| The end of a run | the branch waits for a pull request | `clerk land --integrate` fast-forwards the local default branch and deletes the branch |
-| When a dependent starts | after the merge, or after the run of the deliverable that it stacks on | after its prerequisite lands |
-| `status` in the plan | the driver writes it | the driver does not write it |
+| | Team mode | `integrate` on | Trunk mode: `integrate` and `in_place` on |
+| --- | --- | --- | --- |
+| Where a deliverable runs | in a worktree from `workmux add` | in a worktree from `workmux add`, from the local default branch | in a tmux window in the main checkout, on the branch that the plan names |
+| Runs at the same time | each ready deliverable, or `--wave-size` | each ready deliverable, or `--wave-size` | one; the driver defers the others |
+| The end of a run | the branch waits for a pull request | `clerk land --integrate` rebases the branch onto the local default branch. Then the run fast-forwards the default branch in the main checkout, and removes its worktree and its branch | `clerk land --integrate` fast-forwards the local default branch and deletes the branch |
+| When a dependent starts | after the merge, or after the run of the deliverable that it stacks on | after its prerequisite lands | after its prerequisite lands |
+| `status` in the plan | the driver writes it | the driver does not write it | the driver does not write it |
 
-The driver starts nothing and reports `blocked` in two cases:
+**The main checkout.** Each land fast-forwards the default branch in the main checkout, so keep the main checkout on the default branch. With `in_place` off, the driver warns when the main checkout is on another branch, and the land step holds each run until it is back. In trunk mode, the driver starts nothing and reports `blocked` in two cases:
 
 - The main checkout is on a branch that is neither the default branch nor the branch of the deliverable.
 - The main checkout is on the default branch and has uncommitted changes.
 
-A deliverable whose run stopped starts again in the main checkout, on its own branch, when no window carries its handle. The driver puts the handle in the pane option `@deliverable` of each run, because the orchestrator is in the main checkout too.
+**Two runs that land at about the same time.** The first land moves the default branch, so the fast-forward of the second one fails. `clerk step` then tells the second run to call `clerk land --integrate` again in its worktree. That command rebases the branch and asks for the suite again.
+
+A trunk deliverable whose run stopped starts again in the main checkout, on its own branch, when no window carries its handle. The driver puts the handle in the pane option `@deliverable` of each run that lands. A trunk run sits in the main checkout beside the orchestrator, and the land of a run in a worktree removes that worktree, so the path of a pane cannot name either run.
 
 Nothing is pushed. To push the default branch is the user's decision.
 
-**The gate.** Waves, bases and `--wave-size` do not apply. Tell the user that the gate is the last check by a person before the code is on the default branch, and name each `blast_radius: high` deliverable. With `--gears`, the driver holds such a deliverable for the by-hand path below.
+**The gate.** The bases do not apply, and in trunk mode the waves and `--wave-size` do not apply either. Tell the user that the gate is the last check by a person before the code is on the default branch, and name each `blast_radius: high` deliverable. With `--gears`, the driver holds such a deliverable for the by-hand path below.
 
-**A tracked `tasks/`.** The plan is in the main checkout, and a run does not start or land when that checkout has uncommitted changes. So:
+**A tracked `tasks/`.** The plan is in the main checkout. A trunk run does not start or land when that checkout has uncommitted changes, and a worktree has only the files of the default branch. So:
 
 - After the gate, commit the plan folder on the default branch:
 
@@ -283,14 +285,16 @@ Nothing is pushed. To push the default branch is the user's decision.
 
 - The driver adds `/tasks/**/decisions.md` to `.git/info/exclude`. Git then ignores `decisions.md` in this clone, and every reader finds the file at the same path.
 
-**By hand.** In the main checkout, on the default branch with no uncommitted changes:
+**By hand.** In trunk mode, in the main checkout, on the default branch with no uncommitted changes:
 
 ```
 git switch -c <branch of the deliverable in the plan>
 /implement <absolute path to its tasks.md> --in-place --integrate --gears
 ```
 
-**Watch.** The loop reads the state from `clerk story` and the agent from the tmux pane. `clerk story` reads a trunk deliverable as `merged` when its branch is gone and its task record is complete, so `DONE` needs both, as in team mode. Count commits against the local default branch, because nothing is pushed.
+With `in_place` off, use *Start one deliverable by hand* in Phase 1, and add `--integrate` to the `/implement` line.
+
+**Watch.** The loop reads the state from `clerk story`, and the agent from the tmux pane that the pane option `@deliverable` names. `clerk story` reads a deliverable that landed as `merged` when its branch is gone and its task record is complete, so `DONE` needs both, as in team mode. Count commits against the local default branch, because nothing is pushed.
 
 ```bash
 PLAN=<absolute plan path>; ID=<deliverable id>; HANDLE=<handle>; BRANCH=<branch>
@@ -309,9 +313,9 @@ done
 echo "TIMEOUT commits=${commits:-0} state=${state:-?}"
 ```
 
-`STOPPED` means a run that crashed or that waits at a prompt. Read its pane with `tmux capture-pane -p -t <pane>`. Check a `DONE` deliverable in the main checkout: its tests, `go vet`, and `git status --porcelain`. There is no stack to show.
+`STOPPED` means a run that crashed or that waits at a prompt. Read its pane with `tmux capture-pane -p -t <pane>`. There is no stack to show. Check a `DONE` deliverable: its tests, `go vet`, and `git status --porcelain`. In trunk mode, check it in the main checkout. With `in_place` off, other runs can land in the main checkout during the check. So check it in a worktree at the commit of its land, with `git worktree add --detach <folder> <commit>`, and remove that worktree after the check. `git reflog <default branch>` gives that commit, on the line `merge <branch>: Fast-forward`.
 
-**Unattended.** `--unattended` works in trunk mode. The driver starts each agent with the command in `unattended.yaml`, in auto mode. Skip step 2 of *Before the user leaves*: trunk mode has no stacks, because each dependent starts after its prerequisite lands. At the heartbeat, read the state of an agent from the pane option `@workmux_pane_status` (🤖 working, 💬 waiting, ✅ done), not from `workmux status`. Send `Continue the run: call clerk step.` to the pane with `tmux send-keys -t <pane> -l '<text>'` and then `tmux send-keys -t <pane> Enter`. Each session in the main checkout has the same name, so `SendMessage` cannot find the run by its name.
+**Unattended.** `--unattended` works with `integrate` on. The driver starts each agent with the command in `unattended.yaml`, in auto mode. At the heartbeat, read the state of an agent from the pane option `@workmux_pane_status` (🤖 working, 💬 waiting, ✅ done) of the pane that `@deliverable` names, not from `workmux status`. Send `Continue the run: call clerk step.` to the pane with `tmux send-keys -t <pane> -l '<text>'` and then `tmux send-keys -t <pane> Enter`. Each session in the main checkout has the same name, so `SendMessage` cannot find a trunk run by its name.
 
 ---
 
@@ -324,7 +328,7 @@ The heartbeat (below) runs this same command again every 30 minutes. When `CronL
 ### Before the user leaves
 
 1. **The gate.** Run it as Phase 1 says, when the plan has no `approved:` line.
-2. **Stack each dependent on its prerequisite.** A dependent with `base: <default branch>` waits for a merge, and only the user merges. So set the base of each such dependent to its prerequisite:
+2. **Stack each dependent on its prerequisite.** With `integrate` on, skip this step, because each dependent starts after its prerequisite lands. A dependent with `base: <default branch>` waits for a merge, and only the user merges. So set the base of each such dependent to its prerequisite:
 
    ```
    yq -i '(.deliverables[] | select(.id == "<id>").base) = "<prerequisite id>"' tasks/<slug>/plan.yaml
@@ -372,9 +376,9 @@ The run ends when each deliverable is finished, held, or waits for a merge. Then
 - **Plan once, deliver many.** Planning is idempotent: the plan is a durable on-disk artifact, and every wave after the first adopts it. This is the same adopt-don't-re-decompose contract `implement` uses for `tasks/*.md`.
 - **Task files are passed as absolute main-tree paths.** A deliverable's worktree branches off the default branch and does **not** contain the (often gitignored) `tasks/` tree, so the driver hands `implement` the absolute path into the main checkout. The run reads and checks off its task file there.
 - **One learnings file, the repo's own.** The driver names no learnings path, so every deliverable writes the file `clerk prepare` resolves: `tasks/learnings.md` in the main checkout, which is what the run planning the next story reads. It used to hand each deliverable its own file under `~/.claude/implement-learnings/` to keep parallel appends apart; that bought isolation at the price of a store nothing ever read back, and the wave's learnings never reached the next wave. The appends are `O_APPEND` and land whole, so a wave finishing together is safe; what a race can still cost is `clerk learn`'s duplicate-title check, which reads before it writes.
-- **No auto-integrate in team mode.** Each deliverable stays on its branch for review as a PR — the driver launches `implement` with `--no-integrate`. Trunk mode turns integration on, and runs one deliverable at a time, so that each one lands before the next one starts.
+- **The driver puts the integrate flag in each launch prompt.** The run resolves the flag again, and its request comes first. With `integrate` off, each deliverable stays on its branch for review as a PR, because the driver launches `implement` with `--no-integrate`. With `integrate` on, the driver launches it with `--integrate`, and each run lands when it ends. Trunk mode runs one deliverable at a time, because all of its runs share the main checkout.
 - **Gears off in a fanned-out wave, by construction.** The driver launches each run without `--gears`, for the same reason it omits `--review-plan`: a pause needs a reader, and these panes have none. What the plan assessed still travels — it is printed on the launch line, it steers what the driver holds back, and it reaches the reviewer through the deliverable's own task file. A deliverable that genuinely wants pauses wants a run in front of a person, which is the by-hand path above.
-- **Verify in the worktree.** Each run is isolated in its own worktree and its `run-verifier` pass runs there; re-check any deliverable by hand with `/verify-run` in its worktree.
+- **Verify in the worktree.** Each run is isolated in its own worktree and its `run-verifier` pass runs there; re-check any deliverable by hand with `/verify-run` in its worktree. A run that lands removes its worktree, so *Runs that land* checks it at the commit of its land.
 
 ---
 

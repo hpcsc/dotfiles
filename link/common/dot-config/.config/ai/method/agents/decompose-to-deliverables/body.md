@@ -125,10 +125,10 @@ For each dependent deliverable choose its `base`:
 - `base: master` (or the repo's default branch) — the deliverable branches off the default branch. The driver will hold it until its `depends_on` deliverables have **merged**. Use this when the deliverable only makes sense once the prerequisite is in the mainline (the safe, review-friendly default).
 - `base: <prerequisite-deliverable-id>` — a **stacked** PR: the deliverable branches off the prerequisite's branch tip and can start immediately, before the prerequisite merges. Use this when the prerequisite is unlikely to change under review and you want to parallelize a dependent chain. Its PR targets the prerequisite's branch.
 
-**`delivery: trunk` in the request** means that the story goes on the default branch with no pull request. The driver runs one deliverable at a time in the main checkout, and each run lands on the default branch before the next one starts. So:
+**`delivery: trunk` in the request** means that the story goes on the default branch with no pull request. Each run lands on the default branch when it ends, and a dependent starts after its prerequisite lands. So:
 
 - Give every deliverable `base: <default branch>`. A stacked base has no use, because the land of a run deletes its branch.
-- Keep `depends_on` for the order. The waves still follow from it, but the deliverables in one wave run one after the other.
+- Keep `depends_on` for the order. The waves still follow from it.
 - Cut only when one deliverable breaks the sizing rules. The rules still bound one run and its audit. The reasons for a cut that come from a review do not apply, because no person reviews a deliverable alone. Substantial groundwork ships with its first consumer, and two mental models in one deliverable are not a reason to cut.
 - So one deliverable for the story is the usual result.
 

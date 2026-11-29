@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -u
+
+# The current window keeps the colour of the theme: its background is too light for the
+# colours of the stories.
+format=$(tmux show-options -gv window-status-format) || exit 0
+case "$format" in *@story_colour*) exit 0 ;; esac
+coloured='#{?@story_colour,#[fg=#{@story_colour}]#W,#W}'
+tmux set-option -g window-status-format "${format/\#W/$coloured}"

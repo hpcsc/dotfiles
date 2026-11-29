@@ -140,16 +140,44 @@ if [ -z "$PLAN" ]; then
   PLAN="$found"
 fi
 [ -f "$PLAN" ] || die "plan not found: $PLAN"
+PLAN_ABS="$(cd "$(dirname "$PLAN")" && pwd -P)/$(basename "$PLAN")"
 
 # @orchestrates holds the absolute paths of the plans that this pane drives, separated by
 # colons. A list, because /deliver-feature drives several stories from one session.
 mark_orchestrator() {
   [ -n "${TMUX_PANE:-}" ] || return 0
-  local plan have
-  plan="$(cd "$(dirname "$PLAN")" && pwd -P)/$(basename "$PLAN")"
+  local have
   have=$(tmux show-options -pqv -t "$TMUX_PANE" @orchestrates 2>/dev/null || true)
-  case ":$have:" in *":$plan:"*) return 0 ;; esac
-  tmux set-option -p -t "$TMUX_PANE" @orchestrates "${have:+$have:}$plan" 2>/dev/null || true
+  case ":$have:" in *":$PLAN_ABS:"*) return 0 ;; esac
+  tmux set-option -p -t "$TMUX_PANE" @orchestrates "${have:+$have:}$PLAN_ABS" 2>/dev/null || true
+}
+
+# Cyan, orange, pink, green and yellow of the Dracula theme: its purple and red are too
+# dark to read on its status bar.
+STORY_COLOURS="#8be9fd #ffb86c #ff79c6 #50fa7b #f1fa8c"
+
+story_colour() {
+  local windows c
+  windows=$(tmux list-windows -a -F '#{@story}|#{@story_colour}' 2>/dev/null || true)
+  c=$(printf '%s\n' "$windows" | awk -F'|' -v s="$PLAN_ABS" '$1 == s && $2 != "" {print $2; exit}')
+  if [ -z "$c" ]; then
+    for c in $STORY_COLOURS; do
+      printf '%s\n' "$windows" | awk -F'|' -v c="$c" '$2 == c {used = 1} END {exit used}' && break
+    done
+  fi
+  printf '%s' "$c"
+}
+
+colour_window() {  # target
+  local colour
+  colour=$(story_colour)
+  tmux set-option -w -t "$1" @story "$PLAN_ABS" 2>/dev/null &&
+    tmux set-option -w -t "$1" @story_colour "$colour" 2>/dev/null || true
+}
+
+uncolour_window() {  # target
+  tmux set-option -wu -t "$1" @story 2>/dev/null || true
+  tmux set-option -wu -t "$1" @story_colour 2>/dev/null || true
 }
 
 prefix_of() {
@@ -169,11 +197,14 @@ name_orchestrator_window() {
     *:*)
       # Several stories now, so the name of one is wrong for the window.
       case "$(tmux display-message -p -t "$TMUX_PANE" '#{window_name}' 2>/dev/null)" in
-        *-orchestrator) tmux set-option -w -t "$TMUX_PANE" automatic-rename on 2>/dev/null || true ;;
+        *-orchestrator)
+          tmux set-option -w -t "$TMUX_PANE" automatic-rename on 2>/dev/null || true
+          uncolour_window "$TMUX_PANE" ;;
       esac ;;
     *)
       prefix=$(prefix_of "$plans")
-      [ -z "$prefix" ] || tmux rename-window -t "$TMUX_PANE" "$prefix-orchestrator" 2>/dev/null || true ;;
+      [ -z "$prefix" ] || tmux rename-window -t "$TMUX_PANE" "$prefix-orchestrator" 2>/dev/null || true
+      colour_window "$TMUX_PANE" ;;
   esac
 }
 
@@ -549,6 +580,7 @@ while IFS='|' read -r id branch base wave deps tasks status certainty blast; do
     CURRENT_BRANCH=$branch
     if pane=$(tmux new-window -d -t "$PARENT:" -c "$MAIN_ROOT" -n "$handle" -P -F '#{pane_id}' "$window_command" </dev/null); then
       tmux set-option -p -t "$pane" @deliverable "$handle"
+      colour_window "$pane"
       launched=$((launched + 1))
       launched_handles="$launched_handles $handle"
     else
@@ -617,6 +649,7 @@ while IFS='|' read -r id branch base wave deps tasks status certainty blast; do
     if workmux "$@" </dev/null; then
       tmux kill-pane -a -t "$pane_target" 2>/dev/null || true
       [ "$TRUNK" -eq 0 ] || tmux set-option -p -t "$pane_target" @deliverable "$handle" 2>/dev/null || true
+      colour_window "$pane_target"
       set_status "$id" running
       launched=$((launched + 1))
       launched_handles="$launched_handles $handle"

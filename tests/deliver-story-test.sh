@@ -21,6 +21,8 @@ case "$1:$*" in
   show-options:*@workmux_pane_status*) cat "$STUBS/pane_status" 2>/dev/null ;;
   show-options:*)  cat "$STUBS/option" 2>/dev/null ;;
   set-option:*@deliverable*) echo "tmux $*" >> "$STUBS/log" ;;
+  set-option:*@story*) echo "tmux $*" >> "$STUBS/log" ;;
+  list-windows:*)  cat "$STUBS/windows" 2>/dev/null ;;
   set-option:*)    if [ "$2" = -w ]; then echo "tmux $*" >> "$STUBS/log"; else printf '%s' "${@: -1}" > "$STUBS/option"; fi ;;
   rename-window:*) printf '%s' "${@: -1}" > "$STUBS/name" ;;
   display-message:*) case "$*" in *window_name*) cat "$STUBS/name" 2>/dev/null ;; *) echo Work ;; esac ;;
@@ -89,7 +91,8 @@ fresh
 TMUX_PANE=%7 drive "$R" tasks/age-1-one/plan.yaml --mark
 eq "with no ticket, the window takes the story slug" "age-1-one-orchestrator" "$(cat "$STUBS/name")"
 TMUX_PANE=%7 drive "$R" tasks/age-2-two/plan.yaml --mark
-eq "a second plan gives the window back its automatic name" "tmux set-option -w -t %7 automatic-rename on" "$(cat "$STUBS/log")"
+eq "a second plan gives the window back its automatic name" 1 "$(grep -c -x 'tmux set-option -w -t %7 automatic-rename on' "$STUBS/log")"
+eq "and takes the colour of the story off the window" 1 "$(grep -c -x 'tmux set-option -wu -t %7 @story_colour' "$STUBS/log")"
 fresh
 R3=$(repo see-the-waits-of-a-commit)
 printf 'story: S\nstory_slug: see-the-waits-of-a-commit\nstory_id: "gh-pipeline/US-005"\ndeliverables: []\n' > "$R3/tasks/see-the-waits-of-a-commit/plan.yaml"
@@ -106,6 +109,21 @@ cp "$R2/tasks/age-5-five/plan.yaml" "$R2/.worktrees/wt/tasks/age-5-five/plan.yam
 TMUX_PANE=%7 drive "$R2/.worktrees/wt" tasks/age-5-five/plan.yaml --mark
 eq "a window in a worktree keeps its name" "customer-portal" "$(cat "$STUBS/name")"
 eq "and its pane still gets the mark" "$R2/.worktrees/wt/tasks/age-5-five/plan.yaml" "$(mark)"
+
+printf '\ndeliver-story driver — the colour of a story\n'
+
+PLAN3="$R3/tasks/see-the-waits-of-a-commit/plan.yaml"
+colour_of_mark() { fresh; TMUX_PANE=%7 drive "$R3" tasks/see-the-waits-of-a-commit/plan.yaml --mark; sed -n 's/^tmux set-option -w -t %7 @story_colour //p' "$STUBS/log"; }
+rm -f "$STUBS/windows"
+eq "the window of the orchestrator takes the first colour when no window has one" "#8be9fd" "$(colour_of_mark)"
+eq "and names its story by the path of the plan" 1 "$(grep -c -x -F "tmux set-option -w -t %7 @story $PLAN3" "$STUBS/log")"
+printf '/elsewhere/plan.yaml|#8be9fd\n|\n' > "$STUBS/windows"
+eq "a story takes a colour that no other story has" "#ffb86c" "$(colour_of_mark)"
+printf '/elsewhere/plan.yaml|#8be9fd\n%s|#ff79c6\n' "$PLAN3" > "$STUBS/windows"
+eq "a window of the same story gives its colour" "#ff79c6" "$(colour_of_mark)"
+printf '/a|#8be9fd\n/b|#ffb86c\n/c|#ff79c6\n/d|#50fa7b\n/e|#f1fa8c\n' > "$STUBS/windows"
+eq "when every colour is in use, a story takes the last one" "#f1fa8c" "$(colour_of_mark)"
+rm -f "$STUBS/windows"
 
 printf '\ndeliver-story driver — the launch prompt\n'
 
@@ -307,6 +325,7 @@ trunk --only one >/dev/null
 eq "a launch switches the main checkout to the branch of the deliverable" "age-7-one" "$(git -C "$R5" symbolic-ref --short HEAD)"
 eq "opens the window of the run in the main checkout" 1 "$(grep -c -e "^tmux new-window -d -t Work: -c $R5 -n age-7-one -P -F #{pane_id} claude " "$STUBS/log")"
 eq "and marks its pane with the handle of the deliverable" 1 "$(grep -c -x 'tmux set-option -p -t %99 @deliverable age-7-one' "$STUBS/log")"
+eq "and gives its window the colour of the story" 1 "$(grep -c -x 'tmux set-option -w -t %99 @story_colour #8be9fd' "$STUBS/log")"
 git -C "$R5" checkout -q main
 
 prepared trunk true true
@@ -378,6 +397,10 @@ eq "a worktree starts from the local default branch, because nothing pushes the 
 eq "the driver writes no status into the plan" 0 "$(land --dry-run | grep -c 'would set')"
 eq "and marks the pane of each run with the handle of its deliverable" 1 \
    "$(land --dry-run | grep -c -x -F '  tmux set-option -p -t Work:age-7-one.\{top-left\} @deliverable age-7-one')"
+rm -f "$STUBS/log"
+land --only one >/dev/null
+eq "a window that workmux opens takes the colour of the story" 1 \
+   "$(grep -c -x -F 'tmux set-option -w -t Work:age-7-one.{top-left} @story_colour #8be9fd' "$STUBS/log")"
 
 story_is one:in-progress two:blocked three:ready
 eq "a dependent waits until its prerequisite lands" 1 "$(land --dry-run | grep -c '^deliver-story: waiting: two')"

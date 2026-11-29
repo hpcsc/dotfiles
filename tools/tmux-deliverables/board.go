@@ -32,9 +32,9 @@ type pane struct {
 }
 
 type agent struct {
-	Pane   string `json:"pane_id"`
-	Status string `json:"status"`
-	Title  string `json:"title"`
+	Pane   string
+	Status string // working, waiting or done
+	Title  string
 }
 
 type pullRequest struct {

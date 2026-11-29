@@ -40,7 +40,6 @@ cat "$PWD/feature.json"
 
 const stubWorkmux = `#!/usr/bin/env bash
 case "$1" in
-  status) cat "$PWD/agents.json" 2>/dev/null || echo '[]' ;;
   *)      echo "workmux $* in $PWD" >> "$LOG" ;;
 esac
 `
@@ -174,30 +173,33 @@ func TestCommands(t *testing.T) {
 			require.Equal(t, [][]string{{"/p/one/plan.yaml", "/p/two/plan.yaml"}, nil}, [][]string{panes[0].orchestrates, panes[1].orchestrates})
 		})
 
-		t.Run("the agents come from workmux, in each repo with a pane", func(t *testing.T) {
+		t.Run("the agents come from the workmux icon in the option of each pane, with the title of the pane", func(t *testing.T) {
 			withStubs(t)
 			one, two := gitRepo(t), gitRepo(t)
-			writeFile(t, filepath.Join(one, "agents.json"), `[{"pane_id": "%1", "status": "waiting"}]`)
-			writeFile(t, filepath.Join(two, "agents.json"), `[{"pane_id": "%2", "status": "working", "title": "✳ Other"}]`)
-			t.Setenv("PANES", "Work:1\tone\t%1\t"+one+"\nWork:2\ttwo\t%2\t"+two+"\n")
+			t.Setenv("PANES", "Work:1\tone\t%1\t"+one+"\t\t💬\t✳ Asks\n"+
+				"Work:2\ttwo\t%2\t"+two+"\t\t🤖\t✳ Other\n"+
+				"Work:3\tdone\t%3\t"+two+"\t\t✅\t✳ Done\n"+
+				"Work:4\tshell\t%4\t"+one+"\t\t\tzsh\n")
 
 			_, _, agents := newCommands(nil).windows()
 
-			sort.Slice(agents, func(i, j int) bool { return agents[i].Pane < agents[j].Pane })
-			require.Equal(t, []agent{{Pane: "%1", Status: "waiting"}, {Pane: "%2", Status: "working", Title: "✳ Other"}}, agents)
+			require.Equal(t, []agent{
+				{Pane: "%1", Status: "waiting", Title: "✳ Asks"},
+				{Pane: "%2", Status: "working", Title: "✳ Other"},
+				{Pane: "%3", Status: "done", Title: "✳ Done"},
+			}, agents)
 		})
 
-		t.Run("a snapshot carries the agents from workmux with the stories", func(t *testing.T) {
+		t.Run("a snapshot carries the agents with the stories", func(t *testing.T) {
 			withStubs(t)
 			repo := gitRepo(t)
-			writeFile(t, filepath.Join(repo, "agents.json"), `[{"pane_id": "%1", "status": "waiting"}]`)
 			writeFile(t, filepath.Join(repo, "story.json"), `[{"plan": "p.yaml", "story_slug": "s", "deliverables": []}]`)
-			t.Setenv("PANES", "Work:1\tmain\t%1\t"+repo+"\n")
+			t.Setenv("PANES", "Work:1\tmain\t%1\t"+repo+"\t\t💬\t✳ Asks\n")
 
 			s, err := newCommands(nil).snapshot()
 
 			require.NoError(t, err)
-			require.Equal(t, []agent{{Pane: "%1", Status: "waiting"}}, s.agents)
+			require.Equal(t, []agent{{Pane: "%1", Status: "waiting", Title: "✳ Asks"}}, s.agents)
 		})
 
 		t.Run("the features are what feature list prints for the repo, without a fetch", func(t *testing.T) {

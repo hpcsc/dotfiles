@@ -38,7 +38,7 @@ func newCommands(projectRoots []string) *commands {
 }
 
 func (c *commands) snapshot() (snapshot, error) {
-	panes, rootOf := c.panes()
+	panes, rootOf, agents := c.panes()
 	roots := rootsOf(rootOf)
 	repos := slices.Clone(roots)
 	for _, root := range c.reposWithStories() {
@@ -48,14 +48,8 @@ func (c *commands) snapshot() (snapshot, error) {
 	}
 	sort.Strings(repos)
 
-	var agents []agent
 	plansOf := make([][]*plan, len(repos))
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		agents = agentsIn(roots)
-	}()
 	for i, root := range repos {
 		wg.Add(1)
 		go func() {
@@ -73,26 +67,35 @@ func (c *commands) snapshot() (snapshot, error) {
 }
 
 func (c *commands) windows() ([]pane, map[string]string, []agent) {
-	panes, rootOf := c.panes()
-	return panes, rootOf, agentsIn(rootsOf(rootOf))
+	return c.panes()
 }
 
-func (c *commands) panes() ([]pane, map[string]string) {
+// agentStatus is the state of an agent by the icon that workmux puts in the
+// @workmux_pane_status option of its pane.
+var agentStatus = map[string]string{"🤖": "working", "💬": "waiting", "✅": "done"}
+
+// panes reads the panes, the main checkout of the repo of each pane, and the agent in each
+// pane, all from one list of the panes.
+func (c *commands) panes() ([]pane, map[string]string, []agent) {
 	out, err := run("", "tmux", "list-panes", "-a", "-F",
-		"#{session_name}:#{window_index}\t#{window_name}\t#{pane_id}\t#{pane_current_path}\t#{@orchestrates}")
+		"#{session_name}:#{window_index}\t#{window_name}\t#{pane_id}\t#{pane_current_path}\t#{@orchestrates}\t#{@workmux_pane_status}\t#{pane_title}")
 	if err != nil {
-		return nil, map[string]string{}
+		return nil, map[string]string{}, nil
 	}
 	var panes []pane
+	var agents []agent
 	var paths []string
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-		f := strings.Split(line, "\t")
+		f := strings.SplitN(line, "\t", 7)
 		if len(f) < 4 {
 			continue
 		}
 		p := pane{window: f[0], name: f[1], id: f[2], path: f[3]}
 		if len(f) > 4 && f[4] != "" {
 			p.orchestrates = strings.Split(f[4], ":")
+		}
+		if len(f) == 7 && agentStatus[f[5]] != "" {
+			agents = append(agents, agent{Pane: p.id, Status: agentStatus[f[5]], Title: f[6]})
 		}
 		panes = append(panes, p)
 		if !slices.Contains(paths, p.path) {
@@ -116,7 +119,7 @@ func (c *commands) panes() ([]pane, map[string]string) {
 			rootOf[path] = roots[i]
 		}
 	}
-	return panes, rootOf
+	return panes, rootOf, agents
 }
 
 func rootsOf(rootOf map[string]string) []string {
@@ -127,27 +130,6 @@ func rootsOf(rootOf map[string]string) []string {
 		}
 	}
 	return roots
-}
-
-func agentsIn(roots []string) []agent {
-	agentsOf := make([][]agent, len(roots))
-	var wg sync.WaitGroup
-	for i, root := range roots {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			out, err := run(root, "workmux", "status", "--json")
-			if err == nil {
-				_ = json.Unmarshal(out, &agentsOf[i])
-			}
-		}()
-	}
-	wg.Wait()
-	var agents []agent
-	for _, a := range agentsOf {
-		agents = append(agents, a...)
-	}
-	return agents
 }
 
 // reposWithStories are the repos under the project roots with a plan, or a breakdown with

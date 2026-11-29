@@ -1,10 +1,8 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 
@@ -18,6 +16,7 @@ type plannerScreen int
 const (
 	featureScreen plannerScreen = iota
 	storyScreen
+	chartScreen
 )
 
 type plannerRow struct {
@@ -69,7 +68,7 @@ type plannerView struct {
 	cursor int
 	offset int
 
-	graph         bool
+	chart         chartView
 	width, height int
 	message       string
 	loading       bool
@@ -86,6 +85,7 @@ func newPlannerView(run runner, client, root string, limit int) plannerView {
 		limit:  limit,
 		tick:   func() tea.Cmd { return tea.Tick(windowsEvery, func(time.Time) tea.Msg { return tickMsg{} }) },
 		now:    time.Now,
+		chart:  newChartView(run, root, limit),
 		folded: map[string]bool{},
 		width:  120,
 		height: 40,
@@ -124,6 +124,7 @@ func (v plannerView) Update(msg tea.Msg) (plannerView, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		v.width, v.height = msg.Width, msg.Height
+		v.chart, _ = v.chart.Update(tea.WindowSizeMsg{Width: msg.Width, Height: msg.Height - 1})
 	case featuresMsg:
 		v.features = msg.features
 		if v.want != nil && msg.err == nil {
@@ -159,14 +160,21 @@ func (v plannerView) Update(msg tea.Msg) (plannerView, tea.Cmd) {
 		if v.want != nil {
 			v.selectWant()
 		}
+		if v.screen == chartScreen {
+			var cmd tea.Cmd
+			v.chart, cmd = v.chart.show(v.data, v.now())
+			return v, tea.Batch(cmd, v.readPreview())
+		}
 		return v, v.readPreview()
+	case timesMsg:
+		v.chart, _ = v.chart.Update(msg)
 	case windowsMsg:
 		v.panes, v.rootOf, v.agents = msg.panes, msg.rootOf, msg.agents
 		v.rebuild()
 		return v, v.readPreview()
 	case tickMsg:
 		cmds := []tea.Cmd{v.tick()}
-		if v.screen == storyScreen {
+		if v.screen != featureScreen {
 			cmds = append(cmds, v.readWindows())
 			if !v.loading && v.now().Sub(v.loadedAt) >= storiesEvery {
 				v.loading = true
@@ -181,7 +189,7 @@ func (v plannerView) Update(msg tea.Msg) (plannerView, tea.Cmd) {
 			return v, tea.Quit
 		}
 		v.message = msg.text
-		if msg.reload && v.screen == storyScreen {
+		if msg.reload && v.screen != featureScreen {
 			v.loading = true
 			return v, v.load()
 		}
@@ -199,8 +207,11 @@ func (v plannerView) open(f feature) (plannerView, tea.Cmd) {
 
 func (v plannerView) key(msg tea.KeyMsg) (plannerView, tea.Cmd) {
 	v.message = ""
-	if v.screen == featureScreen {
+	switch v.screen {
+	case featureScreen:
 		return v.featureKey(msg)
+	case chartScreen:
+		return v.chartKey(msg)
 	}
 	switch msg.String() {
 	case "q", "esc", "ctrl+c":
@@ -237,8 +248,10 @@ func (v plannerView) key(msg tea.KeyMsg) (plannerView, tea.Cmd) {
 	case "s", "g":
 		return v.start(msg.String() == "g")
 	case "t":
-		v.graph = !v.graph
-		return v, v.readPreview()
+		v.screen = chartScreen
+		var cmd tea.Cmd
+		v.chart, cmd = v.chart.show(v.data, v.now())
+		return v, cmd
 	case "p":
 		return v, v.takeForward(v.feature)
 	case "b", "backspace":
@@ -276,6 +289,31 @@ func (v plannerView) featureKey(msg tea.KeyMsg) (plannerView, tea.Cmd) {
 		return v, listFeatures(v.run, v.root)
 	}
 	return v, nil
+}
+
+// chartKey handles the keys that leave the chart or act on the feature, and gives the
+// rest to the chart.
+func (v plannerView) chartKey(msg tea.KeyMsg) (plannerView, tea.Cmd) {
+	switch msg.String() {
+	case "q", "esc", "ctrl+c":
+		return v, tea.Quit
+	case "t":
+		v.screen = storyScreen
+		return v, v.readPreview()
+	case "b", "backspace":
+		if len(v.features) > 1 {
+			v.screen = featureScreen
+			return v, v.readPreview()
+		}
+		v.message = "this repo has one feature"
+		return v, nil
+	case "r":
+		v.loading = true
+		return v, v.load()
+	}
+	var cmd tea.Cmd
+	v.chart, cmd = v.chart.Update(msg)
+	return v, cmd
 }
 
 func (v plannerView) current() (plannerRow, bool) {
@@ -402,30 +440,19 @@ func (v *plannerView) rebuild() {
 		keep = r.key()
 	}
 	windows := windowsOf(v.panes, v.agents, v.rootOf)
-	plans := map[string]*plan{}
+	v.data.readDeliverables(v.root)
 	v.stories = nil
 	for i := range v.data.Stories {
 		st := &v.data.Stories[i]
-		st.deliverables = nil
 		var stPlans []*plan
 		for _, path := range st.Plans {
 			stPlans = append(stPlans, &plan{Path: path})
 		}
 		st.orchestrator = orchestratorOf(stPlans, windows)
-		for _, raw := range st.Deliverables {
-			d := &deliverable{Wave: 1}
-			if json.Unmarshal(raw, d) != nil {
-				continue
-			}
-			if plans[d.PlanPath] == nil {
-				plans[d.PlanPath] = &plan{Path: d.PlanPath, Slug: d.StorySlug, root: v.root}
-			}
-			d.raw, d.plan = raw, plans[d.PlanPath]
+		for _, d := range st.deliverables {
 			d.window = windowOfWorktree(d.Worktree, v.panes, windows)
 			d.need = needOf(d)
-			st.deliverables = append(st.deliverables, d)
 		}
-		markStacks(st.deliverables)
 		v.stories = append(v.stories, st)
 	}
 	v.rows = nil
@@ -497,9 +524,6 @@ func (v plannerView) readPreview() tea.Cmd {
 		return previewOf(run, r.key(), r.d, lines)
 	}
 	text := v.storyText(r.story)
-	if v.graph {
-		text = v.graphText()
-	}
 	key := r.key()
 	return func() tea.Msg { return previewMsg{key, text} }
 }
@@ -547,14 +571,7 @@ func (v plannerView) statesOf(keys []string) string {
 	return firstOf(strings.Join(parts, ", "), "nothing")
 }
 
-// name is the ID of a story, or its key when the feature has more than one stories file,
-// where two stories can have one ID.
-func (v plannerView) name(key string) string {
-	if _, id, ok := strings.Cut(key, "/"); ok && len(v.data.StoriesFiles) <= 1 {
-		return id
-	}
-	return key
-}
+func (v plannerView) name(key string) string { return v.data.storyName(key) }
 
 func (v plannerView) names(keys []string) []string {
 	out := make([]string, len(keys))
@@ -570,31 +587,6 @@ func (v plannerView) nameWidth() int {
 		width = max(width, len(v.name(st.Key))+2)
 	}
 	return width
-}
-
-// graphText is the feature by step, with the critical path marked.
-func (v plannerView) graphText() string {
-	stories := append([]*featureStory(nil), v.stories...)
-	sort.SliceStable(stories, func(i, j int) bool { return stories[i].Step < stories[j].Step })
-	var lines []string
-	longest := 0
-	for i, st := range stories {
-		label := ""
-		if i == 0 || stories[i-1].Step != st.Step {
-			label = fmt.Sprintf("step %d", st.Step)
-		}
-		marker := "  "
-		if st.Critical {
-			marker = "* "
-		}
-		line := cell(label, 8) + marker + cell(v.name(st.Key), v.nameWidth()) + cell(st.State, 15)
-		if len(st.DependsOn) > 0 {
-			line += "<- " + strings.Join(v.names(st.DependsOn), ", ")
-		}
-		lines = append(lines, strings.TrimRight(line, " "))
-		longest = max(longest, st.Step)
-	}
-	return strings.Join(append(lines, "", fmt.Sprintf("* critical path: %d steps · t: back to the story", longest)), "\n")
 }
 
 var stateStyle = map[string]lipgloss.Style{
@@ -639,7 +631,7 @@ func featureLine(f feature) string {
 func (v plannerView) View() string {
 	var b strings.Builder
 	header := bold.Render("deliver · pick a feature")
-	if v.screen == storyScreen {
+	if v.screen != featureScreen {
 		header = bold.Render("deliver · "+v.feature.Title) +
 			dimmed.Render(fmt.Sprintf(" · runs %d (limit %d)", len(v.data.Running), v.limit))
 		if v.loading {
@@ -650,6 +642,9 @@ func (v plannerView) View() string {
 		header += " · " + v.message
 	}
 	b.WriteString(ansi.Truncate(header, v.width, "…") + "\n")
+	if v.screen == chartScreen {
+		return b.String() + v.chart.View()
+	}
 
 	h := listHeightOf(v.height)
 	var lines []string
@@ -697,7 +692,7 @@ func (v plannerView) View() string {
 	}
 
 	_, skill := forward(v.feature)
-	keys := "enter go, start, or go to the orchestrator · n next step · s start · g start with gears · t graph · p " + skill +
+	keys := "enter go, start, or go to the orchestrator · n next step · s start · g start with gears · t chart · p " + skill +
 		" · u under way · b features · r reload · q quit"
 	if v.screen == featureScreen {
 		skill = "/deliver-feature"

@@ -18,6 +18,7 @@ type fakeRunner struct {
 
 	featureList []feature
 	opened      feature
+	times       map[string]runTimes
 }
 
 func (f *fakeRunner) snapshot() (snapshot, error) {
@@ -65,6 +66,11 @@ func (f *fakeRunner) claudeWindow(client, root, name, prompt string) (string, er
 	return "Work:" + name, nil
 }
 
+func (f *fakeRunner) runTimes(root string, ds []*deliverable) map[string]runTimes {
+	f.calls = append(f.calls, "times in "+root)
+	return f.times
+}
+
 func (f *fakeRunner) start(d *deliverable, gears bool) (string, error) {
 	f.record(fmt.Sprintf("start %s in %s gears=%t", d.ID, d.plan.root, gears))
 	return "started " + d.ID, nil
@@ -74,7 +80,7 @@ func (f *fakeRunner) start(d *deliverable, gears bool) (string, error) {
 func (f *fakeRunner) actions() []string {
 	var acts []string
 	for _, c := range f.calls {
-		if c != "snapshot" && c != "windows" && !strings.HasPrefix(c, "feature ") {
+		if c != "snapshot" && c != "windows" && !strings.HasPrefix(c, "feature ") && !strings.HasPrefix(c, "times ") {
 			acts = append(acts, c)
 		}
 	}

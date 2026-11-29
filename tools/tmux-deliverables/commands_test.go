@@ -1,12 +1,14 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -338,4 +340,77 @@ func TestCommands(t *testing.T) {
 			}, logOf(t, log, "clerk"))
 		})
 	})
+
+	t.Run("times", func(t *testing.T) {
+		t.Run("a run starts and finishes when its clerk record says, and lands when the default branch merged its branch", func(t *testing.T) {
+			repo := gitRepo(t)
+			gitIn(t, repo, nil, "checkout", "-q", "-b", "br-build")
+			gitIn(t, repo, nil, "commit", "-q", "--allow-empty", "-m", "build")
+			gitIn(t, repo, nil, "checkout", "-q", "main")
+			gitIn(t, repo, []string{"GIT_COMMITTER_DATE=2026-11-25T06:17:31Z"}, "merge", "-q", "--ff-only", "br-build")
+			writeFile(t, filepath.Join(repo, ".git", "clerk", "runs", "br-build", "run.json"),
+				`{"started_at": "2026-11-25T05:07:26Z", "finished_at": "2026-11-25T06:16:37Z", "land": {"landed": false, "at": "2026-11-25T06:15:45Z"}}`)
+
+			times := newCommands(nil).runTimes(repo, []*deliverable{{ID: "build", Branch: "br-build"}})
+
+			require.Equal(t, map[string]string{
+				"br-build": "started 2026-11-25T05:07:26Z, finished 2026-11-25T06:16:37Z, landed 2026-11-25T06:17:31Z",
+			}, timesText(times))
+		})
+
+		t.Run("a run that clerk landed lands at the time in its record when the default branch has no merge of it", func(t *testing.T) {
+			repo := gitRepo(t)
+			writeFile(t, filepath.Join(repo, ".git", "clerk", "runs", "br-build", "run.json"),
+				`{"started_at": "2026-11-25T05:07:26Z", "land": {"landed": true, "at": "2026-11-25T06:15:45Z"}}`)
+
+			times := newCommands(nil).runTimes(repo, []*deliverable{{ID: "build", Branch: "br-build"}})
+
+			require.Equal(t, map[string]string{
+				"br-build": "started 2026-11-25T05:07:26Z, finished -, landed 2026-11-25T06:15:45Z",
+			}, timesText(times))
+		})
+
+		t.Run("a merged PR lands when GitHub made its commit on the default branch", func(t *testing.T) {
+			repo := gitRepo(t)
+			gitIn(t, repo, []string{"GIT_COMMITTER_DATE=2026-11-26T10:00:00Z"}, "commit", "-q", "--allow-empty", "-m", "Show the board (#12)")
+			gitIn(t, repo, []string{"GIT_COMMITTER_DATE=2026-11-26T11:00:00Z"}, "commit", "-q", "--allow-empty", "-m", "Merge pull request #13 from o/br-wire")
+			ds := []*deliverable{
+				{ID: "board", Branch: "br-board", PR: &pullRequest{Number: 12, State: "merged"}},
+				{ID: "wire", Branch: "br-wire", PR: &pullRequest{Number: 13, State: "merged"}},
+				{ID: "open", Branch: "br-open", PR: &pullRequest{Number: 1, State: "open"}},
+			}
+
+			times := newCommands(nil).runTimes(repo, ds)
+
+			require.Equal(t, map[string]string{
+				"br-board": "started -, finished -, landed 2026-11-26T10:00:00Z",
+				"br-wire":  "started -, finished -, landed 2026-11-26T11:00:00Z",
+				"br-open":  "started -, finished -, landed -",
+			}, timesText(times))
+		})
+	})
+}
+
+// gitIn runs git in the repo, with the variables in `env` added.
+func gitIn(t *testing.T, repo string, env []string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-C", repo, "-c", "user.email=t@t", "-c", "user.name=T", "-c", "commit.gpgsign=false"}, args...)...)
+	cmd.Env = append(os.Environ(), env...)
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(out))
+}
+
+func timesText(times map[string]runTimes) map[string]string {
+	text := map[string]string{}
+	for branch, rt := range times {
+		text[branch] = fmt.Sprintf("started %s, finished %s, landed %s", utc(rt.Started), utc(rt.Finished), utc(rt.Landed))
+	}
+	return text
+}
+
+func utc(t time.Time) string {
+	if t.IsZero() {
+		return "-"
+	}
+	return t.UTC().Format(time.RFC3339)
 }

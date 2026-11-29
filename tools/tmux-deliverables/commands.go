@@ -11,8 +11,10 @@ import (
 	"runtime"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 var _ runner = (*commands)(nil)
@@ -343,6 +345,126 @@ func (c *commands) start(d *deliverable, gears bool) (string, error) {
 	args = append(args, d.plan.Slug, string(d.raw))
 	out, err := run(d.plan.root, "deliverable-open", args...)
 	return lastLine(string(out)), err
+}
+
+func (c *commands) runTimes(root string, ds []*deliverable) map[string]runTimes {
+	times := map[string]runTimes{}
+	out, err := run(root, "git", "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		return times
+	}
+	runs := filepath.Join(strings.TrimSpace(string(out)), "clerk", "runs")
+	branch := c.defaultBranch(root)
+	lands := c.landsOn(root, branch)
+	merges := c.pullRequestMerges(root, branch, ds)
+	for _, d := range ds {
+		name := firstOf(d.Alias, d.Branch)
+		t := c.readRun(filepath.Join(runs, name, "run.json"))
+		if landed, ok := lands[name]; ok {
+			t.Landed = landed
+		} else if d.PR != nil && !merges[d.PR.Number].IsZero() {
+			t.Landed = merges[d.PR.Number]
+		}
+		times[name] = t
+	}
+	return times
+}
+
+func (c *commands) defaultBranch(root string) string {
+	if out, err := run(root, "git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD"); err == nil {
+		return strings.TrimPrefix(strings.TrimSpace(string(out)), "origin/")
+	}
+	for _, name := range []string{"main", "master"} {
+		if _, err := run(root, "git", "rev-parse", "--verify", "--quiet", "refs/heads/"+name); err == nil {
+			return name
+		}
+	}
+	return "main"
+}
+
+// landsOn reads, from the reflog of the default branch, the time of each merge of a branch
+// into it: `clerk land` fast-forwards the default branch with `git merge`.
+func (c *commands) landsOn(root, branch string) map[string]time.Time {
+	lands := map[string]time.Time{}
+	out, err := run(root, "git", "log", "-g", "--date=iso-strict", "--format=%gd%x09%gs", "refs/heads/"+branch)
+	if err != nil {
+		return lands
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		selector, subject, _ := strings.Cut(line, "\t")
+		merged, ok := strings.CutPrefix(subject, "merge ")
+		name, _, found := strings.Cut(merged, ": ")
+		_, date, dated := strings.Cut(strings.TrimSuffix(selector, "}"), "@{")
+		if !ok || !found || !dated {
+			continue
+		}
+		if t, err := time.Parse(time.RFC3339, date); err == nil {
+			lands[name] = t // the reflog is newest first, so the oldest merge stays
+		}
+	}
+	return lands
+}
+
+// pullRequestMerges finds the commit on the default branch that GitHub made for each merged
+// PR, and gives its time by the number of the PR.
+func (c *commands) pullRequestMerges(root, branch string, ds []*deliverable) map[int]time.Time {
+	merges := map[int]time.Time{}
+	var numbers []string
+	for _, d := range ds {
+		if d.PR != nil && d.PR.State == "merged" {
+			numbers = append(numbers, strconv.Itoa(d.PR.Number))
+		}
+	}
+	if len(numbers) == 0 {
+		return merges
+	}
+	ref := "origin/" + branch
+	if _, err := run(root, "git", "rev-parse", "--verify", "--quiet", ref); err != nil {
+		ref = branch
+	}
+	alternatives := strings.Join(numbers, "|")
+	out, err := run(root, "git", "log", "-E", "--grep=\\(#("+alternatives+")\\)|pull request #("+alternatives+") ", "--format=%cI%x09%s", ref)
+	if err != nil {
+		return merges
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		date, subject, _ := strings.Cut(line, "\t")
+		t, err := time.Parse(time.RFC3339, date)
+		if err != nil {
+			continue
+		}
+		for _, n := range numbers {
+			if strings.Contains(subject, "(#"+n+")") || strings.Contains(subject, "pull request #"+n+" ") {
+				number, _ := strconv.Atoi(n)
+				if merges[number].IsZero() {
+					merges[number] = t
+				}
+			}
+		}
+	}
+	return merges
+}
+
+// readRun reads the times from the record that clerk keeps of a run. A run that `clerk land`
+// landed records the time of the land.
+func (c *commands) readRun(path string) runTimes {
+	var record struct {
+		StartedAt  time.Time `json:"started_at"`
+		FinishedAt time.Time `json:"finished_at"`
+		Land       struct {
+			Landed bool      `json:"landed"`
+			At     time.Time `json:"at"`
+		} `json:"land"`
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || json.Unmarshal(data, &record) != nil {
+		return runTimes{}
+	}
+	t := runTimes{Started: record.StartedAt, Finished: record.FinishedAt}
+	if record.Land.Landed {
+		t.Landed = record.Land.At
+	}
+	return t
 }
 
 // run returns stdout. On a failure the error carries the last line the program wrote to

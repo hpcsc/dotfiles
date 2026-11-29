@@ -26,4 +26,8 @@ type runner interface {
 	claudeWindow(client, root, name, prompt string) (string, error)
 	// start starts a deliverable in a background window, and says what it did.
 	start(d *deliverable, gears bool) (string, error)
+
+	// runTimes are the times of the run of each deliverable, by its branch: from the clerk
+	// record of the run, and from the history of the default branch.
+	runTimes(root string, ds []*deliverable) map[string]runTimes
 }

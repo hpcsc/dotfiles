@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -43,6 +44,21 @@ func signIn() feature {
 				Evidence: "sign-in/US-001 not merged"},
 		},
 	}
+}
+
+// chartDetails are the three lines under the legend of the chart.
+func chartDetails(s *screen) []string {
+	lines := s.lines()
+	for i, l := range lines {
+		if strings.HasPrefix(l, "── ● merged") && i+3 < len(lines) {
+			var details []string
+			for _, d := range lines[i+1 : i+4] {
+				details = append(details, strings.TrimRight(d, " "))
+			}
+			return details
+		}
+	}
+	return nil
 }
 
 func plannerOn(t *testing.T, p feature, panes []pane, agents ...agent) (*screen, *fakeRunner) {
@@ -272,23 +288,77 @@ func TestPlannerView(t *testing.T) {
 				"  wave 2  ○ next      ready           <- building  on building",
 			}, "\n"))
 		})
+	})
 
-		t.Run("t shows the feature by step, with the critical path, and t again shows the story", func(t *testing.T) {
+	t.Run("chart", func(t *testing.T) {
+		t.Run("t draws a lane for each story under the default branch, and t again shows the story", func(t *testing.T) {
+			s, f := plannerOn(t, signIn(), nil)
+			f.times = map[string]runTimes{"br-building": {Started: time.Date(2026, 10, 20, 8, 0, 0, 0, time.UTC)}}
+
+			s.press("t")
+			chart := s.rows()
+			s.press("t")
+
+			require.Equal(t, []string{
+				"now",
+				"default branch            ──┃┄○┄○",
+				"US-001 *  not planned       ╶·○",
+				"US-002    not planned       ╶·○",
+				"US-003    building        ╶━▶",
+				"next              ╶┄○",
+				"US-004 *  not planned       │ ╶·○",
+			}, chart)
+			require.True(t, strings.HasPrefix(s.preview(), "US-001  AGE-1  ready"), s.preview())
+		})
+
+		t.Run("the bar under the cursor shows when its run started", func(t *testing.T) {
+			s, f := plannerOn(t, signIn(), nil)
+			f.times = map[string]runTimes{"br-building": {Started: time.Date(2026, 10, 20, 8, 0, 0, 0, time.UTC)}}
+
+			s.press("t", "j", "j")
+
+			require.Equal(t, []string{
+				"US-003 building  in-progress",
+				"started 20 Oct 08:00 · runs for 1h00m",
+				"waits on: nothing",
+			}, chartDetails(s))
+		})
+
+		t.Run("the bar under the cursor shows the bars that it waits on", func(t *testing.T) {
 			s, _ := plannerOn(t, signIn(), nil)
 
-			s.press("t")
-			graph := s.preview()
-			s.press("t")
+			s.press("t", "j", "j", "j", "j")
 
-			require.Equal(t, strings.Join([]string{
-				"step 1  * US-001  ready",
-				"          US-002  planned",
-				"          US-003  in-progress",
-				"step 2  * US-004  blocked        <- US-001",
-				"",
-				"* critical path: 2 steps · t: back to the story",
-			}, "\n"), graph)
-			require.True(t, strings.HasPrefix(s.preview(), "US-001  AGE-1  ready"), s.preview())
+			require.Equal(t, []string{
+				"US-004  blocked  Wait for me",
+				"no plan yet",
+				"waits on: US-001 · sign-in/US-001 not merged",
+			}, chartDetails(s))
+		})
+
+		t.Run("a merged story is one row with each land, and → shows each deliverable", func(t *testing.T) {
+			p := feature{Path: "docs/proposals/sign-in.md", Title: "Sign in", State: "merged",
+				StoriesFiles: []string{"user-stories/sign-in.md"},
+				Stories: []featureStory{{ID: "US-001", Key: "sign-in/US-001", Title: "Done", State: "merged", Step: 1,
+					Deliverables: []json.RawMessage{
+						plannedJSON("age-1-done", "first", "merged", 2, 2),
+						plannedJSON("age-1-done", "second", "merged", 3, 3),
+					}}}}
+			s, f := plannerOn(t, p, nil)
+			f.times = map[string]runTimes{
+				"br-first":  {Started: time.Date(2026, 10, 20, 6, 0, 0, 0, time.UTC), Landed: time.Date(2026, 10, 20, 7, 0, 0, 0, time.UTC)},
+				"br-second": {Started: time.Date(2026, 10, 20, 7, 0, 0, 0, time.UTC), Landed: time.Date(2026, 10, 20, 8, 0, 0, 0, time.UTC)},
+			}
+
+			s.press("t")
+			folded := s.rows()[2:]
+			s.press("l")
+
+			require.Equal(t, []string{"US-001    2 deliverables  ╶─●─● │"}, folded)
+			require.Equal(t, []string{
+				"US-001    first           ╶─●   │",
+				"second            ╶─● │",
+			}, s.rows()[2:])
 		})
 	})
 

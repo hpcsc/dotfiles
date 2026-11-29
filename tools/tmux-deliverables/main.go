@@ -13,6 +13,10 @@
 // deliverables of each story. There a story is planned, taken through its gate, and
 // started. Tab switches the view.
 //
+// In the planner, t draws the chart of the feature: a lane for each story, with a bar for
+// each deliverable from the start of its run to its land on the default branch, and the
+// planned bars after now.
+//
 //	tmux-deliverables popup <client> [<pane path>] [--features]
 //	    open it in a tmux popup on that client; --features opens the planner first
 //	tmux-deliverables [--client <name>] [--path <dir>] [--features]

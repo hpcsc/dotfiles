@@ -65,6 +65,7 @@ type need struct {
 
 type deliverable struct {
 	ID        string       `json:"id"`
+	Title     string       `json:"title"`
 	State     string       `json:"state"`
 	Wave      int          `json:"wave"`
 	Done      int          `json:"done"`

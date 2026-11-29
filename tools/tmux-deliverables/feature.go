@@ -1,6 +1,9 @@
 package main
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"strings"
+)
 
 // feature is what `feature list` prints for each feature of a repo and, for the feature
 // that is open, what `feature <path>` prints: its stories and the runs under way.
@@ -18,6 +21,37 @@ type feature struct {
 	StoryTickets  []string       `json:"story_tickets"`
 	Stories       []featureStory `json:"stories"`
 	Running       []string       `json:"running"`
+}
+
+// readDeliverables turns the deliverables of each story, as `feature` prints them, into
+// deliverables of the plans of the repo at `root`.
+func (f *feature) readDeliverables(root string) {
+	plans := map[string]*plan{}
+	for i := range f.Stories {
+		st := &f.Stories[i]
+		st.deliverables = nil
+		for _, raw := range st.Deliverables {
+			d := &deliverable{Wave: 1}
+			if json.Unmarshal(raw, d) != nil {
+				continue
+			}
+			if plans[d.PlanPath] == nil {
+				plans[d.PlanPath] = &plan{Path: d.PlanPath, Slug: d.StorySlug, root: root}
+			}
+			d.raw, d.plan = raw, plans[d.PlanPath]
+			st.deliverables = append(st.deliverables, d)
+		}
+		markStacks(st.deliverables)
+	}
+}
+
+// storyName is the ID of a story, or its key when the feature has more than one stories
+// file, where two stories can have one ID.
+func (f feature) storyName(key string) string {
+	if _, id, ok := strings.Cut(key, "/"); ok && len(f.StoriesFiles) <= 1 {
+		return id
+	}
+	return key
 }
 
 type featureStory struct {

@@ -65,6 +65,8 @@ h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
   border: 1px solid var(--border); border-radius: 6px; padding: 4px 12px; cursor: pointer;
 }
 .toolbar button[aria-pressed="true"] { font-weight: 600; background: var(--wash); }
+.toolbar label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.toolbar input { margin: 0; accent-color: var(--merged); }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--ink-2); font-size: 13px; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .status { color: var(--ink-2); font-size: 13px; margin-left: auto; }
@@ -74,6 +76,7 @@ h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
   padding: 8px 0; overflow-x: auto; transition: opacity 0.2s;
 }
 .loading .card { opacity: 0.6; }
+.card > p { margin: 8px 16px; }
 svg text { fill: var(--ink); font-size: 12px; }
 svg .secondary { fill: var(--ink-2); }
 svg .name { font-weight: 600; }
@@ -112,6 +115,7 @@ td.nowrap { white-space: nowrap; }
     <button type="button" id="show-chart" aria-pressed="true">Chart</button>
     <button type="button" id="show-table" aria-pressed="false">Table</button>
     <button type="button" id="reload">Reload</button>
+    <label><input type="checkbox" id="show-merged"> <span id="show-merged-text">Show the merged stories</span></label>
     <div class="legend" id="legend"></div>
     <span class="status" id="status" role="status" aria-live="polite"></span>
   </div>
@@ -135,8 +139,10 @@ td.nowrap { white-space: nowrap; }
     'not-planned': 'not planned',
     'deferred': 'deferred',
   };
+  let views = null; // the chart with every story, and the chart without the merged stories
   let chart = null;
   let view = 'chart';
+  let showMerged = readShowMerged();
   let folds = readFolds();
 
   function svg(name, attrs, parent) {
@@ -164,6 +170,14 @@ td.nowrap { white-space: nowrap; }
     try { localStorage.setItem(foldsKey(), JSON.stringify(folds)); } catch (e) { /* the page works without it */ }
   }
 
+  function readShowMerged() {
+    try { return localStorage.getItem('chart-show-merged') === 'yes'; } catch (e) { return false; }
+  }
+
+  function keepShowMerged() {
+    try { localStorage.setItem('chart-show-merged', showMerged ? 'yes' : 'no'); } catch (e) { /* the page works without it */ }
+  }
+
   function isFolded(lane) {
     if (lane.key in folds) return folds[lane.key];
     return lane.state === 'merged' && lane.bars.length > 1;
@@ -188,15 +202,15 @@ td.nowrap { white-space: nowrap; }
     return '';
   }
 
-  function find(ref) {
-    for (const lane of chart.lanes) {
+  function find(ref, within) {
+    for (const lane of (within || chart).lanes) {
       for (const bar of lane.bars) if (bar.ref === ref) return { lane, bar };
     }
     return null;
   }
 
   function nameOf(ref) {
-    const found = find(ref);
+    const found = find(ref, views.all);
     if (!found) return ref;
     return (found.lane.name + ' ' + (found.bar.id || '')).trim();
   }
@@ -215,7 +229,7 @@ td.nowrap { white-space: nowrap; }
   async function load() {
     document.body.classList.add('loading');
     try {
-      chart = await readJSON('/api/chart?' + new URLSearchParams({ root, feature: featurePath }));
+      views = await readJSON('/api/chart?' + new URLSearchParams({ root, feature: featurePath }));
       render();
       setStatus('read at ' + new Date().toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }));
     } catch (error) {
@@ -245,14 +259,25 @@ td.nowrap { white-space: nowrap; }
   }
 
   function render() {
+    chart = showMerged ? views.all : views.without_merged;
+    const merged = views.all.lanes.filter((lane) => lane.state === 'merged').length;
     document.title = chart.title + ' · chart';
     document.getElementById('title').textContent = chart.title;
-    document.getElementById('summary').textContent =
-      chart.state + ' · ' + chart.lanes.length + ' stories · runs ' + chart.running + ' of ' + chart.limit + ' · ' + chart.feature;
+    document.getElementById('summary').textContent = chart.state + ' · ' + views.all.lanes.length + ' stories, '
+      + merged + ' merged · runs ' + chart.running + ' of ' + chart.limit + ' · ' + chart.feature;
     document.getElementById('toolbar').hidden = false;
+    document.getElementById('show-merged').checked = showMerged;
+    document.getElementById('show-merged-text').textContent =
+      merged === 1 ? 'Show the merged story' : 'Show the ' + merged + ' merged stories';
     renderLegend();
     hideTooltip();
-    if (view === 'table') renderTable(); else renderChart();
+    if (chart.lanes.length === 0) {
+      card.replaceChildren(tag('p', 'Every story is merged. Select "Show the merged stories" to see them.'));
+    } else if (view === 'table') {
+      renderTable();
+    } else {
+      renderChart();
+    }
   }
 
   function renderLegend() {
@@ -539,15 +564,20 @@ td.nowrap { white-space: nowrap; }
     view = next;
     document.getElementById('show-chart').setAttribute('aria-pressed', String(view === 'chart'));
     document.getElementById('show-table').setAttribute('aria-pressed', String(view === 'table'));
-    if (chart) render();
+    if (views) render();
   }
 
   document.getElementById('show-chart').addEventListener('click', () => choose('chart'));
   document.getElementById('show-table').addEventListener('click', () => choose('table'));
   document.getElementById('reload').addEventListener('click', load);
+  document.getElementById('show-merged').addEventListener('change', (event) => {
+    showMerged = event.target.checked;
+    keepShowMerged();
+    if (views) render();
+  });
   let width = window.innerWidth;
   window.addEventListener('resize', () => {
-    if (chart && view === 'chart' && Math.abs(window.innerWidth - width) > 40) { width = window.innerWidth; renderChart(); }
+    if (chart && chart.lanes.length > 0 && view === 'chart' && Math.abs(window.innerWidth - width) > 40) { width = window.innerWidth; renderChart(); }
   });
 
   if (!root) {

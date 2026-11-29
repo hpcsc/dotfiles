@@ -15,7 +15,8 @@
 //
 // In the planner, t draws the chart of the feature: a lane for each story, with a bar for
 // each deliverable from the start of its run to its land on the default branch, and the
-// planned bars after now. o opens the same chart as a page in the browser.
+// planned bars after now. The chart hides the merged stories at first, and d shows them.
+// o opens the same chart as a page in the browser.
 //
 //	tmux-deliverables popup <client> [<pane path>] [--features]
 //	    open it in a tmux popup on that client; --features opens the planner first

@@ -27,25 +27,35 @@ func get(s *server, host, path string, query url.Values) *httptest.ResponseRecor
 
 func TestServer(t *testing.T) {
 	t.Run("chart", func(t *testing.T) {
-		t.Run("gives the chart of the feature as JSON, with a lane for each story in the order of the steps", func(t *testing.T) {
+		t.Run("gives the chart of the feature as JSON, with every story and without the merged stories", func(t *testing.T) {
 			f := newFake(nil, nil)
 			f.opened = signIn()
+			f.opened.Stories[1].State = "merged"
+			f.opened.Stories[1].Deliverables = []json.RawMessage{plannedJSON("age-2-planned", "done", "merged", 1, 1)}
 			f.times = map[string]runTimes{"br-building": {Started: time.Date(2026, 10, 20, 8, 0, 0, 0, time.UTC)}}
 
 			w := get(serverOn(f), "127.0.0.1:7468", "/api/chart",
 				url.Values{"root": {"/repos/a"}, "feature": {"docs/proposals/sign-in.md"}})
 
-			var c chart
-			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &c))
+			var views chartViews
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &views))
 			require.Equal(t, http.StatusOK, w.Code)
 			require.Equal(t, "application/json", w.Header().Get("Content-Type"))
-			require.Equal(t, []string{
-				"US-001 - not-planned 1..2",
-				"US-002 - not-planned 1..2",
-				"US-003 building in-progress 0..1",
-				"US-003 next planned 1..2",
-				"US-004 - not-planned 2..3 after sign-in/US-001",
-			}, placements(c))
+			require.Equal(t, [][]string{
+				{
+					"US-001 - not-planned 1..2",
+					"US-002 done merged -1..-1",
+					"US-003 building in-progress 0..1",
+					"US-003 next planned 1..2",
+					"US-004 - not-planned 2..3 after sign-in/US-001",
+				},
+				{
+					"US-001 - not-planned 1..2",
+					"US-003 building in-progress 0..1",
+					"US-003 next planned 1..2",
+					"US-004 - not-planned 2..3 after sign-in/US-001",
+				},
+			}, [][]string{placements(views.All), placements(views.WithoutMerged)})
 			require.Contains(t, f.calls, "feature docs/proposals/sign-in.md in /repos/a")
 		})
 

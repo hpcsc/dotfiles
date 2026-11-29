@@ -26,10 +26,12 @@ type chartView struct {
 	root  string
 	limit int
 
-	data  feature
-	times map[string]runTimes
-	now   time.Time
-	chart chart
+	data       feature
+	times      map[string]runTimes
+	now        time.Time
+	all        chart // with every story
+	chart      chart // on the screen
+	showMerged bool
 
 	folded        map[string]bool
 	rows          []chartRow
@@ -85,6 +87,9 @@ func (v chartView) Update(msg tea.Msg) (chartView, tea.Cmd) {
 			if r, ok := v.current(); ok {
 				v.fold(!v.isFolded(v.chart.Lanes[r.lane]))
 			}
+		case "d":
+			v.showMerged = !v.showMerged
+			v.rebuild()
 		}
 	}
 	return v, nil
@@ -92,7 +97,11 @@ func (v chartView) Update(msg tea.Msg) (chartView, tea.Cmd) {
 
 func (v *chartView) rebuild() {
 	keep := v.currentKey()
-	v.chart = newChart(v.data, v.times, v.now, v.limit)
+	v.all = newChart(v.data, v.times, v.now, v.limit)
+	v.chart = v.all
+	if !v.showMerged {
+		v.chart = v.all.withoutMerged()
+	}
 	v.rows = nil
 	for i, l := range v.chart.Lanes {
 		if v.isFolded(l) {
@@ -186,6 +195,9 @@ func (v chartView) selectedBar() *chartBar {
 
 func (v chartView) View() string {
 	if len(v.chart.Lanes) == 0 {
+		if v.all.merged() > 0 {
+			return dimmed.Render("every story is merged · " + v.mergedKey())
+		}
 		return dimmed.Render("no stories to draw")
 	}
 	nameWidth, idWidth := v.labelWidths()
@@ -213,9 +225,25 @@ func (v chartView) View() string {
 		}
 		b.WriteString("\n")
 	}
-	b.WriteString(dimmed.Render(ansi.Truncate(
-		"j/k move · ←/→ fold · o open in the browser · t the list · r reload · b features · q quit", v.width, "…")))
+	keys := "j/k move · ←/→ fold · "
+	if merged := v.mergedKey(); merged != "" {
+		keys += merged + " · "
+	}
+	keys += "o open in the browser · t the list · r reload · b features · q quit"
+	b.WriteString(dimmed.Render(ansi.Truncate(keys, v.width, "…")))
 	return b.String()
+}
+
+// mergedKey says what d does, or nothing when no story is merged.
+func (v chartView) mergedKey() string {
+	switch n := v.all.merged(); {
+	case n == 0:
+		return ""
+	case v.showMerged:
+		return "d hides the merged stories"
+	default:
+		return "d shows " + count(n, "merged story", "merged stories")
+	}
 }
 
 func (v chartView) labelWidths() (int, int) {
@@ -389,7 +417,7 @@ func (v chartView) details() []string {
 	b := lane.Bars[r.bar]
 	var waits []string
 	for _, ref := range b.Waits {
-		if l, w := v.chart.find(ref); w != nil {
+		if l, w := v.all.find(ref); w != nil {
 			waits = append(waits, strings.TrimSpace(l.Name+" "+w.ID))
 		}
 	}

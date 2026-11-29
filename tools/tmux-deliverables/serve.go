@@ -87,7 +87,15 @@ func (s *server) chart(w http.ResponseWriter, r *http.Request) {
 	for i := range f.Stories {
 		ds = append(ds, f.Stories[i].deliverables...)
 	}
-	s.writeJSON(w, newChart(f, s.run.runTimes(root, ds), s.now(), s.limit))
+	c := newChart(f, s.run.runTimes(root, ds), s.now(), s.limit)
+	s.writeJSON(w, chartViews{All: c, WithoutMerged: c.withoutMerged()})
+}
+
+// chartViews are the chart of a feature with every story, and without the merged stories,
+// so that the page shows or hides the merged stories with no new request.
+type chartViews struct {
+	All           chart `json:"all"`
+	WithoutMerged chart `json:"without_merged"`
 }
 
 func (s *server) writeJSON(w http.ResponseWriter, value any) {

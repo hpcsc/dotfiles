@@ -350,7 +350,7 @@ func TestPlannerView(t *testing.T) {
 				"br-second": {Started: time.Date(2026, 10, 20, 7, 0, 0, 0, time.UTC), Landed: time.Date(2026, 10, 20, 8, 0, 0, 0, time.UTC)},
 			}
 
-			s.press("t")
+			s.press("t", "d")
 			folded := s.rows()[2:]
 			s.press("l")
 
@@ -359,6 +359,42 @@ func TestPlannerView(t *testing.T) {
 				"US-001    first           ╶─●   │",
 				"second            ╶─● │",
 			}, s.rows()[2:])
+		})
+
+		t.Run("the merged stories are hidden at first, with the columns that only they use, and d shows them", func(t *testing.T) {
+			p := feature{Path: "docs/proposals/sign-in.md", Title: "Sign in", State: "in-progress",
+				StoriesFiles: []string{"user-stories/sign-in.md"},
+				Stories: []featureStory{
+					{ID: "US-001", Key: "sign-in/US-001", Title: "Done", State: "merged", Step: 1,
+						Deliverables: []json.RawMessage{
+							plannedJSON("age-1-done", "first", "merged", 2, 2),
+							plannedJSON("age-1-done", "second", "merged", 3, 3),
+						}},
+					{ID: "US-002", Key: "sign-in/US-002", Title: "Under way", State: "in-progress", Step: 1,
+						Deliverables: []json.RawMessage{plannedJSON("age-2-under-way", "building", "in-progress", 1, 3)}},
+				}}
+			s, f := plannerOn(t, p, nil)
+			f.times = map[string]runTimes{
+				"br-first":    {Started: time.Date(2026, 10, 20, 6, 0, 0, 0, time.UTC), Landed: time.Date(2026, 10, 20, 7, 0, 0, 0, time.UTC)},
+				"br-second":   {Started: time.Date(2026, 10, 20, 7, 0, 0, 0, time.UTC), Landed: time.Date(2026, 10, 20, 8, 0, 0, 0, time.UTC)},
+				"br-building": {Started: time.Date(2026, 10, 20, 8, 0, 0, 0, time.UTC)},
+			}
+
+			s.press("t")
+			hidden := s.rows()
+			s.press("d")
+
+			require.Equal(t, []string{
+				"now",
+				"default branch            ──┃┄○",
+				"US-002    building        ╶━▶",
+			}, hidden)
+			require.Equal(t, []string{
+				"now",
+				"default branch            ──●─●─┃┄○",
+				"US-001    2 deliverables  ╶─●─● │",
+				"US-002    building            ╶━▶",
+			}, s.rows())
 		})
 
 		t.Run("o opens the chart page of the feature in the browser", func(t *testing.T) {

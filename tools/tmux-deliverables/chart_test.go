@@ -196,6 +196,27 @@ func TestChart(t *testing.T) {
 		})
 	})
 
+	t.Run("without merged", func(t *testing.T) {
+		t.Run("drops the merged stories and the columns that only their bars use", func(t *testing.T) {
+			done := storyIn("US-001", 1, nil, deliverableIn("build", "merged"))
+			done.State = "merged"
+			f := featureOf(done,
+				storyIn("US-002", 2, []string{"s/US-001"}, deliverableIn("report", "in-progress"), deliverableIn("ship", "blocked", "report")))
+			times := map[string]runTimes{
+				"br-build":  {Started: at(9, 0), Landed: at(10, 0)},
+				"br-report": {Started: at(10, 30)},
+			}
+
+			c := newChart(f, times, at(12, 0), 2).withoutMerged()
+
+			require.Equal(t, columnsAndBars{
+				times:   []time.Time{at(10, 30)},
+				columns: 4,
+				bars:    []string{"US-002 report in-progress 0..1 after s/US-001 build", "US-002 ship planned 2..3 after s/US-002 report"},
+			}, columnsAndBarsOf(c))
+		})
+	})
+
 	t.Run("lanes", func(t *testing.T) {
 		t.Run("the stories go in the order of their steps", func(t *testing.T) {
 			f := featureOf(

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -149,6 +150,61 @@ func newChart(f feature, times map[string]runTimes, now time.Time, limit int) ch
 }
 
 func (c chart) nowColumn() int { return len(c.Times) }
+
+// withoutMerged is the chart without the lanes of the merged stories, and without the
+// columns that only their bars used.
+func (c chart) withoutMerged() chart {
+	now := c.nowColumn()
+	shown := c
+	shown.Lanes, shown.Times = []chartLane{}, []time.Time{}
+	used := map[int]bool{}
+	for _, l := range c.Lanes {
+		if l.State == "merged" {
+			continue
+		}
+		shown.Lanes = append(shown.Lanes, l)
+		for _, b := range l.Bars {
+			used[b.From], used[b.To] = true, true
+		}
+	}
+	index := map[int]int{}
+	for col := 0; col < now; col++ {
+		if used[col] {
+			index[col] = len(shown.Times)
+			shown.Times = append(shown.Times, c.Times[col])
+		}
+	}
+	dropped := now - len(shown.Times)
+	column := func(col int) int {
+		switch {
+		case col < 0:
+			return col
+		case col < now:
+			return index[col]
+		}
+		return col - dropped
+	}
+	for i := range shown.Lanes {
+		bars := slices.Clone(shown.Lanes[i].Bars)
+		for j := range bars {
+			bars[j].From, bars[j].To = column(bars[j].From), column(bars[j].To)
+		}
+		shown.Lanes[i].Bars = bars
+	}
+	shown.Columns = c.Columns - dropped
+	return shown
+}
+
+// merged counts the lanes of the merged stories.
+func (c chart) merged() int {
+	n := 0
+	for _, l := range c.Lanes {
+		if l.State == "merged" {
+			n++
+		}
+	}
+	return n
+}
 
 func (c chart) find(ref string) (*chartLane, *chartBar) {
 	for i := range c.Lanes {

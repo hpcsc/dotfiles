@@ -1,5 +1,6 @@
 ---
 name: deliver-feature
+argument-hint: "<proposal.md or stories.md> [--delivery team|trunk] [--limit <n>] [--gears] [--unattended]"
 description: Deliver every story of a feature in dependency order, with independent stories in parallel. Reads the proposal of the feature, or a stories file from write-user-story, lets `feature` derive the state of each story and each goal, plans the ready stories with decompose-to-deliverables, runs one plan gate for all new plans, and starts deliverables with the deliver-story driver within a limit on runs at the same time. One session orchestrates the runs of every story, and sends a change in one story to the deliverables of other stories that it affects. Re-run it after a merge to move on to the stories that waited on it. It has two delivery modes. Team mode, the default, gives each deliverable a worktree and a pull request. Trunk mode lands each deliverable on the local default branch when its run ends, from parallel worktrees, or one at a time in the main checkout in a repo that sets in_place. With --unattended in trunk mode, it approves each plan itself and records each decision in decisions.md, for review before the push. Use when a feature, epic or proposal has several stories with dependencies between them.
 ---
 

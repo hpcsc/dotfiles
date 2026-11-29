@@ -144,11 +144,11 @@ Stop and ask only when something genuinely needs a decision, and when you do, **
 
 ### When the run is one deliverable of a story
 
-A breakdown at `tasks/<story>/<deliverable>/tasks.md` is one deliverable of a larger story. Other deliverables of the story are built at the same time as this one or after it, and an orchestrator session coordinates them. Send the orchestrator a message in the cases below. After a tell, continue. After an ask, end your turn: the answer arrives as your next prompt.
+A breakdown at `tasks/<story>/<deliverable>/tasks.md` is one deliverable of a larger story. Other runs build the other deliverables of the story, and the deliverables of other stories, at the same time as this run or after it. One orchestrator session coordinates all of them. Send the orchestrator a message in the cases below. After a tell, continue. After an ask, end your turn: the answer arrives as your next prompt.
 
 {{variant:message}}
 
-A change affects another deliverable when the `tasks.md` or the `design.yaml` of another deliverable names the thing that changed. Before you decide, search the other folders under `tasks/<story>/` for the name.
+A change affects another deliverable when the `tasks.md` or the `design.yaml` of another deliverable names the thing that changed. Before you decide, search for the name in each plan folder under `tasks/`: the other folders of `tasks/<story>/`, and the folders of the other stories. Leave out `tasks/completed/`, because its stories are done.
 
 Send a tell, then continue, when you:
 
@@ -167,7 +167,7 @@ Send an ask, then end your turn, when:
 - you need something from another deliverable that is not built yet
 - you cannot continue: `clerk step` returns `blocked: true`, or the tests stay red after more than one real attempt
 
-Give each message one subject. Start it with the deliverable and the kind, for example `check-a-code: tell`. Then say what changed or what you ask, why, and which deliverables it affects. An ask also gives the options and your recommendation.
+Give each message one subject. Start it with the deliverable and the kind, for example `check-a-code: tell`. Then say what changed or what you ask, why, and which deliverables it affects. Name a deliverable of another story by its folder, for example `tasks/<other-story>/<deliverable>`. An ask also gives the options and your recommendation.
 
 Do not send a message for:
 

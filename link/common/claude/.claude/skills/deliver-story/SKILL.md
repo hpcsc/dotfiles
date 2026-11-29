@@ -205,7 +205,7 @@ Each deliverable sends this session a message when its work affects another deli
 
 What you do with each kind of message:
 
-- **A tell** (a change that another deliverable names, work that moves between deliverables, a shared file, or a rewritten branch): search `tasks/<story-slug>/*/tasks.md` and `design.yaml` for what changed. Send the change to each affected deliverable whose session is open, finished ones too. A finished deliverable makes the change, and its `clerk step` then asks for the suite and the audit again. A deliverable that has not started needs no message, because its decompose step reads `decisions.md`.
+- **A tell** (a change that another deliverable names, work that moves between deliverables, a shared file, or a rewritten branch): search `tasks/<story-slug>/*/tasks.md` and `design.yaml` for what changed. Send the change to each affected deliverable whose session is open, finished ones too. A finished deliverable makes the change, and its `clerk step` then asks for the suite and the audit again. A deliverable that has not started needs no message, because its decompose step reads `decisions.md`. A tell can also name a deliverable of another story. Under `/deliver-feature`, its *Changes across stories* applies. Under `/deliver-story` alone, send the change to that deliverable when its session is open, and record the tell in the `decisions.md` of its story too.
 - **A finish:** check the deliverable as *Verify a finished deliverable yourself* above says. The message only tells you to look. If the check fails, send the failure to the deliverable.
 - **An ask:** decide when the plan, the story, the code or an earlier decision gives the answer, and send the answer with its reason. Show the user only an ask whose next step cannot be undone, with your proposed answer. That deliverable holds until the user answers.
 
@@ -313,7 +313,10 @@ done
 echo "TIMEOUT commits=${commits:-0} state=${state:-?}"
 ```
 
-`STOPPED` means a run that crashed or that waits at a prompt. Read its pane with `tmux capture-pane -p -t <pane>`. There is no stack to show. Check a `DONE` deliverable: its tests, `go vet`, and `git status --porcelain`. In trunk mode, check it in the main checkout. With `in_place` off, other runs can land in the main checkout during the check. So check it in a worktree at the commit of its land, with `git worktree add --detach <folder> <commit>`, and remove that worktree after the check. `git reflog <default branch>` gives that commit, on the line `merge <branch>: Fast-forward`.
+`STOPPED` means a run that crashed or that waits at a prompt. Read its pane with `tmux capture-pane -p -t <pane>`. There is no stack to show. For a `DONE` deliverable:
+
+1. Run `feature landed <plan.yaml> <deliverable id> --no-fetch`. It gives the files of the land, the `range` of its commits on the default branch, and each deliverable in flight, in any plan, that plans to change one of those files. Send the files and the `range` to each one whose session is open, and record them in the `decisions.md` of its story.
+2. Check the land: its tests, `go vet`, and `git status --porcelain`. In trunk mode, check it in the main checkout. With `in_place` off, other runs can land in the main checkout during the check. So check it in a worktree at the commit after `..` in the `range`, with `git worktree add --detach <folder> <commit>`, and remove that worktree after the check.
 
 **Unattended.** `--unattended` works with `integrate` on. The driver starts each agent with the command in `unattended.yaml`, in auto mode. At the heartbeat, read the state of an agent from the pane option `@workmux_pane_status` (🤖 working, 💬 waiting, ✅ done) of the pane that `@deliverable` names, not from `workmux status`. Send `Continue the run: call clerk step.` to the pane with `tmux send-keys -t <pane> -l '<text>'` and then `tmux send-keys -t <pane> Enter`. Each session in the main checkout has the same name, so `SendMessage` cannot find a trunk run by its name.
 

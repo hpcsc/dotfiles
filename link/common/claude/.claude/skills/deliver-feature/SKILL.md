@@ -1,6 +1,6 @@
 ---
 name: deliver-feature
-description: Deliver every story of a feature in dependency order, with independent stories in parallel. Reads the proposal of the feature, or a stories file from write-user-story, lets `feature` derive the state of each story and each goal, plans the ready stories with decompose-to-deliverables, runs one plan gate for all new plans, and starts deliverables with the deliver-story driver within a limit on runs at the same time. Re-run it after a merge to move on to the stories that waited on it. Team mode is the default: each deliverable gets a worktree and a pull request. With the implement flag integrate on, each deliverable lands on the local default branch when its run ends, from parallel worktrees; with in_place on too (trunk mode), one at a time in the main checkout. With --unattended and integrate on, it approves each plan itself and records each decision in decisions.md, for review before the push. Use when a feature, epic or proposal has several stories with dependencies between them.
+description: Deliver every story of a feature in dependency order, with independent stories in parallel. Reads the proposal of the feature, or a stories file from write-user-story, lets `feature` derive the state of each story and each goal, plans the ready stories with decompose-to-deliverables, runs one plan gate for all new plans, and starts deliverables with the deliver-story driver within a limit on runs at the same time. One session orchestrates the runs of every story, and sends a change in one story to the deliverables of other stories that it affects. Re-run it after a merge to move on to the stories that waited on it. Team mode is the default: each deliverable gets a worktree and a pull request. With the implement flag integrate on, each deliverable lands on the local default branch when its run ends, from parallel worktrees; with in_place on too (trunk mode), one at a time in the main checkout. With --unattended and integrate on, it approves each plan itself and records each decision in decisions.md, for review before the push. Use when a feature, epic or proposal has several stories with dependencies between them.
 ---
 
 Deliver the stories of a feature in dependency order: $ARGUMENTS
@@ -14,6 +14,8 @@ Deliver the stories of a feature in dependency order: $ARGUMENTS
 This skill does the work that needs judgment: the plans, the gate with the user, the check of finished work. `feature` makes every mechanical decision: the state of each story and each goal, what is ready, the order, and how many runs can start. Do not do its work by hand. If it refuses or fails, report that and stop.
 
 **Every run of this skill is the same loop.** The first run plans the first stories. Each later run reads the state again and moves the feature on. Nothing stores the state of a story. `feature` reads it on each call, from the plans under `tasks/` through `clerk story`, and from the default branch.
+
+**This session is the one orchestrator.** It starts the runs of every story, and each run sends its messages here. So this session is the one place that sees a change in one story that affects another. Keep its turns short: agents make the plans and check the finished deliverables, so that the messages of the runs do not wait.
 
 ## Inputs
 
@@ -140,11 +142,13 @@ In team mode, `clerk story` reports a stacked deliverable (its base is another d
 
 Watch all started deliverables with one persistent Monitor, with the loop of `/deliver-story` Phase 3 for each worktree in one script. A separate background loop for each deliverable is stopped after about 25 minutes. Read completion and liveness as Phase 3 says: `DONE` needs the task record and the commit count to agree. With `integrate` on, use the loop in *Runs that land* of `/deliver-story`, because a land removes the worktree of its run.
 
-Answer the messages of the deliverables, and record them in the `decisions.md` of their story, as `/deliver-story` Phase 3 says in *Messages from the deliverables*.
+Answer the messages of the deliverables, and record them in the `decisions.md` of their story, as `/deliver-story` Phase 3 says in *Messages from the deliverables*. Send each tell to the other stories that it affects, as *Changes across stories* says.
+
+**Check a finished deliverable with an agent.** A check runs the tests, and a long turn in this session makes the messages of the other runs wait. So start one agent for each check, in the background. Give it the folder, the scoped test packages, `go vet` and `git status --porcelain`, and ask for a verdict with the output of each command that fails. Act on the verdict when it arrives.
 
 When a deliverable is done in team mode:
 
-1. Check it in its worktree as `/deliver-story` Phase 3 says: its tests, `go vet`, and a clean `git status`.
+1. Check it in its worktree, as `/deliver-story` Phase 3 says.
 2. Show the stack with `clerk story stack <plan>`. To open the pull requests is the user's decision.
 3. A run is now free. Run `feature next` again, and start what `start` gives (Step 4). An approved plan needs no new approval.
 
@@ -152,11 +156,27 @@ When a pull request merges, run `/deliver-feature <proposal.md>` again. The merg
 
 When a deliverable lands, with `integrate` on, it is on the local default branch:
 
-1. Check the land. In trunk mode, check it in the main checkout. With `in_place` off, other runs can land in the main checkout during the check. So check it in a worktree at the commit of the land, `git worktree add --detach <folder> <commit>`. `git reflog <default branch>` gives that commit, on the line `merge <branch>: Fast-forward`. Remove that worktree after the check.
-2. Say how many commits the local default branch has that `origin` does not. Do not push.
-3. Run `feature next --limit <n>` again, with 1 in trunk mode, and start what `start` gives (Step 4). A story whose last deliverable landed makes its dependents `ready`. When `start` is empty, plan what `plan` gives (Step 2) and run the gate (Step 3), in this session. No new run of this skill is necessary, because no person merges anything.
+1. Run `feature landed <plan.yaml> <deliverable id> --no-fetch`, and act on its `affected` list as *Changes across stories* says.
+2. Check the land. In trunk mode, check it in the main checkout. With `in_place` off, other runs can land in the main checkout during the check. So check it in a worktree at the commit of the land, `git worktree add --detach <folder> <after>`, where `<after>` is the commit after `..` in the `range` of `feature landed`. Remove that worktree after the check.
+3. Say how many commits the local default branch has that `origin` does not. Do not push.
+4. Run `feature next --limit <n>` again, with 1 in trunk mode, and start what `start` gives (Step 4). A story whose last deliverable landed makes its dependents `ready`. When `start` is empty, plan what `plan` gives (Step 2) and run the gate (Step 3), in this session. No new run of this skill is necessary, because no person merges anything.
 
 When every story is merged, `feature` reads `merged` only if every goal is also merged, moved or deferred. If it reads `merged`, ask the user whether to archive the feature with `feature archive <proposal.md>`. It moves the proposal and its stories files to the `completed/` folder beside each one, in one commit.
+
+## Changes across stories
+
+A deliverable searches every plan in flight before it sends a tell, and names each deliverable that the change affects, in its own story or in another one. For each tell:
+
+1. Search the `tasks.md` and `design.yaml` files of every plan in flight for what changed. The plans in flight are the `plans` of each story that `feature` reads as `planned`, `approved`, `in-progress` or `awaiting-merge`.
+2. Send the change to each affected deliverable whose session is open, finished ones too.
+3. Record the tell in the `decisions.md` of the story that sent it, and in the `decisions.md` of each other story that it affects. A deliverable that starts later reads the `decisions.md` of its own story before it binds its breakdown.
+
+With `integrate` on, `feature landed` finds what a tell can miss. It compares the files of each land with the files that the task record of each other deliverable in flight plans to change. For each deliverable in its `affected` list:
+
+- **Its session is open:** send it the files and the `range`, so that it reads the change with `git diff <range>`. Its own land rebases onto the change.
+- **It has no session:** record the files and the `range` in the `decisions.md` of its story.
+
+Record each one as a `land` entry, in the format of *Messages from the deliverables* in `/deliver-story`.
 
 ## Unattended mode
 

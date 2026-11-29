@@ -640,11 +640,11 @@ func styledState(state string, width int) string {
 }
 
 func (v plannerView) storyLine(st *featureStory) string {
-	name := cell(v.name(st.Key), v.nameWidth())
+	name := v.name(st.Key)
 	if st.colour != "" {
-		name = inStoryColour(lipgloss.NewStyle(), st.colour).Render(name)
+		name = storyBlock(lipgloss.NewStyle(), st.colour).Render(name)
 	}
-	text := styledState(st.State, 15) + name + cell(st.Ticket, 10) +
+	text := styledState(st.State, 15) + cell(name, v.nameWidth()) + cell(st.Ticket, 10) +
 		cell(fmt.Sprintf("↑%d", st.Unblocks), 5) + st.Title
 	if len(st.BlockedBy) > 0 {
 		text += "  " + dimmed.Render("[blocked by "+strings.Join(v.names(st.BlockedBy), ", ")+"]")

@@ -406,24 +406,26 @@ func TestBoardView(t *testing.T) {
 	})
 
 	t.Run("colours", func(t *testing.T) {
-		t.Run("the label of a story takes the colour that the driver gave the windows of the story", func(t *testing.T) {
+		t.Run("the label of a story is dark text on a block of the colour that the driver gave the windows of the story", func(t *testing.T) {
 			inTrueColour(t)
 			p := planIn("/repos/a", "AGE-1", "age-1-story", deliverableJSON("one", "in-progress", 1, 3))
 			window := pane{window: "W:4", name: "age-1-one", id: "%4", path: "/repos/a", storyPlan: p.Path, storyColour: "#ffb86c"}
 
 			shown := open(t, newFake([]*plan{p}, []pane{window}))
 
-			require.Contains(t, shown.rowWithColours("AGE-1"), "38;2;255;184;108m")
+			row := shown.rowWithColours("AGE-1")
+			require.Contains(t, row, "48;2;255;184;108")
+			require.Contains(t, row, "38;2;40;42;54")
 		})
 
-		t.Run("a window that the driver gave to another story leaves the label in the colour of the terminal", func(t *testing.T) {
+		t.Run("a window that the driver gave to another story puts no block on the label", func(t *testing.T) {
 			inTrueColour(t)
 			p := planIn("/repos/a", "AGE-1", "age-1-story", deliverableJSON("one", "in-progress", 1, 3))
 			window := pane{window: "W:4", name: "age-2-two", id: "%4", path: "/repos/a", storyPlan: "/repos/a/tasks/age-2-other/plan.yaml", storyColour: "#ffb86c"}
 
 			shown := open(t, newFake([]*plan{p}, []pane{window}))
 
-			require.NotContains(t, shown.rowWithColours("AGE-1"), "38;2;")
+			require.NotContains(t, shown.rowWithColours("AGE-1"), "48;2;")
 		})
 	})
 

@@ -614,11 +614,13 @@ var (
 
 func mark(state string) string { return firstOf(markOf[state], " ") }
 
-func inStoryColour(style lipgloss.Style, colour string) lipgloss.Style {
+// The text of the block is the background of the Dracula theme: the colours of the stories
+// are all light.
+func storyBlock(style lipgloss.Style, colour string) lipgloss.Style {
 	if colour == "" {
 		return style
 	}
-	return style.Foreground(lipgloss.Color(colour))
+	return style.Foreground(lipgloss.Color("#282a36")).Background(lipgloss.Color(colour)).Padding(0, 1)
 }
 
 func icon(agent string) string { return firstOf(iconOf[agent], "  ") }
@@ -700,7 +702,7 @@ func (m boardView) renderRow(r row, current bool) string {
 	switch r.kind {
 	case storyRow:
 		st := r.story
-		text = inStoryColour(bold, st.colour).Render(st.label) + "  " + cell(st.title, 70) + "  " + dimmed.Render(strings.Join(st.repos, ", "))
+		text = storyBlock(bold, st.colour).Render(st.label) + "  " + cell(st.title, 70) + "  " + dimmed.Render(strings.Join(st.repos, ", "))
 		text += orchestratorNote(st.orchestrator)
 		if m.isFolded(st) && m.filter.Value() == "" {
 			text += dimmed.Render("  · " + foldedSummary(st))

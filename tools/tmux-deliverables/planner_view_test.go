@@ -236,7 +236,7 @@ func TestPlannerView(t *testing.T) {
 				strings.Join(strings.Fields(s.rows()[3]), " "))
 		})
 
-		t.Run("the ID of a story takes the colour that the driver gave the windows of the story", func(t *testing.T) {
+		t.Run("the ID of a story sits on a block of the colour that the driver gave the windows of the story, and no other ID does", func(t *testing.T) {
 			inTrueColour(t)
 			window := pane{window: "W:4", name: "age-2-gate", id: "%4", path: "/repos/a",
 				storyPlan: "/repos/a/tasks/age-2-planned/plan.yaml", storyColour: "#50fa7b"}
@@ -244,9 +244,27 @@ func TestPlannerView(t *testing.T) {
 			s, _ := plannerOn(t, signIn(), []pane{window})
 
 			require.Equal(t, []bool{true, false}, []bool{
-				strings.Contains(s.lineWithColours("US-002"), "38;2;80;250;123m"),
-				strings.Contains(s.lineWithColours("US-003"), "38;2;"),
+				strings.Contains(s.lineWithColours("US-002"), "48;2;80;250;123"),
+				strings.Contains(s.lineWithColours("US-003"), "48;2;"),
 			})
+		})
+
+		t.Run("a block keeps the columns after the ID in line with the rows that have none", func(t *testing.T) {
+			inTrueColour(t)
+			window := pane{window: "W:4", name: "age-2-gate", id: "%4", path: "/repos/a",
+				storyPlan: "/repos/a/tasks/age-2-planned/plan.yaml", storyColour: "#50fa7b"}
+
+			s, _ := plannerOn(t, signIn(), []pane{window})
+
+			column := func(ticket string) int {
+				for _, r := range s.rows() {
+					if i := strings.Index(r, ticket); i >= 0 {
+						return i
+					}
+				}
+				return -1
+			}
+			require.Equal(t, column("AGE-3"), column("AGE-2"))
 		})
 
 		t.Run("the header names the feature and the runs under way against the limit", func(t *testing.T) {

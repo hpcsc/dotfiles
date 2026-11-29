@@ -246,6 +246,34 @@ func TestBoardView(t *testing.T) {
 			require.Equal(t, []string{"AGE-9", "nine", "AGE-10", "ten"}, names(shown.rows()))
 		})
 
+		t.Run("a story with no ticket takes its story ID as its name, as its windows do", func(t *testing.T) {
+			p := planIn("/repos/a", "", "see-the-waits-of-a-commit", deliverableJSON("waits", "awaiting-merge", 1, 1))
+			p.StoryID = "gh-pipeline/US-005"
+
+			shown := open(t, newFake([]*plan{p}, nil))
+
+			require.Equal(t, []string{"US-005", "waits"}, names(shown.rows()))
+		})
+
+		t.Run("the stories with no ticket come in order of the number of their story ID", func(t *testing.T) {
+			later := planIn("/repos/a", "", "a-story-that-comes-later", deliverableJSON("ten", "awaiting-merge", 1, 1))
+			later.StoryID = "gh-pipeline/US-010"
+			earlier := planIn("/repos/a", "", "b-story-that-comes-first", deliverableJSON("nine", "awaiting-merge", 1, 1))
+			earlier.StoryID = "gh-pipeline/US-009"
+
+			shown := open(t, newFake([]*plan{later, earlier}, nil))
+
+			require.Equal(t, []string{"US-009", "nine", "US-010", "ten"}, names(shown.rows()))
+		})
+
+		t.Run("a story with neither a ticket nor a story ID takes its slug as its name", func(t *testing.T) {
+			p := planIn("/repos/a", "", "faster-search", deliverableJSON("index", "awaiting-merge", 1, 1))
+
+			shown := open(t, newFake([]*plan{p}, nil))
+
+			require.Equal(t, []string{"faster-search", "index"}, names(shown.rows()))
+		})
+
 		t.Run("one ticket in two repos is one story, and each row names its repo", func(t *testing.T) {
 			plans := []*plan{
 				planIn("/repos/portal", "AGE-7", "age-7-sign-in", deliverableJSON("ask", "awaiting-merge", 2, 2)),

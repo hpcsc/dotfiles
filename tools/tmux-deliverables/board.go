@@ -135,7 +135,7 @@ func newBoard(s snapshot) board {
 		key := strings.ToLower(firstOf(p.Ticket, p.Slug))
 		st := byKey[key]
 		if st == nil {
-			st = &story{key: key, label: firstOf(p.Ticket, p.Slug), title: p.Story}
+			st = &story{key: key, label: labelOf(p), title: p.Story}
 			byKey[key] = st
 			stories = append(stories, st)
 		}
@@ -185,7 +185,11 @@ func newBoard(s snapshot) board {
 		b.stories = append(b.stories, st)
 	}
 	sort.SliceStable(b.stories, func(i, j int) bool {
-		return lessKey(b.stories[i].key, b.stories[j].key)
+		a, c := strings.ToLower(b.stories[i].label), strings.ToLower(b.stories[j].label)
+		if a != c {
+			return lessKey(a, c)
+		}
+		return b.stories[i].key < b.stories[j].key
 	})
 
 	for _, w := range windows {
@@ -418,6 +422,10 @@ func orchestratorOf(plans []*plan, windows []*window) *window {
 		}
 	}
 	return nil
+}
+
+func labelOf(p *plan) string {
+	return firstOf(p.Ticket, p.StoryID[strings.LastIndex(p.StoryID, "/")+1:], p.Slug)
 }
 
 func colourOf(plans []*plan, panes []pane) string {

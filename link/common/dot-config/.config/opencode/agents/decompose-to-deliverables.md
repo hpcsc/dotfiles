@@ -159,7 +159,7 @@ Deliverable count is a result, not a plan. If you have more deliverables than th
 For every deliverable, write **three files** in the **exact `decompose-to-tasks` format** so `/implement` adopts them unchanged:
 
 - `tasks/<story-slug>/<deliverable-slug>/tasks.md` — the tasks in prose
-- `tasks/<story-slug>/<deliverable-slug>/tasks.json` — the task record beside it, carrying each task's `n`, `title`, `language`, `testable`, `certainty`, `blast_radius`, `patterns_to_follow`, `depends_on` and `done: false`, and `design_file` naming the third file
+- `tasks/<story-slug>/<deliverable-slug>/tasks.json` — the task record beside it, carrying each task's `n`, `title`, `language`, `testable`, `certainty`, `blast_radius`, `patterns_to_follow`, `depends_on`, `affected_files` and `done: false`, and `design_file` naming the third file. `/deliver-feature` reads `affected_files` to find the deliverables of other stories that change the same files
 - `tasks/<story-slug>/<deliverable-slug>/design.yaml` — the planned design of this deliverable: the types it adds or changes, what each one does and owns, the main names, and the words. Follow "Save the planned design" in `decompose-to-tasks`, including `design: none` with a reason for a deliverable that needs no design
 
 A type that one deliverable adds and a later one uses belongs to the planned design of the deliverable that adds it. Name the later deliverable's use of it in that deliverable's tasks, not in its planned design.

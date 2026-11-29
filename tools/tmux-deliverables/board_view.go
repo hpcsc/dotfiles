@@ -614,6 +614,13 @@ var (
 
 func mark(state string) string { return firstOf(markOf[state], " ") }
 
+func inStoryColour(style lipgloss.Style, colour string) lipgloss.Style {
+	if colour == "" {
+		return style
+	}
+	return style.Foreground(lipgloss.Color(colour))
+}
+
 func icon(agent string) string { return firstOf(iconOf[agent], "  ") }
 
 func paint(n need, text string) string {
@@ -693,7 +700,7 @@ func (m boardView) renderRow(r row, current bool) string {
 	switch r.kind {
 	case storyRow:
 		st := r.story
-		text = bold.Render(st.label) + "  " + cell(st.title, 70) + "  " + dimmed.Render(strings.Join(st.repos, ", "))
+		text = inStoryColour(bold, st.colour).Render(st.label) + "  " + cell(st.title, 70) + "  " + dimmed.Render(strings.Join(st.repos, ", "))
 		text += orchestratorNote(st.orchestrator)
 		if m.isFolded(st) && m.filter.Value() == "" {
 			text += dimmed.Render("  · " + foldedSummary(st))

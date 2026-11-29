@@ -173,13 +173,25 @@ func TestCommands(t *testing.T) {
 			require.Equal(t, [][]string{{"/p/one/plan.yaml", "/p/two/plan.yaml"}, nil}, [][]string{panes[0].orchestrates, panes[1].orchestrates})
 		})
 
+		t.Run("the story and the colour that the driver gave a window come with each of its panes", func(t *testing.T) {
+			withStubs(t)
+			repo := gitRepo(t)
+			t.Setenv("PANES", "Work:4\tage-1-one\t%4\t"+repo+"\t\t🤖\t/p/one/plan.yaml\t#ffb86c\t✳ Works\n"+
+				"Work:5\tshell\t%5\t"+repo+"\t\t\t\t\tzsh\n")
+
+			panes, _, _ := newCommands(nil).windows()
+
+			require.Equal(t, [][]string{{"/p/one/plan.yaml", "#ffb86c"}, {"", ""}},
+				[][]string{{panes[0].storyPlan, panes[0].storyColour}, {panes[1].storyPlan, panes[1].storyColour}})
+		})
+
 		t.Run("the agents come from the workmux icon in the option of each pane, with the title of the pane", func(t *testing.T) {
 			withStubs(t)
 			one, two := gitRepo(t), gitRepo(t)
-			t.Setenv("PANES", "Work:1\tone\t%1\t"+one+"\t\t💬\t✳ Asks\n"+
-				"Work:2\ttwo\t%2\t"+two+"\t\t🤖\t✳ Other\n"+
-				"Work:3\tdone\t%3\t"+two+"\t\t✅\t✳ Done\n"+
-				"Work:4\tshell\t%4\t"+one+"\t\t\tzsh\n")
+			t.Setenv("PANES", "Work:1\tone\t%1\t"+one+"\t\t💬\t\t\t✳ Asks\n"+
+				"Work:2\ttwo\t%2\t"+two+"\t\t🤖\t\t\t✳ Other\n"+
+				"Work:3\tdone\t%3\t"+two+"\t\t✅\t\t\t✳ Done\n"+
+				"Work:4\tshell\t%4\t"+one+"\t\t\t\t\tzsh\n")
 
 			_, _, agents := newCommands(nil).windows()
 
@@ -194,7 +206,7 @@ func TestCommands(t *testing.T) {
 			withStubs(t)
 			repo := gitRepo(t)
 			writeFile(t, filepath.Join(repo, "story.json"), `[{"plan": "p.yaml", "story_slug": "s", "deliverables": []}]`)
-			t.Setenv("PANES", "Work:1\tmain\t%1\t"+repo+"\t\t💬\t✳ Asks\n")
+			t.Setenv("PANES", "Work:1\tmain\t%1\t"+repo+"\t\t💬\t\t\t✳ Asks\n")
 
 			s, err := newCommands(nil).snapshot()
 

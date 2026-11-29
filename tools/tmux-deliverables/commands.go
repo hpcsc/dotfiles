@@ -78,7 +78,7 @@ var agentStatus = map[string]string{"🤖": "working", "💬": "waiting", "✅":
 // pane, all from one list of the panes.
 func (c *commands) panes() ([]pane, map[string]string, []agent) {
 	out, err := run("", "tmux", "list-panes", "-a", "-F",
-		"#{session_name}:#{window_index}\t#{window_name}\t#{pane_id}\t#{pane_current_path}\t#{@orchestrates}\t#{@workmux_pane_status}\t#{pane_title}")
+		"#{session_name}:#{window_index}\t#{window_name}\t#{pane_id}\t#{pane_current_path}\t#{@orchestrates}\t#{@workmux_pane_status}\t#{@story}\t#{@story_colour}\t#{pane_title}")
 	if err != nil {
 		return nil, map[string]string{}, nil
 	}
@@ -86,7 +86,7 @@ func (c *commands) panes() ([]pane, map[string]string, []agent) {
 	var agents []agent
 	var paths []string
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-		f := strings.SplitN(line, "\t", 7)
+		f := strings.SplitN(line, "\t", 9)
 		if len(f) < 4 {
 			continue
 		}
@@ -94,8 +94,11 @@ func (c *commands) panes() ([]pane, map[string]string, []agent) {
 		if len(f) > 4 && f[4] != "" {
 			p.orchestrates = strings.Split(f[4], ":")
 		}
-		if len(f) == 7 && agentStatus[f[5]] != "" {
-			agents = append(agents, agent{Pane: p.id, Status: agentStatus[f[5]], Title: f[6]})
+		if len(f) == 9 {
+			p.storyPlan, p.storyColour = f[6], f[7]
+			if agentStatus[f[5]] != "" {
+				agents = append(agents, agent{Pane: p.id, Status: agentStatus[f[5]], Title: f[8]})
+			}
 		}
 		panes = append(panes, p)
 		if !slices.Contains(paths, p.path) {

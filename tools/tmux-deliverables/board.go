@@ -29,6 +29,8 @@ type pane struct {
 	// orchestrates are the plans that the session in this pane drives, from the mark that
 	// the deliver-story driver puts on its pane.
 	orchestrates []string
+	storyPlan    string
+	storyColour  string
 }
 
 type agent struct {
@@ -94,6 +96,7 @@ type story struct {
 	key          string
 	label        string
 	title        string
+	colour       string
 	repos        []string
 	plans        []*plan
 	rank         int
@@ -160,6 +163,7 @@ func newBoard(s snapshot) board {
 			continue
 		}
 		st.repos = reposOf(st.plans)
+		st.colour = colourOf(st.plans, s.panes)
 		st.orchestrator = orchestratorOf(st.plans, windows)
 		st.rank = rankDone
 		if st.orchestrator != nil {
@@ -414,6 +418,17 @@ func orchestratorOf(plans []*plan, windows []*window) *window {
 		}
 	}
 	return nil
+}
+
+func colourOf(plans []*plan, panes []pane) string {
+	for _, p := range panes {
+		for _, pl := range plans {
+			if p.storyColour != "" && p.storyPlan == pl.Path {
+				return p.storyColour
+			}
+		}
+	}
+	return ""
 }
 
 func reposOf(plans []*plan) []string {

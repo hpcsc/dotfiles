@@ -7,7 +7,9 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
 	"github.com/stretchr/testify/require"
 )
 
@@ -117,6 +119,27 @@ func (p *popup) row(name string) string {
 	}
 	p.t.Fatalf("no row for %q in:\n%s", name, strings.Join(p.rows(), "\n"))
 	return ""
+}
+
+// rowWithColours is the line of the list that contains `text`, with its colour codes.
+func (p *popup) rowWithColours(text string) string {
+	p.t.Helper()
+	for _, l := range strings.Split(p.m.View(), "\n") {
+		if strings.Contains(ansi.Strip(l), text) {
+			return l
+		}
+	}
+	p.t.Fatalf("no line contains %q", text)
+	return ""
+}
+
+// inTrueColour renders in true colour for the rest of the test. Without a terminal,
+// lipgloss renders no colour at all.
+func inTrueColour(t *testing.T) {
+	t.Helper()
+	before := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(before) })
 }
 
 func (p *popup) preview() string {
@@ -351,6 +374,28 @@ func TestBoardView(t *testing.T) {
 			shown := open(t, newFake([]*plan{p}, nil))
 
 			require.True(t, strings.HasPrefix(shown.header(), "deliverables · 0 need you"), shown.header())
+		})
+	})
+
+	t.Run("colours", func(t *testing.T) {
+		t.Run("the label of a story takes the colour that the driver gave the windows of the story", func(t *testing.T) {
+			inTrueColour(t)
+			p := planIn("/repos/a", "AGE-1", "age-1-story", deliverableJSON("one", "in-progress", 1, 3))
+			window := pane{window: "W:4", name: "age-1-one", id: "%4", path: "/repos/a", storyPlan: p.Path, storyColour: "#ffb86c"}
+
+			shown := open(t, newFake([]*plan{p}, []pane{window}))
+
+			require.Contains(t, shown.rowWithColours("AGE-1"), "38;2;255;184;108m")
+		})
+
+		t.Run("a window that the driver gave to another story leaves the label in the colour of the terminal", func(t *testing.T) {
+			inTrueColour(t)
+			p := planIn("/repos/a", "AGE-1", "age-1-story", deliverableJSON("one", "in-progress", 1, 3))
+			window := pane{window: "W:4", name: "age-2-two", id: "%4", path: "/repos/a", storyPlan: "/repos/a/tasks/age-2-other/plan.yaml", storyColour: "#ffb86c"}
+
+			shown := open(t, newFake([]*plan{p}, []pane{window}))
+
+			require.NotContains(t, shown.rowWithColours("AGE-1"), "38;2;")
 		})
 	})
 

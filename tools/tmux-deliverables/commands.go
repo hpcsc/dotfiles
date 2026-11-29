@@ -5,6 +5,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -25,10 +30,11 @@ type commands struct {
 	// projectRoots hold one repo in each folder. A repo there with a live story is read
 	// even when no pane is in it, because a story is under way before its first window.
 	projectRoots []string
+	chartPort    int
 }
 
 func newCommands(projectRoots []string) *commands {
-	return &commands{projectRoots: projectRoots}
+	return &commands{projectRoots: projectRoots, chartPort: chartPort()}
 }
 
 func (c *commands) snapshot() (snapshot, error) {
@@ -465,6 +471,61 @@ func (c *commands) readRun(path string) runTimes {
 		t.Landed = record.Land.At
 	}
 	return t
+}
+
+func (c *commands) openChart(root, path string) (string, error) {
+	address := fmt.Sprintf("http://127.0.0.1:%d", c.chartPort)
+	if !c.chartServerAnswers(address) {
+		if err := c.startChartServer(address); err != nil {
+			return "", err
+		}
+	}
+	query := url.Values{"root": {root}}
+	if path != "" {
+		query.Set("feature", path)
+	}
+	page := address + "/?" + query.Encode()
+	return page, c.openURL(page)
+}
+
+func (c *commands) chartServerAnswers(address string) bool {
+	client := http.Client{Timeout: 500 * time.Millisecond}
+	resp, err := client.Get(address + "/api/ping")
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode == http.StatusOK && string(body) == pingAnswer
+}
+
+// startChartServer starts `tmux-deliverables serve` in a session of its own, so that it
+// stays when the popup closes. It stops after 30 minutes with no request.
+func (c *commands) startChartServer(address string) error {
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	logPath := filepath.Join(os.TempDir(), "tmux-deliverables-serve.log")
+	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	if err != nil {
+		return err
+	}
+	defer logFile.Close()
+	cmd := exec.Command(self, "serve", "--port", strconv.Itoa(c.chartPort), "--idle", "30m")
+	cmd.Stdout, cmd.Stderr = logFile, logFile
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() { _ = cmd.Wait() }()
+	for range 30 {
+		time.Sleep(100 * time.Millisecond)
+		if c.chartServerAnswers(address) {
+			return nil
+		}
+	}
+	return fmt.Errorf("the chart server did not answer at %s: see %s", address, logPath)
 }
 
 // run returns stdout. On a failure the error carries the last line the program wrote to

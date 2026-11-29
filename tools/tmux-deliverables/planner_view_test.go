@@ -360,6 +360,15 @@ func TestPlannerView(t *testing.T) {
 				"second            ╶─● │",
 			}, s.rows()[2:])
 		})
+
+		t.Run("o opens the chart page of the feature in the browser", func(t *testing.T) {
+			s, f := plannerOn(t, signIn(), nil)
+
+			s.press("o")
+
+			require.Equal(t, []string{"chart docs/proposals/sign-in.md in /repos/a"}, f.actions())
+			require.Contains(t, s.header(), "opened http://127.0.0.1:7468/?feature=docs/proposals/sign-in.md")
+		})
 	})
 
 	t.Run("the next step", func(t *testing.T) {

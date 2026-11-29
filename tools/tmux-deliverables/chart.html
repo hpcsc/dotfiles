@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Feature Chart</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9;
+  --surface: #ffffff;
+  --ink: #191919;
+  --ink-2: #666666;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --border: rgba(11, 11, 11, 0.10);
+  --merged: #257de0;
+  --in-progress: #f47230;
+  --awaiting-merge: #00b894;
+  --wash: rgba(11, 11, 11, 0.04);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0b0b0b;
+    --surface: #191919;
+    --ink: #efefef;
+    --ink-2: #9c9c9c;
+    --grid: #303030;
+    --axis: #474747;
+    --border: rgba(255, 255, 255, 0.10);
+    --merged: #338ced;
+    --in-progress: #e76624;
+    --awaiting-merge: #00a888;
+    --wash: rgba(255, 255, 255, 0.05);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0b0b0b;
+  --surface: #191919;
+  --ink: #efefef;
+  --ink-2: #9c9c9c;
+  --grid: #303030;
+  --axis: #474747;
+  --border: rgba(255, 255, 255, 0.10);
+  --merged: #338ced;
+  --in-progress: #e76624;
+  --awaiting-merge: #00a888;
+  --wash: rgba(255, 255, 255, 0.05);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+main { padding: 20px 16px 40px; }
+h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+.summary { color: var(--ink-2); margin: 0 0 16px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 12px; }
+.toolbar button {
+  font: inherit; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 6px; padding: 4px 12px; cursor: pointer;
+}
+.toolbar button[aria-pressed="true"] { font-weight: 600; background: var(--wash); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--ink-2); font-size: 13px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.status { color: var(--ink-2); font-size: 13px; margin-left: auto; }
+.status.error { color: var(--ink); font-weight: 600; }
+.card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  padding: 8px 0; overflow-x: auto; transition: opacity 0.2s;
+}
+.loading .card { opacity: 0.6; }
+svg text { fill: var(--ink); font-size: 12px; }
+svg .secondary { fill: var(--ink-2); }
+svg .name { font-weight: 600; }
+svg .toggle { cursor: pointer; }
+svg .toggle:focus-visible { outline: 2px solid var(--ink); }
+.bar { cursor: default; outline: none; }
+.bar:focus-visible .hit, .bar:hover .hit { fill: var(--wash); }
+.bar.related .hit { fill: var(--wash); stroke: var(--ink-2); stroke-width: 1; }
+.label.related { text-decoration: underline; }
+.tooltip {
+  position: fixed; pointer-events: none; z-index: 10; max-width: 380px;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px 12px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12); font-size: 13px;
+}
+.tooltip[hidden] { display: none; }
+.tooltip strong { display: block; font-size: 14px; }
+.tooltip .title { color: var(--ink-2); margin-bottom: 6px; }
+.tooltip dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; }
+.tooltip dt { color: var(--ink-2); }
+.tooltip dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 6px 12px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+th { color: var(--ink-2); font-weight: 600; }
+td.time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.nowrap { white-space: nowrap; }
+.features a { color: var(--ink); }
+.features li { margin: 6px 0; }
+.features .secondary { color: var(--ink-2); }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">Feature chart</h1>
+  <p class="summary" id="summary"></p>
+  <div class="toolbar" id="toolbar" hidden>
+    <button type="button" id="show-chart" aria-pressed="true">Chart</button>
+    <button type="button" id="show-table" aria-pressed="false">Table</button>
+    <button type="button" id="reload">Reload</button>
+    <div class="legend" id="legend"></div>
+    <span class="status" id="status" role="status" aria-live="polite"></span>
+  </div>
+  <div class="card" id="card"></div>
+</main>
+<div class="tooltip" id="tooltip" hidden></div>
+<script>
+(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const params = new URLSearchParams(location.search);
+  const root = params.get('root') || '';
+  const featurePath = params.get('feature') || '';
+  const card = document.getElementById('card');
+  const tooltip = document.getElementById('tooltip');
+  const statusLine = document.getElementById('status');
+  const kindText = {
+    'merged': 'merged',
+    'in-progress': 'in progress',
+    'awaiting-merge': 'awaiting merge',
+    'planned': 'planned',
+    'not-planned': 'not planned',
+    'deferred': 'deferred',
+  };
+  let chart = null;
+  let view = 'chart';
+  let folds = readFolds();
+
+  function svg(name, attrs, parent) {
+    const node = document.createElementNS(NS, name);
+    for (const [key, value] of Object.entries(attrs || {})) node.setAttribute(key, value);
+    if (parent) parent.appendChild(node);
+    return node;
+  }
+
+  function tag(name, text, parent, className) {
+    const node = document.createElement(name);
+    if (text !== undefined && text !== null) node.textContent = text;
+    if (className) node.className = className;
+    if (parent) parent.appendChild(node);
+    return node;
+  }
+
+  function foldsKey() { return 'chart-folds ' + root + ' ' + featurePath; }
+
+  function readFolds() {
+    try { return JSON.parse(localStorage.getItem(foldsKey()) || '{}'); } catch (e) { return {}; }
+  }
+
+  function keepFolds() {
+    try { localStorage.setItem(foldsKey(), JSON.stringify(folds)); } catch (e) { /* the page works without it */ }
+  }
+
+  function isFolded(lane) {
+    if (lane.key in folds) return folds[lane.key];
+    return lane.state === 'merged' && lane.bars.length > 1;
+  }
+
+  function when(value) {
+    if (!value) return '';
+    return new Date(value).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  }
+
+  function hoursAndMinutes(ms) {
+    const minutes = Math.round(ms / 60000);
+    const hours = Math.floor(minutes / 60);
+    return hours > 0 ? hours + 'h' + String(minutes % 60).padStart(2, '0') + 'm' : minutes + 'm';
+  }
+
+  function ending(bar) { return bar.landed || bar.finished || ''; }
+
+  function took(bar) {
+    if (bar.kind === 'merged' && bar.started && ending(bar)) return hoursAndMinutes(new Date(ending(bar)) - new Date(bar.started));
+    if (bar.kind === 'in-progress' && bar.started) return 'runs for ' + hoursAndMinutes(new Date(chart.now) - new Date(bar.started));
+    return '';
+  }
+
+  function find(ref) {
+    for (const lane of chart.lanes) {
+      for (const bar of lane.bars) if (bar.ref === ref) return { lane, bar };
+    }
+    return null;
+  }
+
+  function nameOf(ref) {
+    const found = find(ref);
+    if (!found) return ref;
+    return (found.lane.name + ' ' + (found.bar.id || '')).trim();
+  }
+
+  function setStatus(text, isError) {
+    statusLine.textContent = text;
+    statusLine.className = 'status' + (isError ? ' error' : '');
+  }
+
+  async function readJSON(path) {
+    const response = await fetch(path);
+    if (!response.ok) throw new Error((await response.text()).trim() || response.statusText);
+    return response.json();
+  }
+
+  async function load() {
+    document.body.classList.add('loading');
+    try {
+      chart = await readJSON('/api/chart?' + new URLSearchParams({ root, feature: featurePath }));
+      render();
+      setStatus('read at ' + new Date().toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }));
+    } catch (error) {
+      setStatus('The chart was not read: ' + error.message, true);
+    } finally {
+      document.body.classList.remove('loading');
+    }
+  }
+
+  async function listFeatures() {
+    document.getElementById('title').textContent = 'Features';
+    document.getElementById('summary').textContent = root;
+    try {
+      const found = await readJSON('/api/features?' + new URLSearchParams({ root }));
+      const list = tag('ul', null, null, 'features');
+      for (const f of found) {
+        const item = tag('li', null, list);
+        const link = tag('a', f.title, item);
+        link.href = '/?' + new URLSearchParams({ root, feature: f.feature });
+        tag('span', '  ' + f.state + ' · stories ' + f.stories_merged + '/' + f.stories_total, item, 'secondary');
+      }
+      if (found.length === 0) tag('p', 'This repo has no feature.', list);
+      card.replaceChildren(list);
+    } catch (error) {
+      card.replaceChildren(tag('p', 'The features were not read: ' + error.message));
+    }
+  }
+
+  function render() {
+    document.title = chart.title + ' · chart';
+    document.getElementById('title').textContent = chart.title;
+    document.getElementById('summary').textContent =
+      chart.state + ' · ' + chart.lanes.length + ' stories · runs ' + chart.running + ' of ' + chart.limit + ' · ' + chart.feature;
+    document.getElementById('toolbar').hidden = false;
+    renderLegend();
+    hideTooltip();
+    if (view === 'table') renderTable(); else renderChart();
+  }
+
+  function renderLegend() {
+    const legend = document.getElementById('legend');
+    legend.replaceChildren();
+    const keys = [
+      ['merged', 'merged, with its land on the default branch'],
+      ['in-progress', 'in progress'],
+      ['awaiting-merge', 'awaiting merge'],
+      ['planned', 'planned'],
+      ['not-planned', 'not planned'],
+    ];
+    for (const [kind, text] of keys) {
+      const item = tag('span', null, legend);
+      const mark = svg('svg', { width: 22, height: 10, 'aria-hidden': 'true' }, item);
+      drawShape(mark, kind, 2, 18, 5, 4);
+      tag('span', text, item);
+    }
+    tag('span', '* critical path', legend);
+  }
+
+  function drawShape(parent, kind, x1, x2, y, thickness) {
+    const width = Math.max(0, x2 - x1);
+    const top = y - thickness / 2;
+    switch (kind) {
+      case 'merged':
+      case 'in-progress':
+      case 'awaiting-merge':
+        svg('rect', { x: x1, y: top, width: Math.max(width, thickness), height: thickness, rx: thickness / 2, fill: 'var(--' + kind + ')' }, parent);
+        break;
+      case 'planned':
+        svg('rect', { x: x1, y: top, width: Math.max(width, thickness), height: thickness, rx: thickness / 2,
+          fill: 'none', stroke: 'var(--ink-2)', 'stroke-width': 1, 'stroke-dasharray': '3 2' }, parent);
+        break;
+      case 'not-planned':
+        svg('line', { x1, y1: y, x2, y2: y, stroke: 'var(--ink-2)', 'stroke-width': 2, 'stroke-dasharray': '1 3', 'stroke-linecap': 'round' }, parent);
+        break;
+    }
+  }
+
+  function drawEnd(parent, kind, x, y) {
+    switch (kind) {
+      case 'merged':
+        svg('circle', { cx: x, cy: y, r: 5, fill: 'var(--merged)', stroke: 'var(--surface)', 'stroke-width': 2 }, parent);
+        break;
+      case 'in-progress':
+        svg('path', { d: `M${x - 1} ${y - 6} L${x + 7} ${y} L${x - 1} ${y + 6} Z`, fill: 'var(--in-progress)' }, parent);
+        break;
+      case 'awaiting-merge':
+        svg('path', { d: `M${x} ${y - 6} L${x + 6} ${y} L${x} ${y + 6} L${x - 6} ${y} Z`, fill: 'var(--awaiting-merge)' }, parent);
+        break;
+      case 'planned':
+      case 'not-planned':
+        svg('circle', { cx: x, cy: y, r: 4, fill: 'var(--surface)', stroke: 'var(--ink-2)', 'stroke-width': 1.5 }, parent);
+        break;
+    }
+  }
+
+  function clipped(text, length) {
+    return text.length > length ? text.slice(0, length - 1) + '…' : text;
+  }
+
+  function renderChart() {
+    const rows = [];
+    chart.lanes.forEach((lane) => {
+      if (isFolded(lane)) {
+        rows.push({ lane, bars: lane.bars, first: true, folded: true });
+      } else {
+        lane.bars.forEach((bar, i) => rows.push({ lane, bars: [bar], first: i === 0, folded: false }));
+      }
+    });
+
+    const available = Math.max(320, card.clientWidth);
+    const longestName = Math.max(...chart.lanes.map((l) => l.name.length + (l.critical ? 2 : 0)));
+    const nameWidth = 36 + Math.ceil(longestName * 7.5);
+    const idWidth = available < 640 ? 150 : 240;
+    const labelWidth = nameWidth + idWidth;
+    const rowHeight = 26;
+    const dayBand = 24;
+    const branchBand = 34;
+    const right = 48;
+    const columns = Math.max(1, chart.columns);
+    const nowColumn = chart.times.length;
+    const plannedColumns = Math.max(0, columns - 1 - nowColumn);
+    const plannedWidth = 40;
+    const columnWidth = Math.max(8, Math.min(28,
+      Math.floor((available - labelWidth - right - plannedColumns * plannedWidth) / (nowColumn + 1))));
+    const x = (c) => c <= nowColumn
+      ? labelWidth + c * columnWidth + columnWidth / 2
+      : labelWidth + nowColumn * columnWidth + columnWidth / 2 + (c - nowColumn) * plannedWidth;
+    const width = x(columns - 1) + right;
+    const height = dayBand + branchBand + rows.length * rowHeight + 8;
+    const branchY = dayBand + branchBand / 2;
+    const rowY = (i) => dayBand + branchBand + i * rowHeight + rowHeight / 2;
+
+    const plot = svg('svg', { width, height, viewBox: `0 0 ${width} ${height}`, role: 'group',
+      'aria-label': 'The deliverables of each story, from the start of each run to its land on the default branch' });
+    const grid = svg('g', {}, plot);
+    const links = svg('g', { 'aria-hidden': 'true' }, plot);
+    const marks = svg('g', {}, plot);
+
+    let lastEnd = -Infinity;
+    let lastDay = '';
+    chart.times.forEach((t, c) => {
+      const day = new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+      if (day === lastDay) return;
+      lastDay = day;
+      const at = x(c);
+      if (at > lastEnd && at + 56 < x(nowColumn)) {
+        svg('line', { x1: at, y1: dayBand - 4, x2: at, y2: height, stroke: 'var(--grid)', 'stroke-width': 1 }, grid);
+        const label = svg('text', { x: at + 4, y: dayBand - 8, class: 'secondary' }, grid);
+        label.textContent = day;
+        lastEnd = at + 56;
+      }
+    });
+    svg('line', { x1: x(nowColumn), y1: dayBand - 4, x2: x(nowColumn), y2: height, stroke: 'var(--axis)', 'stroke-width': 1 }, grid);
+    const nowLabel = svg('text', { x: x(nowColumn) + 4, y: dayBand - 8, class: 'secondary' }, grid);
+    nowLabel.textContent = 'now';
+
+    svg('line', { x1: x(0) - columnWidth / 2, y1: branchY, x2: x(nowColumn), y2: branchY, stroke: 'var(--axis)', 'stroke-width': 2 }, grid);
+    svg('line', { x1: x(nowColumn), y1: branchY, x2: x(columns - 1) + 12, y2: branchY, stroke: 'var(--grid)', 'stroke-width': 2 }, grid);
+    const branchLabel = svg('text', { x: 12, y: branchY + 4, class: 'name' }, grid);
+    branchLabel.textContent = 'default branch';
+
+    const placed = new Map();
+    const groups = new Map();
+    const labels = new Map();
+    rows.forEach((row, i) => {
+      const y = rowY(i);
+      if (row.first) {
+        svg('line', { x1: 0, y1: y - rowHeight / 2, x2: width, y2: y - rowHeight / 2, stroke: 'var(--grid)', 'stroke-width': 1 }, grid);
+        drawLaneName(grid, row, y);
+      }
+      const label = svg('text', { x: nameWidth, y: y + 4, class: 'label' }, grid);
+      label.textContent = clipped(row.folded ? row.bars.length + ' deliverables' : (row.bars[0].id || 'not planned'), Math.floor(idWidth / 7.2));
+      for (const bar of row.bars) {
+        if (!row.folded) labels.set(bar.ref, label);
+        placed.set(bar.ref, { y, from: bar.from, to: bar.to });
+      }
+      for (const bar of row.bars) {
+        if (bar.from < 0) {
+          if (!row.folded) {
+            const note = svg('text', { x: labelWidth + 4, y: y + 4, class: 'secondary' }, marks);
+            note.textContent = bar.kind === 'deferred' ? 'deferred' : 'merged · no record gives a time';
+          }
+          continue;
+        }
+        groups.set(bar.ref, drawBar(marks, row.lane, bar, x, y, rowHeight));
+      }
+    });
+
+    for (const lane of chart.lanes) {
+      for (const bar of lane.bars) {
+        let at = -1;
+        let kind = bar.kind;
+        if (bar.kind === 'merged') at = bar.to;
+        if (bar.kind === 'in-progress' || bar.kind === 'awaiting-merge') at = nowColumn + 1;
+        if (bar.kind === 'planned' || bar.kind === 'not-planned') { at = bar.to; kind = 'planned'; }
+        if (at >= 0) drawEnd(marks, kind === 'merged' ? 'merged' : 'planned', x(at), branchY);
+      }
+    }
+
+    const show = (bar) => {
+      links.replaceChildren();
+      for (const group of groups.values()) group.classList.remove('related');
+      for (const label of labels.values()) label.classList.remove('related');
+      if (!bar) return;
+      const mine = placed.get(bar.ref);
+      for (const ref of bar.waits) {
+        const other = placed.get(ref);
+        if (groups.has(ref)) groups.get(ref).classList.add('related');
+        if (labels.has(ref)) labels.get(ref).classList.add('related');
+        if (!other || other.to < 0 || mine.from < 0) continue;
+        const x1 = x(other.to), y1 = other.y, x2 = x(mine.from), y2 = mine.y;
+        const bend = Math.max(24, Math.abs(x2 - x1) / 2);
+        svg('path', { d: `M${x1} ${y1} C${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}`, fill: 'none',
+          stroke: 'var(--ink-2)', 'stroke-width': 1.5 }, links);
+      }
+      if (mine.to >= 0 && bar.kind === 'merged') {
+        svg('line', { x1: x(mine.to), y1: branchY, x2: x(mine.to), y2: mine.y, stroke: 'var(--merged)', 'stroke-width': 1.5 }, links);
+      }
+    };
+    for (const [ref, group] of groups) {
+      const { lane, bar } = find(ref);
+      const enter = (event) => { show(bar); showTooltip(lane, bar, event, group); };
+      const leave = () => { show(null); hideTooltip(); };
+      group.addEventListener('pointerenter', enter);
+      group.addEventListener('pointermove', (event) => placeTooltip(event.clientX, event.clientY));
+      group.addEventListener('pointerleave', leave);
+      group.addEventListener('focus', enter);
+      group.addEventListener('blur', leave);
+    }
+    card.replaceChildren(plot);
+  }
+
+  function drawLaneName(parent, row, y) {
+    const lane = row.lane;
+    const name = lane.name + (lane.critical ? ' *' : '');
+    if (lane.bars.length < 2) {
+      const text = svg('text', { x: 12, y: y + 4, class: 'name' }, parent);
+      text.textContent = name;
+      return;
+    }
+    const toggle = svg('g', { class: 'toggle', tabindex: 0, role: 'button',
+      'aria-expanded': String(!row.folded), 'aria-label': (row.folded ? 'Show each deliverable of ' : 'Fold ') + lane.name }, parent);
+    const text = svg('text', { x: 12, y: y + 4, class: 'name' }, toggle);
+    text.textContent = (row.folded ? '▸ ' : '▾ ') + name;
+    const flip = () => { folds[lane.key] = !row.folded; keepFolds(); renderChart(); };
+    toggle.addEventListener('click', flip);
+    toggle.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); flip(); }
+    });
+  }
+
+  function drawBar(parent, lane, bar, x, y, rowHeight) {
+    const group = svg('g', { class: 'bar', tabindex: 0, role: 'img',
+      'aria-label': [lane.name, bar.id, kindText[bar.kind] || bar.kind, when(bar.started), when(ending(bar))].filter(Boolean).join(', ') }, parent);
+    const x1 = x(bar.from);
+    const x2 = x(bar.to);
+    svg('rect', { class: 'hit', x: x1 - 8, y: y - rowHeight / 2 + 2, width: x2 - x1 + 16,
+      height: rowHeight - 4, rx: 4, fill: 'transparent' }, group);
+    drawShape(group, bar.kind, x1, x2, y, bar.kind === 'planned' ? 8 : 6);
+    drawEnd(group, bar.kind, x2, y);
+    return group;
+  }
+
+  function showTooltip(lane, bar, event, group) {
+    tooltip.replaceChildren();
+    tag('strong', (lane.name + ' ' + (bar.id || '')).trim(), tooltip);
+    tag('div', bar.title || lane.title, tooltip, 'title');
+    const list = tag('dl', null, tooltip);
+    const row = (name, value) => { if (value) { tag('dt', name, list); tag('dd', value, list); } };
+    row('state', bar.state);
+    row('started', when(bar.started));
+    row('finished', when(bar.finished));
+    row('landed', bar.kind === 'merged' ? (when(bar.landed) || 'no record gives the land') : '');
+    row(bar.kind === 'in-progress' ? 'runs' : 'took', took(bar).replace(/^runs for /, ''));
+    row('waits on', bar.waits.map(nameOf).join(', ') || 'nothing');
+    row('evidence', bar.evidence);
+    tooltip.hidden = false;
+    if (event && event.clientX !== undefined && event.type !== 'focus') {
+      placeTooltip(event.clientX, event.clientY);
+    } else {
+      const box = group.getBoundingClientRect();
+      placeTooltip(box.right, box.top);
+    }
+  }
+
+  function placeTooltip(clientX, clientY) {
+    if (tooltip.hidden) return;
+    const box = tooltip.getBoundingClientRect();
+    let left = clientX + 14;
+    let top = clientY + 14;
+    if (left + box.width > window.innerWidth - 8) left = Math.max(8, clientX - box.width - 14);
+    if (top + box.height > window.innerHeight - 8) top = Math.max(8, clientY - box.height - 14);
+    tooltip.style.left = left + 'px';
+    tooltip.style.top = top + 'px';
+  }
+
+  function hideTooltip() { tooltip.hidden = true; }
+
+  function renderTable() {
+    const table = tag('table');
+    const head = tag('tr', null, tag('thead', null, table));
+    for (const name of ['Story', 'Deliverable', 'State', 'Started', 'Landed', 'Took', 'Waits on', 'Evidence']) tag('th', name, head);
+    const body = tag('tbody', null, table);
+    for (const lane of chart.lanes) {
+      for (const bar of lane.bars) {
+        const tr = tag('tr', null, body);
+        tag('td', lane.name + (lane.critical ? ' *' : ''), tr, 'nowrap');
+        tag('td', bar.id || 'not planned', tr);
+        tag('td', bar.state, tr, 'nowrap');
+        tag('td', when(bar.started), tr, 'time');
+        tag('td', bar.kind === 'merged' ? (when(bar.landed) || 'no record') : '', tr, 'time');
+        tag('td', took(bar), tr, 'time');
+        tag('td', bar.waits.map(nameOf).join(', '), tr);
+        tag('td', bar.evidence, tr);
+      }
+    }
+    card.replaceChildren(table);
+  }
+
+  function choose(next) {
+    view = next;
+    document.getElementById('show-chart').setAttribute('aria-pressed', String(view === 'chart'));
+    document.getElementById('show-table').setAttribute('aria-pressed', String(view === 'table'));
+    if (chart) render();
+  }
+
+  document.getElementById('show-chart').addEventListener('click', () => choose('chart'));
+  document.getElementById('show-table').addEventListener('click', () => choose('table'));
+  document.getElementById('reload').addEventListener('click', load);
+  let width = window.innerWidth;
+  window.addEventListener('resize', () => {
+    if (chart && view === 'chart' && Math.abs(window.innerWidth - width) > 40) { width = window.innerWidth; renderChart(); }
+  });
+
+  if (!root) {
+    card.replaceChildren(tag('p', 'Open this page with tmux-deliverables chart, or from the planner with o.'));
+  } else if (!featurePath) {
+    listFeatures();
+  } else {
+    load();
+    setInterval(load, 60000);
+  }
+})();
+</script>
+</body>
+</html>

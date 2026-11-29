@@ -30,4 +30,8 @@ type runner interface {
 	// runTimes are the times of the run of each deliverable, by its branch: from the clerk
 	// record of the run, and from the history of the default branch.
 	runTimes(root string, ds []*deliverable) map[string]runTimes
+	// openChart opens the chart page of a feature in the browser, and returns its address.
+	// It starts the server of the page when no server answers. With no path, the page lists
+	// the features of the repo.
+	openChart(root, path string) (string, error)
 }

@@ -214,7 +214,7 @@ func (v chartView) View() string {
 		b.WriteString("\n")
 	}
 	b.WriteString(dimmed.Render(ansi.Truncate(
-		"j/k move · ←/→ fold · t the list · r reload · b features · q quit", v.width, "…")))
+		"j/k move · ←/→ fold · o open in the browser · t the list · r reload · b features · q quit", v.width, "…")))
 	return b.String()
 }
 

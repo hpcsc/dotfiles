@@ -71,6 +71,11 @@ func (f *fakeRunner) runTimes(root string, ds []*deliverable) map[string]runTime
 	return f.times
 }
 
+func (f *fakeRunner) openChart(root, path string) (string, error) {
+	f.record("chart " + path + " in " + root)
+	return "http://127.0.0.1:7468/?feature=" + path, nil
+}
+
 func (f *fakeRunner) start(d *deliverable, gears bool) (string, error) {
 	f.record(fmt.Sprintf("start %s in %s gears=%t", d.ID, d.plan.root, gears))
 	return "started " + d.ID, nil

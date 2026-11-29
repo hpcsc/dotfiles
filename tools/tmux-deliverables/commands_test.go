@@ -2,6 +2,9 @@ package main
 
 import (
 	"fmt"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -339,6 +342,24 @@ func TestCommands(t *testing.T) {
 				"clerk story archive /p/two.yaml --no-fetch --force in " + repo,
 			}, logOf(t, log, "clerk"))
 		})
+
+		t.Run("the chart page opens in the browser at the server that answers, with the repo and the feature", func(t *testing.T) {
+			log := withStubs(t)
+			withOpener(t)
+			answering := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(pingAnswer))
+			}))
+			t.Cleanup(answering.Close)
+			_, port, err := net.SplitHostPort(strings.TrimPrefix(answering.URL, "http://"))
+			require.NoError(t, err)
+			t.Setenv("TMUX_DELIVERABLES_PORT", port)
+
+			page, err := newCommands(nil).openChart("/repos/a", "docs/proposals/pay.md")
+
+			require.NoError(t, err)
+			require.Equal(t, "http://127.0.0.1:"+port+"/?feature=docs%2Fproposals%2Fpay.md&root=%2Frepos%2Fa", page)
+			require.Equal(t, []string{"open " + page}, logOf(t, log, "open"))
+		})
 	})
 
 	t.Run("times", func(t *testing.T) {
@@ -413,4 +434,15 @@ func utc(t time.Time) string {
 		return "-"
 	}
 	return t.UTC().Format(time.RFC3339)
+}
+
+// withOpener puts an open and an xdg-open stub first on PATH, which write the page they
+// get to the log of withStubs.
+func withOpener(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	for _, name := range []string{"open", "xdg-open"} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("#!/usr/bin/env bash\necho \"open $*\" >> \"$LOG\"\n"), 0o755))
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }

@@ -252,6 +252,8 @@ func (v plannerView) key(msg tea.KeyMsg) (plannerView, tea.Cmd) {
 		var cmd tea.Cmd
 		v.chart, cmd = v.chart.show(v.data, v.now())
 		return v, cmd
+	case "o":
+		return v, v.openChart(v.feature)
 	case "p":
 		return v, v.takeForward(v.feature)
 	case "b", "backspace":
@@ -285,6 +287,10 @@ func (v plannerView) featureKey(msg tea.KeyMsg) (plannerView, tea.Cmd) {
 		if v.featureCursor < len(v.features) {
 			return v, v.takeForward(v.features[v.featureCursor])
 		}
+	case "o":
+		if v.featureCursor < len(v.features) {
+			return v, v.openChart(v.features[v.featureCursor])
+		}
 	case "r":
 		return v, listFeatures(v.run, v.root)
 	}
@@ -300,6 +306,8 @@ func (v plannerView) chartKey(msg tea.KeyMsg) (plannerView, tea.Cmd) {
 	case "t":
 		v.screen = storyScreen
 		return v, v.readPreview()
+	case "o":
+		return v, v.openChart(v.feature)
 	case "b", "backspace":
 		if len(v.features) > 1 {
 			v.screen = featureScreen
@@ -314,6 +322,18 @@ func (v plannerView) chartKey(msg tea.KeyMsg) (plannerView, tea.Cmd) {
 	var cmd tea.Cmd
 	v.chart, cmd = v.chart.Update(msg)
 	return v, cmd
+}
+
+// openChart opens the chart page of the feature in the browser.
+func (v plannerView) openChart(f feature) tea.Cmd {
+	run, root := v.run, v.root
+	return func() tea.Msg {
+		page, err := run.openChart(root, f.Path)
+		if err != nil {
+			return doneMsg{text: "the chart page did not open: " + err.Error()}
+		}
+		return doneMsg{text: "opened " + page}
+	}
 }
 
 func (v plannerView) current() (plannerRow, bool) {
@@ -692,14 +712,14 @@ func (v plannerView) View() string {
 	}
 
 	_, skill := forward(v.feature)
-	keys := "enter go, start, or go to the orchestrator · n next step · s start · g start with gears · t chart · p " + skill +
+	keys := "enter go, start, or go to the orchestrator · n next step · s start · g start with gears · t chart · o open the chart in the browser · p " + skill +
 		" · u under way · b features · r reload · q quit"
 	if v.screen == featureScreen {
 		skill = "/deliver-feature"
 		if v.featureCursor < len(v.features) {
 			_, skill = forward(v.features[v.featureCursor])
 		}
-		keys = "enter open · p " + skill + " in a window · r reload · q quit"
+		keys = "enter open · p " + skill + " in a window · o open its chart in the browser · r reload · q quit"
 	}
 	b.WriteString(dimmed.Render(ansi.Truncate(keys, v.width, "…")))
 	return b.String()

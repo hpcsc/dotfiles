@@ -1,0 +1,83 @@
+local usage="Usage: which-process <value>
+       which-process --port <port>
+       which-process --pid <pid>
+       which-process --folder <folder>
+       which-process --name <text>
+Without a flag, it tries --port and --pid for a number, then --folder for a folder.
+It uses --name when no other flag fits the value."
+
+local value flags=()
+if (( $# == 1 )); then
+  value=$1
+  [[ $value =~ ^[0-9]+$ ]] && flags+=(--port --pid)
+  [[ -d $value ]] && flags+=(--folder)
+  (( ${#flags} == 0 )) && flags=(--name)
+elif (( $# == 2 )); then
+  flags=($1)
+  value=$2
+else
+  print -r -- $usage
+  return 1
+fi
+
+local flag pids not_found folder not_found_messages=()
+for flag in $flags; do
+  case $flag in
+    --port)
+      [[ $value =~ ^[0-9]+$ ]] || { print -r -- $usage; return 1 }
+      pids=($(lsof -nP -t -iTCP:$value -sTCP:LISTEN))
+      not_found="No process of $USER listens on TCP port $value.
+To see the processes of other users, run: sudo lsof -nP -iTCP:$value -sTCP:LISTEN"
+      ;;
+    --pid)
+      [[ $value =~ ^[0-9]+$ ]] || { print -r -- $usage; return 1 }
+      pids=($(ps -o pid= -p $value 2>/dev/null))
+      not_found="No process has PID $value."
+      ;;
+    --folder)
+      [[ -d $value ]] || { echo "$value is not a folder."; return 1 }
+      folder=${value:A}
+      pids=($(lsof -d cwd -Fpn 2>/dev/null \
+        | FOLDER_PREFIX=${folder%/}/ awk '/^p/ { pid = substr($0, 2) } /^n/ && index(substr($0, 2) "/", ENVIRON["FOLDER_PREFIX"]) == 1 { print pid }'))
+      # lsof also finds this shell, and the lsof and awk processes that stop when the pipeline ends
+      pids=(${pids:#$$})
+      (( ${#pids} > 0 )) && pids=($(ps -o pid= -p ${(j:,:)pids}))
+      not_found="No process of $USER runs in $folder."
+      ;;
+    --name)
+      [[ -n $value ]] || { print -r -- $usage; return 1 }
+      pids=($(pgrep -f -- $value))
+      not_found="No process has a command that matches $value."
+      ;;
+    *)
+      print -r -- $usage
+      return 1
+      ;;
+  esac
+  (( ${#pids} > 0 )) && break
+  not_found_messages+=($not_found)
+done
+
+if (( ${#pids} == 0 )); then
+  print -rl -- $not_found_messages
+  return 1
+fi
+
+echo "Found with $flag $value"
+echo
+
+local pid parent_pid listens
+for pid in $pids; do
+  parent_pid=$(ps -o ppid= -p $pid | tr -d ' ')
+  folder=$(lsof -a -p $pid -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')
+  listens=$(lsof -nP -a -p $pid -iTCP -sTCP:LISTEN -Fn 2>/dev/null | sed -n 's/^n//p' | sort -u | paste -sd ' ' -)
+  printf '%-8s %s\n' \
+    PID "$pid" \
+    Command "$(ps -o command= -p $pid)" \
+    Folder "${folder:-unknown}" \
+    User "$(ps -o user= -p $pid | tr -d ' ')" \
+    Started "$(ps -o lstart= -p $pid | sed 's/ *$//') ($(ps -o etime= -p $pid | tr -d ' ') ago)" \
+    Parent "$parent_pid $(ps -o comm= -p $parent_pid)" \
+    Listens "${listens:-none}"
+  echo
+done

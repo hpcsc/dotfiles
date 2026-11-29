@@ -229,7 +229,7 @@ func (v chartView) View() string {
 	if merged := v.mergedKey(); merged != "" {
 		keys += merged + " · "
 	}
-	keys += "o open in the browser · t the list · r reload · b features · q quit"
+	keys += "o open in the browser · t the list · r fetch and reload · b features · q quit"
 	b.WriteString(dimmed.Render(ansi.Truncate(keys, v.width, "…")))
 	return b.String()
 }

@@ -216,7 +216,7 @@ func TestCommands(t *testing.T) {
 			require.Equal(t, []string{"feature list --no-fetch in " + root}, logOf(t, log, "feature"))
 		})
 
-		t.Run("an open feature is what feature prints for it, in its repo", func(t *testing.T) {
+		t.Run("an open feature is what feature prints for it, in its repo, without a fetch", func(t *testing.T) {
 			log := withStubs(t)
 			root := gitRepo(t)
 			writeFile(t, filepath.Join(root, "feature.json"), `{"running": ["s/a"], "stories_files": ["user-stories/pay.md"],
@@ -227,6 +227,18 @@ func TestCommands(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, []string{"s/a"}, f.Running)
 			require.Equal(t, "pay/US-001||ready|G1", f.Stories[0].Key+"|"+f.Stories[0].Ticket+"|"+f.Stories[0].State+"|"+f.Stories[0].Goals[0])
+			require.Equal(t, []string{"feature docs/proposals/pay.md --no-fetch in " + root}, logOf(t, log, "feature"))
+		})
+
+		t.Run("a fetched feature is what feature prints for it after its own fetch", func(t *testing.T) {
+			log := withStubs(t)
+			root := gitRepo(t)
+			writeFile(t, filepath.Join(root, "feature.json"), `{"running": ["s/a"]}`)
+
+			f, err := newCommands(nil).fetchFeature(root, "docs/proposals/pay.md")
+
+			require.NoError(t, err)
+			require.Equal(t, []string{"s/a"}, f.Running)
 			require.Equal(t, []string{"feature docs/proposals/pay.md in " + root}, logOf(t, log, "feature"))
 		})
 

@@ -283,8 +283,17 @@ func (c *commands) features(root string) ([]feature, error) {
 	return found, nil
 }
 
+// No fetch: a merged PR reaches clerk through gh, and a fetch costs seconds.
 func (c *commands) feature(root, path string) (feature, error) {
-	out, err := run(root, "feature", path)
+	return c.readFeature(root, path, "--no-fetch")
+}
+
+func (c *commands) fetchFeature(root, path string) (feature, error) {
+	return c.readFeature(root, path)
+}
+
+func (c *commands) readFeature(root, path string, flags ...string) (feature, error) {
+	out, err := run(root, "feature", append([]string{path}, flags...)...)
 	if err != nil {
 		return feature{}, err
 	}

@@ -19,8 +19,10 @@ type runner interface {
 	// features are what `feature list` prints for a repo: each proposal, and each stories
 	// file that names no proposal.
 	features(root string) ([]feature, error)
-	// feature is what `feature <path>` prints for one feature.
+	// feature is what `feature <path>` prints for one feature, with no fetch from origin.
 	feature(root, path string) (feature, error)
+	// fetchFeature is what `feature <path>` prints after it fetches the default branch.
+	fetchFeature(root, path string) (feature, error)
 	// claudeWindow opens a window named `name` in the session of the client, with Claude
 	// started on `prompt`, unless one with that name is open already. It returns the target.
 	claudeWindow(client, root, name, prompt string) (string, error)

@@ -61,6 +61,11 @@ func (f *fakeRunner) feature(root, path string) (feature, error) {
 	return f.opened, nil
 }
 
+func (f *fakeRunner) fetchFeature(root, path string) (feature, error) {
+	f.calls = append(f.calls, "feature "+path+" in "+root+" after a fetch")
+	return f.opened, nil
+}
+
 func (f *fakeRunner) claudeWindow(client, root, name, prompt string) (string, error) {
 	f.record(fmt.Sprintf("claude window %s in %s: %s", name, root, prompt))
 	return "Work:" + name, nil

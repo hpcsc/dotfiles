@@ -112,6 +112,14 @@ func (v plannerView) load() tea.Cmd {
 	}
 }
 
+func (v plannerView) fetchAndLoad() tea.Cmd {
+	run, root, path := v.run, v.root, v.feature.Path
+	return func() tea.Msg {
+		f, err := run.fetchFeature(root, path)
+		return featureMsg{f, err}
+	}
+}
+
 func (v plannerView) readWindows() tea.Cmd {
 	run := v.run
 	return func() tea.Msg {
@@ -264,7 +272,7 @@ func (v plannerView) key(msg tea.KeyMsg) (plannerView, tea.Cmd) {
 		v.message = "this repo has one feature"
 	case "r":
 		v.loading = true
-		return v, v.load()
+		return v, v.fetchAndLoad()
 	}
 	return v, nil
 }
@@ -317,7 +325,7 @@ func (v plannerView) chartKey(msg tea.KeyMsg) (plannerView, tea.Cmd) {
 		return v, nil
 	case "r":
 		v.loading = true
-		return v, v.load()
+		return v, v.fetchAndLoad()
 	}
 	var cmd tea.Cmd
 	v.chart, cmd = v.chart.Update(msg)
@@ -713,7 +721,7 @@ func (v plannerView) View() string {
 
 	_, skill := forward(v.feature)
 	keys := "enter go, start, or go to the orchestrator · n next step · s start · g start with gears · t chart · o open the chart in the browser · p " + skill +
-		" · u under way · b features · r reload · q quit"
+		" · u under way · b features · r fetch and reload · q quit"
 	if v.screen == featureScreen {
 		skill = "/deliver-feature"
 		if v.featureCursor < len(v.features) {

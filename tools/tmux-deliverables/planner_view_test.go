@@ -88,6 +88,17 @@ func TestPlannerView(t *testing.T) {
 			require.Contains(t, f.calls, "feature docs/proposals/sign-in.md in /repos/a")
 		})
 
+		t.Run("r reads the open feature again after a fetch", func(t *testing.T) {
+			s, f := plannerOn(t, signIn(), nil)
+
+			s.press("r")
+
+			require.Equal(t, []string{
+				"feature docs/proposals/sign-in.md in /repos/a",
+				"feature docs/proposals/sign-in.md in /repos/a after a fetch",
+			}, featureCalls(f))
+		})
+
 		t.Run("with two, the planner lists them, and enter opens the one under the cursor", func(t *testing.T) {
 			f := newFake(nil, nil)
 			f.featureList = twoFeatures()

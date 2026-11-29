@@ -1,6 +1,6 @@
 ---
 name: deliver-feature
-description: Deliver every story of a feature in dependency order, with independent stories in parallel. Reads the proposal of the feature, or a stories file from write-user-story, lets `feature` derive the state of each story and each goal, plans the ready stories with decompose-to-deliverables, runs one plan gate for all new plans, and starts deliverables with the deliver-story driver within a limit on runs at the same time. One session orchestrates the runs of every story, and sends a change in one story to the deliverables of other stories that it affects. Re-run it after a merge to move on to the stories that waited on it. Team mode is the default: each deliverable gets a worktree and a pull request. With the implement flag integrate on, each deliverable lands on the local default branch when its run ends, from parallel worktrees; with in_place on too (trunk mode), one at a time in the main checkout. With --unattended and integrate on, it approves each plan itself and records each decision in decisions.md, for review before the push. Use when a feature, epic or proposal has several stories with dependencies between them.
+description: Deliver every story of a feature in dependency order, with independent stories in parallel. Reads the proposal of the feature, or a stories file from write-user-story, lets `feature` derive the state of each story and each goal, plans the ready stories with decompose-to-deliverables, runs one plan gate for all new plans, and starts deliverables with the deliver-story driver within a limit on runs at the same time. One session orchestrates the runs of every story, and sends a change in one story to the deliverables of other stories that it affects. Re-run it after a merge to move on to the stories that waited on it. It has two delivery modes. Team mode, the default, gives each deliverable a worktree and a pull request. Trunk mode lands each deliverable on the local default branch when its run ends, from parallel worktrees, or one at a time in the main checkout in a repo that sets in_place. With --unattended in trunk mode, it approves each plan itself and records each decision in decisions.md, for review before the push. Use when a feature, epic or proposal has several stories with dependencies between them.
 ---
 
 Deliver the stories of a feature in dependency order: $ARGUMENTS
@@ -20,38 +20,41 @@ This skill does the work that needs judgment: the plans, the gate with the user,
 ## Inputs
 
 - **The proposal of the feature**, or one of its stories files. `feature` reads the goals from the proposal (`**G1:**` lines), and the stories from every stories file whose `**Proposal:**` line names it. A stories file that names no proposal is a feature of its own, with no goals. If `$ARGUMENTS` names no file, run `feature list --table --no-fetch` and ask which feature to deliver.
-- **`--limit <n>`**: the number of deliverable runs at the same time, in every plan of the repository. Default 2. Two implement runs and their audits can fill a 5-hour usage window in about 3 hours. In trunk mode the limit is 1.
+- **`--limit <n>`**: the number of deliverable runs at the same time, in every plan of the repository. Default 2. Two implement runs and their audits can fill a 5-hour usage window in about 3 hours. In trunk mode, in a repo that sets `in_place`, the limit is 1.
 - **`--gears`**: pass it through to the driver. It holds back a deliverable with `blast_radius: high`.
-- **`--integrate`, `--in-place`**: the flags of `/implement` for this run. See *Flags*.
-- **`--unattended`**: deliver the feature while nobody watches, with `integrate` on. See *Unattended mode*.
+- **`--delivery team|trunk`**: the delivery mode for this run. See *Modes*. `--integrate` and `--in-place` are flags of `/implement`, not of this skill. When `$ARGUMENTS` holds one of them, stop, and name `--delivery` and the `in_place` setting of the repo.
+- **`--unattended`**: deliver the feature while nobody watches, in trunk mode. See *Unattended mode*.
 
 A story with a `**Ticket:**` line is joined to its plan by the ticket. A story with no ticket is joined by its key: the name of its stories file and its ID, for example `mcp-server/US-011`. The tracker is not read. A ticket ID or a key only joins a story to its plan.
 
 If `feature` refuses the feature, the message names the cause: a goal that the proposal does not have, a proposal that does not exist, an unknown dependency, a ticket on two stories, or a cycle. Show it to the user. Never change a `**Depends on:**` or a `**Goals:**` line yourself: the order of the stories and the scope are the user's decisions.
 
-## Flags
+## Modes
 
-The flags `in_place` and `integrate` of `/implement` decide where each deliverable runs and where its work goes. Resolve them as `/implement` does: the request, then `tasks/clerk.json`, then `tasks/.environment`, then off.
+The delivery mode decides where the work of each deliverable goes. Resolve it as `/implement` resolves its flags: `--delivery` in the request, then `delivery` in `tasks/clerk.json`, then `tasks/.environment`, then `team`.
 
 ```
-clerk prepare --request "$ARGUMENTS" | jq '{flags, flag_sources, tasks_tracked}'
+clerk prepare --request "$ARGUMENTS" | jq '{delivery, delivery_source, in_place: .flags.in_place, in_place_source: .flag_sources.in_place, tasks_tracked}'
 ```
 
-| Flag | Off | On |
-| --- | --- | --- |
-| `integrate` | The branch of each deliverable waits for a pull request. A dependent is ready after the merge of its prerequisite. | Each run lands on the local default branch through `clerk land --integrate` when it ends. A dependent is ready after its prerequisite lands. |
-| `in_place` | Each deliverable runs in a worktree of its own. At most `--limit` runs go at the same time. | With `integrate` on, each deliverable runs in the main checkout, one at a time. With `integrate` off, the flag changes nothing, and the driver says so. |
+| Mode | Where the work goes | Where each run builds | A dependent is ready | `/implement` gets |
+| --- | --- | --- | --- | --- |
+| `team`, the default | a branch and a pull request | its own worktree, with at most `--limit` runs at the same time | after the merge of its prerequisite | `--in-place --no-integrate` |
+| `trunk` | the local default branch, through `clerk land --integrate`, when the run ends | its own worktree, with at most `--limit` runs at the same time | after its prerequisite lands | `--in-place --integrate` |
+| `trunk`, in a repo that sets `in_place` | the local default branch, as in `trunk` | the main checkout, one run at a time | after its prerequisite lands | `--in-place --integrate` |
 
-Team mode is both flags off, the default. Trunk mode is both flags on. Name the flags and what set each one in your first message. A repo that lands each deliverable sets `{"integrate": true}` in `tasks/clerk.json`, so that every run of this skill uses the same flags, and adds `"in_place": true` for trunk mode. A repo can set `in_place` alone for `/implement`, for example when its build does not work from a worktree.
+`in_place` is a setting of the repo, not of a run. A repo sets it in `tasks/clerk.json` when its build does not work from a worktree. In team mode it changes nothing, and the driver says so. For one run at a time in worktrees, use `--limit 1`.
 
-**With `integrate` on:**
+Name the mode and what set it in your first message. A repo that lands each deliverable sets `{"delivery": "trunk"}` in `tasks/clerk.json`, so that every run of this skill uses the same mode. The `integrate` setting is for `/implement` alone, and the delivery skills do not read it.
+
+**In trunk mode:**
 
 - Nothing pushes. To push the default branch is the user's decision. After each land, say how many commits the local default branch has that `origin` does not.
-- Each land fast-forwards the default branch in the main checkout, so the main checkout stays on the default branch. With `in_place` off, the driver warns when the main checkout is on another branch, and the land step of each run waits until it is back. In trunk mode, the driver starts nothing.
+- Each land fast-forwards the default branch in the main checkout, so the main checkout stays on the default branch. With runs in worktrees, the driver warns when the main checkout is on another branch, and the land step of each run waits until it is back. With runs in the main checkout, the driver starts nothing.
 - Two runs can land at about the same time. The second fast-forward then fails, and `clerk step` tells that run to rebase again in its worktree and to run its suite again.
 - The driver writes no `status` into the plan. `clerk story` gives the state without it.
 
-**With `integrate` on and a tracked `tasks/`.** This session and each land use the main checkout, and a worktree has only the files of the default branch. So when `clerk prepare` reports `tasks_tracked: true`:
+**In trunk mode with a tracked `tasks/`.** This session and each land use the main checkout, and a worktree has only the files of the default branch. So when `clerk prepare` reports `tasks_tracked: true`:
 
 - Step 3 commits each approved plan on the default branch before its first start.
 - The driver adds `/tasks/**/decisions.md` to `.git/info/exclude`. Git then ignores `decisions.md` in this clone, and every reader finds the file at the same path.
@@ -63,7 +66,7 @@ feature <proposal.md> --table
 feature next <proposal.md> --limit <n>
 ```
 
-In trunk mode, `<n>` is 1.
+In trunk mode, in a repo that sets `in_place`, `<n>` is 1.
 
 Show the table. It starts with the goals. Tell the user of each goal that reads `no-story`, and of each story that the evidence says serves no goal. A goal with no story keeps the feature from `merged`. The user writes a story for it, or marks it `(deferred)` or `(moved to <path>)` in the proposal.
 
@@ -89,7 +92,7 @@ Start one `decompose-to-deliverables` agent for each story, all in one message, 
 - **The key of the story, as `story_id`.** It is the `key` of the story in `feature`, for example `story_id: mcp-server/US-011`. It becomes the `story_id:` field of the plan. Without a ticket, `feature` finds the plan only by this key.
 - **The story's section of its stories file**, from its `###` heading to the next heading, the file's Overview, and the goals of the proposal that the story names on its `**Goals:**` line.
 - **The plans of the other stories in flight**: the `plans` of each story in `feature` that is `planned`, `approved`, `in-progress` or `awaiting-merge`. Tell the agent to avoid the files those plans change where it can, and to name each shared file in the plan's comments where it cannot.
-- **With `integrate` on, `delivery: trunk`.** The agent then gives each deliverable the default branch as its base, because each deliverable lands before its dependents start.
+- **In trunk mode, `delivery: trunk`.** The agent then gives each deliverable the default branch as its base, because each deliverable lands before its dependents start.
 
 When the agents finish, run `feature` again. Each story that you planned must now read `planned`. A story that still reads `ready` has a plan whose `ticket:` or `story_id:` field does not name it. Correct the field.
 
@@ -106,7 +109,7 @@ For each story in `approve`, present the plan as the `/deliver-story` gate does:
 - **`shared_files`**: name each pair and its files. Recommend an order for the pair. The user decides. To make one story wait, the user adds a `**Depends on:**` line to the stories file.
 - **The order of the stories**: which story starts first and why, from `unblocks`.
 
-With `integrate` on, the bases do not apply, and each deliverable goes on the default branch with no pull request. In trunk mode, the waves do not apply either, because the deliverables run one at a time. Say that this gate is the last check by a person before the code is on the default branch. Name each `blast_radius: high` deliverable for that reason, and recommend `--gears` for it. The driver then holds it, and the user runs it as the by-hand path of `/deliver-story` says.
+In trunk mode, the bases do not apply, and each deliverable goes on the default branch with no pull request. With runs in the main checkout, the waves do not apply either, because the deliverables run one at a time. Say that this gate is the last check by a person before the code is on the default branch. Name each `blast_radius: high` deliverable for that reason, and recommend `--gears` for it. The driver then holds it, and the user runs it as the by-hand path of `/deliver-story` says.
 
 The user approves or rejects each plan on its own. For each approved plan, record the approval:
 
@@ -114,7 +117,7 @@ The user approves or rejects each plan on its own. For each approved plan, recor
 yq -i '.approved = "<YYYY-MM-DD>"' <plan.yaml>
 ```
 
-With `integrate` on and a tracked `tasks/`, commit the approved plan on the default branch before Step 4. A worktree has only the files of the default branch, and a trunk run does not start while the plan is uncommitted.
+In trunk mode with a tracked `tasks/`, commit the approved plan on the default branch before Step 4. A worktree has only the files of the default branch, and a run in the main checkout does not start while the plan is uncommitted.
 
 ```
 git add -- tasks/<story-slug>
@@ -128,19 +131,19 @@ For a rejected plan, take the feedback into the plan, or start `decompose-to-del
 Run `feature next` again, because the approvals change `start`. For each entry in `start`:
 
 ```
-bash "$HOME/.claude/skills/deliver-story/deliver.sh" <plan> --only <deliverable ids, comma-separated> [--integrate] [--in-place] --dry-run
-bash "$HOME/.claude/skills/deliver-story/deliver.sh" <plan> --only <deliverable ids, comma-separated> [--integrate] [--in-place] --orchestrator <your name> [--gears]
+bash "$HOME/.claude/skills/deliver-story/deliver.sh" <plan> --only <deliverable ids, comma-separated> [--delivery <mode>] --dry-run
+bash "$HOME/.claude/skills/deliver-story/deliver.sh" <plan> --only <deliverable ids, comma-separated> [--delivery <mode>] --orchestrator <your name> [--gears]
 ```
 
 `--orchestrator` takes the name of this session, from the first line of `ListAgents`. Each deliverable sends its messages to that name. Do the dry run once in a session, to see the commands. Do not pass `--wave-size`, because `start` is already within the budget. The driver checks again that each deliverable is ready, and it reports one that is not as `waiting`. That is correct: the driver has the last word on a single plan.
 
-Pass `--integrate` and `--in-place` when the request gave them. The driver resolves the flags from the repo settings too, so a flag changes the result only when it came from the request. In trunk mode, the driver starts one deliverable on the branch that the plan names, in a tmux window in the main checkout. When the main checkout is on another branch or has uncommitted changes, the driver reports `blocked` and starts nothing.
+Pass `--delivery` when the request gave it. The driver resolves the mode from the repo settings too, so the option changes the result only when it came from the request. In trunk mode, in a repo that sets `in_place`, the driver starts one deliverable on the branch that the plan names, in a tmux window in the main checkout. When the main checkout is on another branch or has uncommitted changes, the driver reports `blocked` and starts nothing.
 
 In team mode, `clerk story` reports a stacked deliverable (its base is another deliverable) as blocked until the other one merges, so `start` gives it only after that merge. To start it before the merge, run `/deliver-story` on its plan.
 
 ## Step 5: Watch, then continue
 
-Watch all started deliverables with one persistent Monitor, with the loop of `/deliver-story` Phase 3 for each worktree in one script. A separate background loop for each deliverable is stopped after about 25 minutes. Read completion and liveness as Phase 3 says: `DONE` needs the task record and the commit count to agree. With `integrate` on, use the loop in *Runs that land* of `/deliver-story`, because a land removes the worktree of its run.
+Watch all started deliverables with one persistent Monitor, with the loop of `/deliver-story` Phase 3 for each worktree in one script. A separate background loop for each deliverable is stopped after about 25 minutes. Read completion and liveness as Phase 3 says: `DONE` needs the task record and the commit count to agree. In trunk mode, use the loop in *Trunk delivery* of `/deliver-story`, because a land removes the worktree of its run.
 
 Answer the messages of the deliverables, and record them in the `decisions.md` of their story, as `/deliver-story` Phase 3 says in *Messages from the deliverables*. Send each tell to the other stories that it affects, as *Changes across stories* says.
 
@@ -154,12 +157,12 @@ When a deliverable is done in team mode:
 
 When a pull request merges, run `/deliver-feature <proposal.md>` again. The merged story makes its dependents `ready`, and Step 2 plans them.
 
-When a deliverable lands, with `integrate` on, it is on the local default branch:
+When a deliverable lands, in trunk mode, it is on the local default branch:
 
 1. Run `feature landed <plan.yaml> <deliverable id> --no-fetch`, and act on its `affected` list as *Changes across stories* says.
-2. Check the land. In trunk mode, check it in the main checkout. With `in_place` off, other runs can land in the main checkout during the check. So check it in a worktree at the commit of the land, `git worktree add --detach <folder> <after>`, where `<after>` is the commit after `..` in the `range` of `feature landed`. Remove that worktree after the check.
+2. Check the land. When the runs build in the main checkout, check it there. When they build in worktrees, other runs can land in the main checkout during the check. So check it in a worktree at the commit of the land, `git worktree add --detach <folder> <after>`, where `<after>` is the commit after `..` in the `range` of `feature landed`. Remove that worktree after the check.
 3. Say how many commits the local default branch has that `origin` does not. Do not push.
-4. Run `feature next --limit <n>` again, with 1 in trunk mode, and start what `start` gives (Step 4). A story whose last deliverable landed makes its dependents `ready`. When `start` is empty, plan what `plan` gives (Step 2) and run the gate (Step 3), in this session. No new run of this skill is necessary, because no person merges anything.
+4. Run `feature next --limit <n>` again, with 1 when the runs build in the main checkout, and start what `start` gives (Step 4). A story whose last deliverable landed makes its dependents `ready`. When `start` is empty, plan what `plan` gives (Step 2) and run the gate (Step 3), in this session. No new run of this skill is necessary, because no person merges anything.
 
 When every story is merged, `feature` reads `merged` only if every goal is also merged, moved or deferred. If it reads `merged`, ask the user whether to archive the feature with `feature archive <proposal.md>`. It moves the proposal and its stories files to the `completed/` folder beside each one, in one commit.
 
@@ -171,7 +174,7 @@ A deliverable searches every plan in flight before it sends a tell, and names ea
 2. Send the change to each affected deliverable whose session is open, finished ones too.
 3. Record the tell in the `decisions.md` of the story that sent it, and in the `decisions.md` of each other story that it affects. A deliverable that starts later reads the `decisions.md` of its own story before it binds its breakdown.
 
-With `integrate` on, `feature landed` finds what a tell can miss. It compares the files of each land with the files that the task record of each other deliverable in flight plans to change. For each deliverable in its `affected` list:
+In trunk mode, `feature landed` finds what a tell can miss. It compares the files of each land with the files that the task record of each other deliverable in flight plans to change. For each deliverable in its `affected` list:
 
 - **Its session is open:** send it the files and the `range`, so that it reads the change with `git diff <range>`. Its own land rebases onto the change.
 - **It has no session:** record the files and the `range` in the `decisions.md` of its story.
@@ -180,15 +183,15 @@ Record each one as a `land` entry, in the format of *Messages from the deliverab
 
 ## Unattended mode
 
-`/deliver-feature --unattended <proposal.md>` delivers the feature while nobody watches, with `integrate` on. This session plans each ready story, checks and approves the plan, starts the deliverables within the limit, and answers the asks of the runs. It records each decision in the `decisions.md` of the story. The user reviews the decisions and the commits later, before the push.
+`/deliver-feature --unattended <proposal.md>` delivers the feature while nobody watches, in trunk mode. This session plans each ready story, checks and approves the plan, starts the deliverables within the limit, and answers the asks of the runs. It records each decision in the `decisions.md` of the story. The user reviews the decisions and the commits later, before the push.
 
-Unattended mode works only with `integrate` on. With `integrate` off, a story waits for a merge, and only a person merges, so stop and say so. For one story in team mode, use `/deliver-story --unattended`.
+Unattended mode works only in trunk mode. In team mode, a story waits for a merge, and only a person merges, so stop and say so. For one story in team mode, use `/deliver-story --unattended`.
 
 The heartbeat (below) runs this same command again every 30 minutes. When `CronList` already shows the heartbeat job for this feature, the run is a heartbeat: go to *During the run*.
 
 ### Before the user leaves
 
-1. **The flags.** `clerk prepare` must give `integrate` on. If it does not, stop.
+1. **The mode.** `clerk prepare` must give `delivery: trunk`. If it does not, stop.
 2. **Auto mode.** This session must run in auto mode, as the runs do, because a permission prompt here waits for a person. If this session is not in auto mode, ask the user to change it before they leave.
 3. **The main checkout.** It must be on the default branch, with no uncommitted changes, because each land fast-forwards the default branch there. Check it now, while the user is here.
 4. **The heartbeat.** Create a recurring job with `CronCreate`, about every 30 minutes and not on the hour or the half hour, for example `17,47 * * * *`. Its prompt is `/deliver-feature --unattended <absolute path of the proposal>`. A recurring job fires again without a new call, so a turn that the usage limit stops does not end the run. The job expires after 7 days.
@@ -223,20 +226,20 @@ Two things wake this session.
 
 **A message from a deliverable.** Act on it as *Messages from the deliverables* in `/deliver-story` says, and record it in the `decisions.md` of its story. For a finish, act on the land as Step 5 says, and record the check as a `finish` entry. Then continue:
 
-1. Run `feature next --limit <n>`, with 1 in trunk mode.
+1. Run `feature next --limit <n>`, with 1 when the runs build in the main checkout.
 2. Start what `start` gives, with `--unattended` added to the driver command.
 3. When `start` is empty, plan what `plan` gives (Step 2), check the new plans as *The gate without the user* says, and start again.
 
-**The heartbeat.** It finds a run that stopped and sent no message. Read `clerk story <plan> --table` for each plan in flight. Find the pane of each run as the loop in *Runs that land* of `/deliver-story` does, and read the agent state from `@workmux_pane_status`. Then:
+**The heartbeat.** It finds a run that stopped and sent no message. Read `clerk story <plan> --table` for each plan in flight. Find the pane of each run as the loop in *Trunk delivery* of `/deliver-story` does, and read the agent state from `@workmux_pane_status`. Then:
 
 - The agent works (🤖): do nothing.
 - The agent waits (💬): it is at a prompt that auto mode did not allow. Read the prompt with `tmux capture-pane -p -t <pane>`, and record it. Do not approve the prompt. The deliverable is held.
-- The agent is done (✅), the deliverable is `in-progress`, and `decisions.md` has no open ask from it: send the text `Continue the run: call clerk step.` to the pane. Use `tmux send-keys -t <pane> -l '<text>'`, then `tmux send-keys -t <pane> Enter`. Each session in the main checkout has the same name, so `SendMessage` cannot find a trunk run by its name. The pane option finds each run.
+- The agent is done (✅), the deliverable is `in-progress`, and `decisions.md` has no open ask from it: send the text `Continue the run: call clerk step.` to the pane. Use `tmux send-keys -t <pane> -l '<text>'`, then `tmux send-keys -t <pane> Enter`. Each session in the main checkout has the same name, so `SendMessage` cannot find a run there by its name. The pane option finds each run.
 - The deliverable is `merged`, and `decisions.md` has no `finish` entry for it: its finish message did not arrive. Act on it as for a finish.
 
 After that, continue as after a finish. The driver starts again a run whose window is gone.
 
-**A hold.** In trunk mode, a held deliverable keeps the main checkout on its branch, so no other deliverable can start. The hold ends the run: record it with `Review: yes`, and go to *The end*. With `in_place` off, a hold holds only its own deliverable and the stories that wait on it. Record it with `Review: yes`, and continue with the other deliverables.
+**A hold.** In the main checkout, a held deliverable keeps the checkout on its branch, so no other deliverable can start. The hold ends the run: record it with `Review: yes`, and go to *The end*. In worktrees, a hold holds only its own deliverable and the stories that wait on it. Record it with `Review: yes`, and continue with the other deliverables.
 
 **A check that fails after a land ends the run.** The code is already on the local default branch, and each later land rebases onto it. Start and plan nothing more. A run in flight whose suite fails after its rebase asks, as for any red suite. Record the failure with `Review: yes`, and go to *The end* when no run is open.
 
@@ -247,7 +250,7 @@ An ask whose next step cannot be undone is a hold. Do not push, and do not appro
 The run ends when one of these is true:
 
 - `feature next` gives nothing to start, plan or approve, and no run is open.
-- A hold in trunk mode, or a failed check after a land, ended the run, and no run is open.
+- A hold in the main checkout, or a failed check after a land, ended the run, and no run is open.
 
 Then:
 

@@ -10,8 +10,8 @@
 #
 # Usage:
 #   deliver.sh [PLAN] [--wave N] [--only id[,id...]] [--wave-size N] [--gears] [--unattended]
-#              [--in-place|--worktree] [--integrate|--no-integrate]
-#              [--mode session|window] [--orchestrator NAME] [--dry-run]
+#              [--delivery team|trunk] [--mode session|window] [--orchestrator NAME]
+#              [--dry-run]
 #   deliver.sh [PLAN] --mark
 #
 #   PLAN          path to plan.yaml (auto-discovered under tasks/ if a single one exists)
@@ -28,14 +28,13 @@
 #                 blast_radius (--gears has no effect), turn off each pause of implement,
 #                 and start each agent with unattended.yaml, in auto mode, so that no
 #                 permission prompt stops it.
-#   --in-place --integrate
-#                 the flags of implement, resolved as implement resolves them (the request,
-#                 then tasks/clerk.json, then tasks/.environment). With integrate on, each
-#                 run lands on the local default branch when it ends, and nothing is pushed.
-#                 With in_place on too (trunk mode), each deliverable runs in the main
-#                 checkout, one at a time. Otherwise each deliverable runs in a worktree of
-#                 its own. With integrate off, each one stays on its branch for a pull
-#                 request, and in_place alone changes nothing.
+#   --delivery    team (the default): each deliverable stays on its branch for a pull
+#                 request. trunk: each run lands on the local default branch when it ends,
+#                 and nothing is pushed. Resolved as implement resolves its flags: this
+#                 option, then "delivery" in tasks/clerk.json, then tasks/.environment.
+#                 Each deliverable runs in a worktree of its own. With trunk, a repo that
+#                 sets in_place runs each one in the main checkout, one at a time. The
+#                 driver passes implement the flags of the mode.
 #   --mode        workmux target mode (default: window, falls back to session
 #                 when not running inside tmux)
 #   --orchestrator NAME
@@ -54,8 +53,8 @@
 #
 # Ready = status pending AND either (base is the default branch and every
 # depends_on deliverable is merged) OR (base is a sibling deliverable whose run finished:
-# `clerk story` reads its task record as archived, or reports it merged). With integrate
-# on, every base counts as the default branch, because a finished run deletes its branch.
+# `clerk story` reads its task record as archived, or reports it merged). With trunk
+# delivery, every base counts as the default branch, because a finished run deletes its branch.
 # A ready deliverable is launched and its status set to running. Before launching,
 # running/in-review deliverables that `clerk story` reports as merged are advanced to
 # merged, so the next wave unlocks, and the window of each merged deliverable is closed.
@@ -78,11 +77,14 @@ MARK=0
 ORCHESTRATOR=""
 UNATTENDED=0
 PLAN=""
-MODE_FLAGS=""
+DELIVERY=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --in-place|--worktree|--integrate|--no-integrate) MODE_FLAGS="${MODE_FLAGS:+$MODE_FLAGS }$1"; shift ;;
+    --delivery)  DELIVERY="${2:?--delivery takes team or trunk}"; shift 2 ;;
+    --delivery=*) DELIVERY="${1#--delivery=}"; shift ;;
+    --in-place|--worktree|--integrate|--no-integrate)
+      die "$1 is a flag of implement; the driver takes --delivery team|trunk, and reads in_place from the repo settings" ;;
     --wave)      WAVE="$2"; shift 2 ;;
     --only)      ONLY="$2"; shift 2 ;;
     --wave-size) WAVE_SIZE="$2"; shift 2 ;;
@@ -93,7 +95,7 @@ while [ $# -gt 0 ]; do
     --orchestrator) ORCHESTRATOR="$2"; shift 2 ;;
     --dry-run)   DRY=1; shift ;;
     --mark)      MARK=1; shift ;;
-    -h|--help)   sed -n '2,54p' "$0"; exit 0 ;;
+    -h|--help)   sed -n '2,53p' "$0"; exit 0 ;;
     --*)         die "unknown option: $1" ;;
     *)           PLAN="$1"; shift ;;
   esac
@@ -192,38 +194,47 @@ git fetch --quiet origin "$DEFAULT" 2>/dev/null || true
 
 PREPARE=""
 if command -v clerk >/dev/null 2>&1; then
-  PREPARE=$(clerk prepare --request "$MODE_FLAGS" 2>/dev/null) || PREPARE=""
+  PREPARE=$(clerk prepare --request "${DELIVERY:+--delivery $DELIVERY}" 2>/dev/null) || PREPARE=""
 fi
 prepared() { jq -r "$1 | select(. != null) | tostring" <<<"$PREPARE" 2>/dev/null || true; }
-IN_PLACE=$(prepared .flags.in_place)
-INTEGRATE=$(prepared .flags.integrate)
+REQUESTED=$DELIVERY
+DELIVERY=$(prepared .delivery)
+DELIVERY_SOURCE=$(prepared .delivery_source)
+if [ -z "$DELIVERY" ]; then
+  [ -z "$REQUESTED" ] || die "--delivery needs clerk prepare to resolve it, and it gave no answer"
+  DELIVERY=team
+  DELIVERY_SOURCE=default
+fi
 TRUNK=0
-LAND=0
+IN_PLACE=0
 MAIN_CHECKOUT=$(cd "$(git rev-parse --path-format=absolute --git-common-dir)/.." && pwd -P)
-if [ "$INTEGRATE" = true ]; then
-  LAND=1
-  if [ "$IN_PLACE" = true ]; then
+case "$DELIVERY" in
+  trunk)
     TRUNK=1
-    say "trunk mode: in_place from $(prepared .flag_sources.in_place), integrate from $(prepared .flag_sources.integrate)"
-  else
-    say "integrate from $(prepared .flag_sources.integrate): each deliverable runs in a worktree of its own and lands on $DEFAULT when its run ends"
-    main_branch=$(git -C "$MAIN_CHECKOUT" symbolic-ref --quiet --short HEAD 2>/dev/null || true)
-    [ "$main_branch" = "$DEFAULT" ] ||
-      say "warning: the main checkout is on ${main_branch:-a detached HEAD}, and each run lands on $DEFAULT there — the land step holds each run until the main checkout is back on $DEFAULT"
-  fi
-elif [ "$IN_PLACE" = true ]; then
-  say "team mode: in_place from $(prepared .flag_sources.in_place) changes nothing without integrate, so each deliverable runs in a worktree of its own"
-elif [ -n "$MODE_FLAGS" ] && [ -z "$PREPARE" ]; then
-  die "$MODE_FLAGS needs clerk prepare to resolve the mode, and it gave no answer"
-fi
+    if [ "$(prepared .flags.in_place)" = true ]; then
+      IN_PLACE=1
+      say "delivery: trunk from $DELIVERY_SOURCE, with in_place from $(prepared .flag_sources.in_place): each deliverable runs in the main checkout, one at a time, and lands on $DEFAULT when its run ends. Each run gets /implement --in-place --integrate"
+    else
+      say "delivery: trunk from $DELIVERY_SOURCE: each deliverable runs in a worktree of its own and lands on $DEFAULT when its run ends. Each run gets /implement --in-place --integrate"
+      main_branch=$(git -C "$MAIN_CHECKOUT" symbolic-ref --quiet --short HEAD 2>/dev/null || true)
+      [ "$main_branch" = "$DEFAULT" ] ||
+        say "warning: the main checkout is on ${main_branch:-a detached HEAD}, and each run lands on $DEFAULT there — the land step holds each run until the main checkout is back on $DEFAULT"
+    fi ;;
+  team)
+    say "delivery: team from $DELIVERY_SOURCE: each deliverable runs in a worktree of its own and stays on its branch for a pull request. Each run gets /implement --in-place --no-integrate"
+    [ "$(prepared .flags.in_place)" != true ] ||
+      say "in_place from $(prepared .flag_sources.in_place) changes nothing in team delivery, so each deliverable still runs in a worktree of its own" ;;
+  *)
+    die "delivery '$DELIVERY' from $DELIVERY_SOURCE is not a mode; the modes are team and trunk" ;;
+esac
 
-if [ "$TRUNK" -eq 1 ]; then
+if [ "$IN_PLACE" -eq 1 ]; then
   [ "$(cd "$MAIN_ROOT" && pwd -P)" = "$MAIN_CHECKOUT" ] ||
-    die "trunk mode runs each deliverable in the main checkout; run the driver there, not in a worktree"
+    die "with in_place, trunk delivery runs each deliverable in the main checkout; run the driver there, not in a worktree"
   PARENT=${PARENT:-$(tmux display-message -p '#{session_name}' 2>/dev/null || true)}
-  [ -n "$PARENT" ] || [ "$DRY" -eq 1 ] || die "trunk mode opens each run in a tmux window; run the driver inside tmux"
+  [ -n "$PARENT" ] || [ "$DRY" -eq 1 ] || die "with in_place, trunk delivery opens each run in a tmux window; run the driver inside tmux"
 fi
-if [ "$LAND" -eq 1 ]; then
+if [ "$TRUNK" -eq 1 ]; then
   # A run does not start or land with uncommitted changes, and the orchestrator writes this
   # file in the main checkout, where each run lands.
   if [ "$(prepared .tasks_tracked)" = true ]; then
@@ -243,11 +254,11 @@ fi
 status_of() { yq -r ".deliverables[] | select(.id==\"$1\") | .status" "$PLAN"; }
 branch_of() { yq -r ".deliverables[] | select(.id==\"$1\") | .branch" "$PLAN"; }
 is_deliverable()  { yq -e ".deliverables[] | select(.id==\"$1\")" "$PLAN" >/dev/null 2>&1; }
-# With integrate on, the plan can be a tracked file in the main checkout, and a write to it
-# stops a trunk run and leaves the checkout of each land dirty. `clerk story` gives the
+# With trunk delivery, the plan can be a tracked file in the main checkout, and a write to it
+# stops a run in that checkout and leaves the checkout of each land dirty. `clerk story` gives the
 # state without it.
 set_status() {
-  [ "$LAND" -eq 0 ] || return 0
+  [ "$TRUNK" -eq 0 ] || return 0
   if [ "$DRY" -eq 1 ]; then say "would set $1 -> $2"; return; fi
   yq -i "(.deliverables[] | select(.id==\"$1\").status) = \"$2\"" "$PLAN"
 }
@@ -313,11 +324,11 @@ while IFS='|' read -r id state _ _ handle window _; do
 done <<<"$CLERK_STATE"
 
 # A deliverable's base commit: a sibling deliverable id -> that branch's tip (stacked);
-# otherwise the default/remote branch tip. With integrate on, the local default branch,
+# otherwise the default/remote branch tip. With trunk delivery, the local default branch,
 # because the runs land there and nothing pushes it.
 base_commit() {
   local base="$1"
-  if [ "$LAND" -eq 1 ]; then
+  if [ "$TRUNK" -eq 1 ]; then
     git rev-parse --verify "refs/heads/$DEFAULT^{commit}"
   elif is_deliverable "$base"; then
     git rev-parse --verify "$(branch_of "$base")^{commit}"
@@ -330,7 +341,7 @@ base_commit() {
 # Ready to launch now?
 ready() {
   local base="$1" deps="$2"
-  if [ "$LAND" -eq 0 ] && is_deliverable "$base"; then
+  if [ "$TRUNK" -eq 0 ] && is_deliverable "$base"; then
     # stacked: the prerequisite's run must have finished. Its first commit is not enough: a
     # branch taken from it leaves out the tasks that it has not built yet, and the audit can
     # still rewrite its commits under the dependent. `clerk land` archives the task record
@@ -376,14 +387,14 @@ agent_running_in() {
     awk -v w="$wt" '$0 == w || index($0, w "/") == 1 { found = 1 } END { exit !found }'
 }
 
-# A trunk run sits in the main checkout beside the orchestrator, and the land of a run in a
+# A run in the main checkout sits beside the orchestrator, and the land of a run in a
 # worktree removes that worktree, so the path of a pane cannot name either run.
 run_pane_of() {
   tmux list-panes -a -F '#{pane_id}|#{@deliverable}' 2>/dev/null | awk -F'|' -v h="$1" '$2 == h { print $1; exit }' || true
 }
 CURRENT_BRANCH=$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)
 
-if [ "$LAND" -eq 1 ]; then
+if [ "$TRUNK" -eq 1 ]; then
   while IFS='|' read -r id state _ _ handle _ _; do
     [ "$state" = merged ] || continue
     pane=$(run_pane_of "$handle")
@@ -407,7 +418,7 @@ while IFS='|' read -r id branch base wave deps tasks status certainty blast; do
   handle=$(clerk_handle_of "$id")
   [ -n "$handle" ] || handle="$STORY_SLUG-$id"
   resume=""
-  case "$TRUNK:$cs" in
+  case "$IN_PLACE:$cs" in
     *:awaiting-merge|*:merged)
       where=$(clerk_where_of "$id")
       say "skip: $id is already $cs${where:+ at $where} — the plan still says pending, clerk is right"
@@ -483,14 +494,14 @@ while IFS='|' read -r id branch base wave deps tasks status certainty blast; do
   tasks_abs="$MAIN_ROOT/$tasks"
   [ -f "$tasks_abs" ] || die "deliverable $id: task file missing: $tasks_abs"
 
-  if [ "$TRUNK" -eq 1 ]; then
+  if [ "$IN_PLACE" -eq 1 ]; then
     if [ "$chosen" -ge 1 ]; then
-      say "defer: $id is ready, but trunk mode runs one deliverable at a time"
+      say "defer: $id is ready, but in the main checkout the driver runs one deliverable at a time"
       deferred=$((deferred + 1))
       continue
     fi
     if [ "$CURRENT_BRANCH" != "$DEFAULT" ] && [ "$CURRENT_BRANCH" != "$branch" ]; then
-      say "blocked: the main checkout is on ${CURRENT_BRANCH:-a detached HEAD}, not $DEFAULT — trunk mode starts $id when it is back on $DEFAULT"
+      say "blocked: the main checkout is on ${CURRENT_BRANCH:-a detached HEAD}, not $DEFAULT — the driver starts $id when it is back on $DEFAULT"
       waiting=$((waiting + 1))
       break
     fi
@@ -551,7 +562,7 @@ while IFS='|' read -r id branch base wave deps tasks status certainty blast; do
   # The orchestrator's name because a session is named after its folder, and the main
   # checkout often holds several sessions: a deliverable that searched for it could pick
   # the wrong one.
-  if [ "$LAND" -eq 1 ]; then
+  if [ "$TRUNK" -eq 1 ]; then
     flags="--in-place --integrate"
     end="land it on $DEFAULT when it is done"
   else
@@ -575,7 +586,7 @@ while IFS='|' read -r id branch base wave deps tasks status certainty blast; do
   fi
 
   chosen=$((chosen + 1))
-  [ "$LAND" -eq 0 ] || base=$DEFAULT
+  [ "$TRUNK" -eq 0 ] || base=$DEFAULT
   say "launch: $id  branch=$branch  base=$base@${bc%${bc#??????????}}  handle=$handle  certainty=$certainty  blast=$blast"
   # `open` for a worktree that already exists, `add` for one that does not. `add` on an
   # existing worktree would make a second, and `open` on a missing one has nothing to open.
@@ -591,7 +602,7 @@ while IFS='|' read -r id branch base wave deps tasks status certainty blast; do
   if [ "$DRY" -eq 1 ]; then
     printf '  workmux'; printf ' %q' "$@"; printf '\n'
     printf '  tmux kill-pane -a -t %q\n' "$pane_target"
-    [ "$LAND" -eq 0 ] || printf '  tmux set-option -p -t %q @deliverable %q\n' "$pane_target" "$handle"
+    [ "$TRUNK" -eq 0 ] || printf '  tmux set-option -p -t %q @deliverable %q\n' "$pane_target" "$handle"
     set_status "$id" running
     launched_handles="$launched_handles $handle"
   else
@@ -599,7 +610,7 @@ while IFS='|' read -r id branch base wave deps tasks status certainty blast; do
     # worktree list and then rejects --name as multi-worktree generation.
     if workmux "$@" </dev/null; then
       tmux kill-pane -a -t "$pane_target" 2>/dev/null || true
-      [ "$LAND" -eq 0 ] || tmux set-option -p -t "$pane_target" @deliverable "$handle" 2>/dev/null || true
+      [ "$TRUNK" -eq 0 ] || tmux set-option -p -t "$pane_target" @deliverable "$handle" 2>/dev/null || true
       set_status "$id" running
       launched=$((launched + 1))
       launched_handles="$launched_handles $handle"
@@ -609,10 +620,10 @@ while IFS='|' read -r id branch base wave deps tasks status certainty blast; do
   fi
 done < <(yq -r '.deliverables[] | [.id, .branch, .base, (.wave | tostring), (.depends_on | join(",")), .tasks, .status, (.certainty // "unassessed"), (.blast_radius // "unassessed")] | join("|")' "$PLAN")
 
-if [ "$LAND" -eq 1 ]; then
+if [ "$TRUNK" -eq 1 ]; then
   say "done: $launched launched, $waiting waiting. Each run lands on $DEFAULT when it ends; nothing is pushed"
-  if [ "$deferred" -gt 0 ] && [ "$TRUNK" -eq 1 ]; then
-    say "$deferred deferred, because trunk mode runs one deliverable at a time — run this again after the run lands"
+  if [ "$deferred" -gt 0 ] && [ "$IN_PLACE" -eq 1 ]; then
+    say "$deferred deferred, because in the main checkout the driver runs one deliverable at a time — run this again after the run lands"
   elif [ "$deferred" -gt 0 ]; then
     say "$deferred deferred by --wave-size $WAVE_SIZE — run this again after a run lands"
   fi
@@ -632,8 +643,8 @@ fi
 # goes idle, which happens between turns, while a workflow of its own runs, and
 # after a crash that committed nothing. Verify commits and the task file's
 # checkboxes on wake before calling a deliverable deliverable.
-if [ -n "$launched_handles" ] && [ "$LAND" -eq 1 ]; then
-  say "watch window$launched_handles with the loop in the Runs that land section of the deliver-story skill"
+if [ -n "$launched_handles" ] && [ "$TRUNK" -eq 1 ]; then
+  say "watch window$launched_handles with the loop in the Trunk delivery section of the deliver-story skill"
 elif [ -n "$launched_handles" ]; then
   say "wake when a deliverable goes idle (run in the background, then verify):"
   printf '  workmux wait%s --any --status done --timeout 5400\n' "$launched_handles"

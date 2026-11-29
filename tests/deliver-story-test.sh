@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests for the mark that the deliver-story driver puts on the tmux pane that orchestrates a
 # plan, for the prompt that it launches a deliverable with, for when a stacked deliverable
-# is ready, for trunk mode, and for runs in worktrees that land. tmux, workmux and clerk are stubs on PATH; the tmux stub keeps
+# is ready, and for the two delivery modes. tmux, workmux and clerk are stubs on PATH; the tmux stub keeps
 # the pane option in a file, so no tmux server is needed, and the clerk stub prints the story
 # and the prepared facts from files. Run with:
 # tests/deliver-story-test.sh
@@ -33,7 +33,7 @@ printf '#!/usr/bin/env bash\necho "[]"\n' > "$STUBS/workmux"
 cat > "$STUBS/clerk" <<'EOF'
 #!/usr/bin/env bash
 case "$1" in
-  prepare) cat "$STUBS/prepare.json" 2>/dev/null || echo "{}" ;;
+  prepare) printf '%s\n' "$*" >> "$STUBS/prepare_args"; cat "$STUBS/prepare.json" 2>/dev/null || echo "{}" ;;
   *)       cat "$STUBS/story.json" 2>/dev/null || echo "[]" ;;
 esac
 EOF
@@ -186,10 +186,10 @@ eq "and starts the agent with the unattended workmux config" 1 \
    "$(pass --unattended | grep -e 'add age-8-risky' | grep -c -e '--config [^ ]*/deliver-story/unattended.yaml$')"
 eq "without --unattended, the launch ends with the prompt" 1 "$(pass | grep -e 'add age-8-risky' | grep -c -F 'for\ review\)')"
 
-printf '\ndeliver-story driver — trunk mode\n'
+printf '\ndeliver-story driver — trunk delivery in a repo that sets in_place\n'
 
-prepared() {  # in_place integrate tasks_tracked
-  printf '{"flags":{"in_place":%s,"integrate":%s},"flag_sources":{"in_place":"tasks/clerk.json","integrate":"request"},"tasks_tracked":%s}' \
+prepared() {  # delivery in_place tasks_tracked
+  printf '{"delivery":"%s","delivery_source":"request","flags":{"in_place":%s},"flag_sources":{"in_place":"tasks/clerk.json"},"tasks_tracked":%s}' \
     "$1" "$2" "${3:-false}" > "$STUBS/prepare.json"
 }
 story_is() {  # one|two state, each as id:state
@@ -226,10 +226,10 @@ deliverables:
 EOF
 trunk() { (cd "${IN:-$R5}" && PATH="$STUBS:$PATH" bash "$DRIVER" tasks/age-7-seven/plan.yaml "$@" 2>&1); }
 
-prepared true true
+prepared trunk true
 story_is one:ready two:blocked
-eq "with in_place and integrate on, the driver names trunk mode and what set each flag" 1 \
-   "$(trunk --dry-run | grep -c '^deliver-story: trunk mode: in_place from tasks/clerk.json, integrate from request')"
+eq "trunk delivery with in_place names the mode, its source, and the source of in_place" 1 \
+   "$(trunk --dry-run | grep -c '^deliver-story: delivery: trunk from request, with in_place from tasks/clerk.json: each deliverable runs in the main checkout, one at a time')"
 eq "a trunk launch opens a tmux window in the main checkout and makes no worktree" "1 0" \
    "$(trunk --dry-run | grep -c -e "^  tmux new-window -d -t Work: -c $R5 -n age-7-one ") $(trunk --dry-run | grep -c -e 'workmux add')"
 eq "the run lands on the default branch: its prompt carries --in-place --integrate" 1 \
@@ -237,18 +237,20 @@ eq "the run lands on the default branch: its prompt carries --in-place --integra
 eq "a new deliverable gets its branch from the default branch" 1 "$(trunk --dry-run | grep -c -x '  git switch -q -c age-7-one')"
 yq -i '(.deliverables[] | select(.id == "one").status) = "running"' "$R5/tasks/age-7-seven/plan.yaml"
 story_is one:merged two:ready
-prepared false false
+prepared team false
 eq "team mode writes a merge into the plan" 1 "$(trunk --dry-run | grep -c '^deliver-story: would set one -> merged')"
-prepared true true
-eq "trunk mode writes no status into the plan" 0 "$(trunk --dry-run | grep -c 'would set')"
+prepared trunk true
+eq "trunk delivery writes no status into the plan" 0 "$(trunk --dry-run | grep -c 'would set')"
 yq -i '(.deliverables[] | select(.id == "one").status) = "pending"' "$R5/tasks/age-7-seven/plan.yaml"
 story_is one:ready two:blocked
 
-prepared true false
-eq "with in_place alone, the driver stays in team mode and says so" "1 1" \
-   "$(trunk --dry-run | grep -c '^deliver-story: team mode: in_place from tasks/clerk.json changes nothing without integrate') $(trunk --dry-run | grep -c -e 'workmux add age-7-one')"
+prepared team true
+eq "in team delivery, in_place changes nothing, and the driver says so" "1 1" \
+   "$(trunk --dry-run | grep -c '^deliver-story: in_place from tasks/clerk.json changes nothing in team delivery') $(trunk --dry-run | grep -c -e 'workmux add age-7-one')"
+eq "team delivery names the mode and the flags that each run gets" 1 \
+   "$(trunk --dry-run | grep -c '^deliver-story: delivery: team from request: .* Each run gets /implement --in-place --no-integrate$')"
 
-prepared true true
+prepared trunk true
 story_is one:merged two:ready
 eq "a prerequisite that clerk reports merged lets its dependent start, with no status in the plan" 1 \
    "$(trunk --dry-run | grep -c '^deliver-story: launch: two')"
@@ -257,7 +259,7 @@ eq "and a base that names a sibling counts as the default branch, because the la
 
 sed -i.bak 's/base: one/base: main/; s/depends_on: \[one\]/depends_on: []/' "$R5/tasks/age-7-seven/plan.yaml"
 story_is one:ready two:ready
-eq "two ready deliverables: trunk mode starts one and defers the other" "1 1" \
+eq "two ready deliverables: in the main checkout, the driver starts one and defers the other" "1 1" \
    "$(trunk --dry-run | grep -c '^deliver-story: launch: ') $(trunk --dry-run | grep -c '^deliver-story: defer: two')"
 
 git -C "$R5" checkout -q -b someone-else
@@ -296,7 +298,7 @@ eq "opens the window of the run in the main checkout" 1 "$(grep -c -e "^tmux new
 eq "and marks its pane with the handle of the deliverable" 1 "$(grep -c -x 'tmux set-option -p -t %99 @deliverable age-7-one' "$STUBS/log")"
 git -C "$R5" checkout -q main
 
-prepared true true true
+prepared trunk true true
 story_is one:ready two:ready
 trunk --only one >/dev/null
 git -C "$R5" checkout -q main
@@ -305,14 +307,14 @@ trunk --only one >/dev/null
 git -C "$R5" checkout -q main
 eq "and only once" 1 "$(grep -c -x '/tasks/\*\*/decisions.md' "$R5/.git/info/exclude")"
 
-prepared true true
+prepared trunk true
 git -C "$R5" worktree add -q -b elsewhere "$R5/.worktrees/elsewhere" 2>/dev/null
 mkdir -p "$R5/.worktrees/elsewhere/tasks"
 cp -R "$R5/tasks/age-7-seven" "$R5/.worktrees/elsewhere/tasks/"
-eq "trunk mode refuses to run from a worktree" 1 \
-   "$(IN="$R5/.worktrees/elsewhere" trunk --dry-run | grep -c 'trunk mode runs each deliverable in the main checkout')"
+eq "with in_place, trunk delivery refuses to run from a worktree" 1 \
+   "$(IN="$R5/.worktrees/elsewhere" trunk --dry-run | grep -c 'trunk delivery runs each deliverable in the main checkout')"
 
-printf '\ndeliver-story driver — integrate without in_place: runs in worktrees that land\n'
+printf '\ndeliver-story driver — trunk delivery: runs in worktrees that land\n'
 
 R6=$(repo age-7-seven)
 printf 'tasks/\n' >> "$R6/.git/info/exclude"
@@ -352,10 +354,10 @@ LOCAL=$(git -C "$R6" rev-parse main)
 land() { (cd "$R6" && PATH="$STUBS:$PATH" bash "$DRIVER" tasks/age-7-seven/plan.yaml "$@" 2>&1); }
 add_line() { land --dry-run | grep -e "workmux add age-7-$1 "; }
 
-prepared false true
+prepared trunk false
 story_is one:ready two:blocked three:ready
-eq "with integrate alone, the driver says that each deliverable runs in a worktree and lands" 1 \
-   "$(land --dry-run | grep -c '^deliver-story: integrate from request: each deliverable runs in a worktree of its own and lands on main when its run ends')"
+eq "trunk delivery says that each deliverable runs in a worktree and lands" 1 \
+   "$(land --dry-run | grep -c '^deliver-story: delivery: trunk from request: each deliverable runs in a worktree of its own and lands on main when its run ends')"
 eq "each ready deliverable gets a worktree, and none opens in the main checkout" "2 0" \
    "$(land --dry-run | grep -c -e '^  workmux add ') $(land --dry-run | grep -c -e 'new-window')"
 eq "the prompt carries --in-place --integrate, and says to land on the default branch" 1 \
@@ -393,10 +395,23 @@ eq "a main checkout on another branch gives a warning, and the runs still start"
 git -C "$R6" checkout -q main
 
 rm -f "$STUBS/log"
-prepared false true true
+prepared trunk false true
 land --only one >/dev/null
 eq "a launch marks the pane of the run" 1 "$(grep -c -x 'tmux set-option -p -t Work:age-7-one.{top-left} @deliverable age-7-one' "$STUBS/log")"
 eq "with a tracked tasks/, decisions.md is excluded from git in this clone" 1 "$(grep -c -x '/tasks/\*\*/decisions.md' "$R6/.git/info/exclude")"
+
+printf '\ndeliver-story driver — the delivery mode\n'
+
+prepared trunk false
+rm -f "$STUBS/prepare_args"
+land --dry-run --delivery trunk >/dev/null
+eq "--delivery reaches clerk prepare, which resolves it with the repo settings" 1 \
+   "$(grep -c -x -e 'prepare --request --delivery trunk' "$STUBS/prepare_args")"
+eq "a flag of implement is refused, and the message names --delivery" "1 1" \
+   "$(land --dry-run --integrate | grep -c 'is a flag of implement; the driver takes --delivery team|trunk') $(land --dry-run --in-place | grep -c 'is a flag of implement')"
+printf '{"delivery":"trnuk","delivery_source":"tasks/clerk.json","flags":{"in_place":false},"flag_sources":{}}' > "$STUBS/prepare.json"
+eq "a value that is not a mode is refused, with the place that set it" "1 0" \
+   "$(land --dry-run | grep -c "delivery 'trnuk' from tasks/clerk.json is not a mode") $(land --dry-run | grep -c '^deliver-story: launch:')"
 
 rm -rf "$STUBS"
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"

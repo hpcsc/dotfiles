@@ -44,7 +44,8 @@
 #   --mark        only mark this tmux pane as the orchestrator of the plan, and exit.
 #                 Every run that is not a dry run marks it too. tmux-deliverables reads
 #                 the mark to show the orchestrator of each story. A window that
-#                 orchestrates one plan is named <ticket>-orchestrator.
+#                 orchestrates one plan is named <prefix>-orchestrator. The prefix is
+#                 the ticket, else the story ID in story_id, else the story slug.
 #
 # The plan's certainty and blast_radius are reported on every launch line regardless of
 # --gears. The flag decides whether the driver acts on them, never whether they are
@@ -151,7 +152,11 @@ mark_orchestrator() {
   tmux set-option -p -t "$TMUX_PANE" @orchestrates "${have:+$have:}$plan" 2>/dev/null || true
 }
 
-# A window that orchestrates one plan takes the name <ticket>-orchestrator, beside the
+prefix_of() {
+  yq -r '[.ticket, (.story_id // "" | sub(".*/"; "")), .story_slug] | map(select(. != null and . != "")) | (.[0] // "") | downcase' "$1" 2>/dev/null
+}
+
+# A window that orchestrates one plan takes the name <prefix>-orchestrator, beside the
 # windows of its deliverables. workmux finds the window of a worktree by its name, so a
 # window in a worktree keeps its name.
 name_orchestrator_window() {
@@ -167,7 +172,7 @@ name_orchestrator_window() {
         *-orchestrator) tmux set-option -w -t "$TMUX_PANE" automatic-rename on 2>/dev/null || true ;;
       esac ;;
     *)
-      prefix=$(yq -r '(.ticket // .story_slug // "") | downcase' "$plans" 2>/dev/null)
+      prefix=$(prefix_of "$plans")
       [ -z "$prefix" ] || tmux rename-window -t "$TMUX_PANE" "$prefix-orchestrator" 2>/dev/null || true ;;
   esac
 }
@@ -185,6 +190,7 @@ fi
 MAIN_ROOT=$(git rev-parse --show-toplevel) || die "not in a git repo"
 STORY_SLUG=$(yq -r '.story_slug // ""' "$PLAN")
 [ -n "$STORY_SLUG" ] || die "plan has no story_slug: $PLAN"
+PREFIX=$(prefix_of "$PLAN")
 
 # Default branch: origin/HEAD, then a local main/master.
 DEFAULT=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##' || true)
@@ -416,7 +422,7 @@ while IFS='|' read -r id branch base wave deps tasks status certainty blast; do
 
   cs=$(clerk_state_of "$id")
   handle=$(clerk_handle_of "$id")
-  [ -n "$handle" ] || handle="$STORY_SLUG-$id"
+  [ -n "$handle" ] || handle="$PREFIX-$id"
   resume=""
   case "$IN_PLACE:$cs" in
     *:awaiting-merge|*:merged)

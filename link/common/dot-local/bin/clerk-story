@@ -322,6 +322,13 @@ def landed_through(pr, branch):
     return git_ok("merge-base", "--is-ancestor", branch, pr["head"])
 
 
+def handle_prefix(doc):
+    """The story slug comes last: it is the title of the story as a sentence, which is too
+    long for the name of a tmux window."""
+    story_id = (doc.get("story_id") or "").rsplit("/", 1)[-1]
+    return (doc.get("ticket") or story_id or doc.get("story_slug") or "").lower()
+
+
 def describe(deliverable, tasks_home, ref, checkout, branches, prefix):
     d = deliverable
     did = d.get("id") or ""
@@ -503,7 +510,7 @@ def stories_of(plans, checkout, tasks_home, ref):
         docs = list(pool.map(lambda p: load_story(p, tasks_home, runs, branches), plans))
         started = []
         for doc in docs:
-            prefix = (doc.get("ticket") or doc.get("story_slug") or "").lower()
+            prefix = handle_prefix(doc)
             siblings = doc.get("deliverables") or []
             started.append([pool.submit(describe, d, tasks_home, ref, checkout, branches, prefix)
                             for d in siblings if d.get("id")])

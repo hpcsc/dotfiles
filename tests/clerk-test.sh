@@ -1541,6 +1541,13 @@ eq "a repo with no GitHub origin never asks gh" "no" "$([ -s "$STORY_STUBS/calls
 
 eq "a deliverable with no worktree gets a handle after the ticket, not the long slug" "age-9-one" \
    "$(one "$(GH_OUT=$NO_PR stubbed "$R38" story --no-fetch)" handle)"
+yq -i 'del(.ticket) | .story_id = "gh-pipeline/US-005"' "$R38/tasks/sq/plan.yaml"
+eq "with no ticket, the handle takes the story ID, not the long slug" "us-005-one" \
+   "$(one "$(GH_OUT=$NO_PR stubbed "$R38" story --no-fetch)" handle)"
+yq -i 'del(.story_id)' "$R38/tasks/sq/plan.yaml"
+eq "with no ticket and no story ID, the handle takes the story slug" "sq-a-long-title-one" \
+   "$(one "$(GH_OUT=$NO_PR stubbed "$R38" story --no-fetch)" handle)"
+git -C "$R38" checkout -q -- tasks/sq/plan.yaml
 WT38="$R38/.worktrees/a-handle-made-elsewhere"
 git -C "$R38" worktree add -q "$WT38" sq-one >/dev/null 2>&1
 eq "one with a worktree keeps the name of that worktree" "a-handle-made-elsewhere" \

@@ -91,6 +91,11 @@ eq "with no ticket, the window takes the story slug" "age-1-one-orchestrator" "$
 TMUX_PANE=%7 drive "$R" tasks/age-2-two/plan.yaml --mark
 eq "a second plan gives the window back its automatic name" "tmux set-option -w -t %7 automatic-rename on" "$(cat "$STUBS/log")"
 fresh
+R3=$(repo see-the-waits-of-a-commit)
+printf 'story: S\nstory_slug: see-the-waits-of-a-commit\nstory_id: "gh-pipeline/US-005"\ndeliverables: []\n' > "$R3/tasks/see-the-waits-of-a-commit/plan.yaml"
+TMUX_PANE=%7 drive "$R3" tasks/see-the-waits-of-a-commit/plan.yaml --mark
+eq "with no ticket, the window takes the story ID before the story slug" "us-005-orchestrator" "$(cat "$STUBS/name")"
+fresh
 TMUX_PANE=%7 drive "$R2" tasks/age-5-five/plan.yaml --dry-run
 eq "a dry run renames nothing" "customer-portal" "$(cat "$STUBS/name")"
 
@@ -235,6 +240,12 @@ eq "a trunk launch opens a tmux window in the main checkout and makes no worktre
 eq "the run lands on the default branch: its prompt carries --in-place --integrate" 1 \
    "$(trunk --dry-run | grep -e 'new-window' | grep -c -e 'in-place.*integrate.*land.*it.*on.*main')"
 eq "a new deliverable gets its branch from the default branch" 1 "$(trunk --dry-run | grep -c -x '  git switch -q -c age-7-one')"
+printf '[{"deliverables":[{"id":"one","state":"ready"},{"id":"two","state":"blocked"}]}]' > "$STUBS/story.json"
+yq -i '.story_id = "gh-pipeline/US-005"' "$R5/tasks/age-7-seven/plan.yaml"
+eq "when clerk gives no handle, the window takes the story ID as the prefix" 1 \
+   "$(trunk --dry-run | grep -c -e "^  tmux new-window -d -t Work: -c $R5 -n us-005-one ")"
+yq -i 'del(.story_id)' "$R5/tasks/age-7-seven/plan.yaml"
+story_is one:ready two:blocked
 yq -i '(.deliverables[] | select(.id == "one").status) = "running"' "$R5/tasks/age-7-seven/plan.yaml"
 story_is one:merged two:ready
 prepared team false

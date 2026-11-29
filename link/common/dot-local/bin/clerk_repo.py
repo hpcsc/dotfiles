@@ -655,6 +655,25 @@ def resolve_flags(root, request=""):
     return {"flags": flags, "flag_sources": sources}
 
 
+def resolve_delivery(root, request=""):
+    """(mode, source) for the delivery skills, on the same ladder as the flags. A value that
+    is not a mode comes back as it is, so that the driver refuses it and names its source,
+    and an implement run, which does not read it, still starts."""
+    toks = request_tokens(request)
+    for i, t in enumerate(toks):
+        if t.startswith("--delivery=") and len(t) > len("--delivery="):
+            return t[len("--delivery="):].lower(), "request"
+        if t == "--delivery" and i + 1 < len(toks):
+            return toks[i + 1].lower(), "request"
+    cfg = _json_file(Path(root) / "tasks" / "clerk.json")
+    if isinstance(cfg, dict) and isinstance(cfg.get("delivery"), str) and cfg["delivery"].strip():
+        return cfg["delivery"].strip().lower(), "tasks/clerk.json"
+    v = env_get(Path(root) / "tasks" / ".environment", "delivery")
+    if v:
+        return v.strip().lower(), "tasks/.environment"
+    return "team", "default"
+
+
 # --------------------------------------------------------------------------------
 # Breakdowns: where they live, and which one a command works on
 # --------------------------------------------------------------------------------
@@ -820,4 +839,5 @@ def prepare(cwd=None, request=None, repo=None):
     tc = facts["test_commands"]
     facts["test_command"] = tc.get("default") if isinstance(tc, dict) else None
     facts.update(resolve_flags(root, request))
+    facts["delivery"], facts["delivery_source"] = resolve_delivery(root, request)
     return facts

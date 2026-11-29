@@ -395,6 +395,12 @@ without `--force`, and it tells you `tracked: false` in a repo that gitignores `
 `prepare` reports the result as `flags` and what decided each one as `flag_sources`.
 Unrecognised values read as `false`: a typo must never be what turns integration on.
 
+`delivery` is a setting in the same two files, but it is a mode, not a flag. `/deliver-story`
+and `/deliver-feature` read it: `team`, the default, gives each deliverable a pull request,
+and `trunk` lands each one on the local default branch. A request spells it
+`--delivery trunk`. `prepare` reports it as `delivery`, with `delivery_source`. A value that
+is not a mode comes back as it is, and the driver refuses it. `init` does not write it.
+
 **The request outranks both files, in both directions.** `--worktree`, `--no-integrate`,
 `--no-review-breakdown` and `--no-gears` turn off what a file switched on, which is what makes
 defaulting one on safe to begin with. `land` is the only command that consumes a flag

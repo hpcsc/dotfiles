@@ -222,6 +222,26 @@ eq "and the request still outranks it" "false" \
    "$(run "$RG" prepare --request 'x --no-gears' | jq -r '.flags.gears')"
 
 # --------------------------------------------------------------------------------
+printf '\ndelivery mode\n'
+
+RD=$(new_repo)
+delivery() { run "$RD" prepare "$@" | jq -r '[.delivery, .delivery_source] | join("|")'; }
+eq "with nothing set, the delivery is team" "team|default" "$(delivery)"
+eq "the request sets it" "trunk|request" "$(delivery --request 'deliver it --delivery trunk')"
+eq "also as one word" "trunk|request" "$(delivery --request 'deliver it --delivery=trunk')"
+eq "the word in prose is not the option" "team|default" "$(delivery --request 'fix the delivery of trunk mail')"
+mkdir -p "$RD/tasks"
+printf 'delivery=trunk\n' > "$RD/tasks/.environment"
+eq "tasks/.environment sets it" "trunk|tasks/.environment" "$(delivery)"
+printf '{"delivery": "Team"}\n' > "$RD/tasks/clerk.json"
+eq "tasks/clerk.json outranks tasks/.environment" "team|tasks/clerk.json" "$(delivery)"
+eq "and the request outranks both" "trunk|request" "$(delivery --request 'x --delivery trunk')"
+printf '{"delivery": "trnuk"}\n' > "$RD/tasks/clerk.json"
+eq "a value that is not a mode comes back as it is, for the driver to refuse" "trnuk|tasks/clerk.json" "$(delivery)"
+eq "and it does not stop prepare, which implement also calls" "0" "$(run "$RD" prepare >/dev/null 2>&1; echo $?)"
+rm -rf "$RD"
+
+# --------------------------------------------------------------------------------
 printf '\nlearnings path\n'
 
 R2=$(new_repo)

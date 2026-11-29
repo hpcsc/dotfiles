@@ -197,7 +197,7 @@ For the person, **Prefix + N** opens `tmux-deliverables` (built by `task common:
 - `workmux sidebar` — the same status pinned in tmux.
 - `workmux send <handle> "<text>"` — push a follow-up prompt into any running deliverable. The handle is the `handle` that `clerk story` reports. A long text can arrive cut, so send a message to a deliverable with `SendMessage` (below), and keep `workmux send` for a short line.
 - With `status_format: true` in the workmux config, each deliverable's status icon (🤖 working / 💬 waiting / ✅ done) renders in its tmux window name, so a wave's state is readable straight from the status bar.
-- Each window of a story, its orchestrator window too, gets the colour of the story in the window option `@story_colour`, and the path of its plan in `@story`. The windows of one story share a colour, and a new story takes a colour that no open window has, while one of the five is free. `tmux-story-colour`, which `.tmux.conf` runs after the theme, shows the colour on the name of each window other than the current one.
+- Each window of a story, its orchestrator window too, gets the colour of the story in the window option `@story_colour`, and the path of its plan in `@story`. The windows of one story share a colour, and a new story takes a colour that no open window has, while one of the five is free. `tmux-story-colour`, which `.tmux.conf` runs after the theme, shows the number of each such window as dark text on a block of that colour, the current window too. `tmux-deliverables` shows the name of the story on the same block.
 
 A deliverable sitting at `waiting` is usually blocked on a permission prompt, not thinking — `workmux capture <handle>` shows the pane, and the run makes no progress until it is answered.
 

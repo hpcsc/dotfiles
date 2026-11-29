@@ -152,8 +152,8 @@ mark_orchestrator() {
   tmux set-option -p -t "$TMUX_PANE" @orchestrates "${have:+$have:}$PLAN_ABS" 2>/dev/null || true
 }
 
-# Cyan, orange, pink, green and yellow of the Dracula theme: its purple and red are too
-# dark to read on its status bar.
+# Cyan, orange, pink, green and yellow of the Dracula theme. Its red looks like a failure,
+# and its purple is hard to tell from its pink.
 STORY_COLOURS="#8be9fd #ffb86c #ff79c6 #50fa7b #f1fa8c"
 
 story_colour() {

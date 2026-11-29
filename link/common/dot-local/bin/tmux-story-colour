@@ -1,9 +1,25 @@
 #!/usr/bin/env bash
 set -u
 
-# The current window keeps the colour of the theme: its background is too light for the
-# colours of the stories.
-format=$(tmux show-options -gv window-status-format) || exit 0
-case "$format" in *@story_colour*) exit 0 ;; esac
-coloured='#{?@story_colour,#[fg=#{@story_colour}]#W,#W}'
-tmux set-option -g window-status-format "${format/\#W/$coloured}"
+with_block() {  # format
+  local format=$1 before fg bg block
+  case "$format" in *@story_colour*|"") printf '%s' "$format"; return ;; esac
+  case "$format" in *' #I '*) ;; *) printf '%s' "$format"; return ;; esac
+  before=${format%%" #I "*}
+  fg=$(grep -o 'fg=[^],]*' <<<"$before" | tail -n 1)
+  bg=$(grep -o 'bg=[^],]*' <<<"$before" | tail -n 1)
+  # Inside #{?...}, a comma must be written as #, to stay text.
+  block="#{?@story_colour,#[fg=#282a36#,bg=#{@story_colour}] #I #[${fg:-fg=default}#,${bg:-bg=default}] , #I }"
+  printf '%s' "${format/" #I "/$block}"
+}
+
+for option in window-status-format window-status-current-format; do
+  format=$(tmux show-options -gv "$option") || exit 0
+  tmux set-option -g "$option" "$(with_block "$format")"
+  # workmux gives each of its windows a copy of the format, which a change to the global
+  # format does not reach.
+  for window in $(tmux list-windows -a -F '#{window_id}'); do
+    format=$(tmux show-options -wv -t "$window" "$option" 2>/dev/null)
+    [ -n "$format" ] && tmux set-option -w -t "$window" "$option" "$(with_block "$format")"
+  done
+done

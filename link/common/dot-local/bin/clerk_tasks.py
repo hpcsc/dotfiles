@@ -9,11 +9,11 @@ could disagree.
 
 import json
 import re
-import subprocess
 from pathlib import Path
 
+import clerk_lint
 from clerk_durations import durations
-from clerk_lib import die, emit, git, gitout, plugin_bin
+from clerk_lib import die, emit, git, gitout
 from clerk_repo import Repo, now, run_records_dir, task_record_for, tasks_hint
 
 _TASK_HEADING = re.compile(r"^###\s+Task\s+(\d+):")
@@ -167,20 +167,13 @@ def cmd_finish(n, files, tasks_override=None):
     # not block: hiding a finished task behind a tooling error would be the worse lie.
     refused, steps = {}, []
     lint_state = "clean"
-    lint = plugin_bin("lint")
-    if lint:
-        r = subprocess.run([lint, "--staged", "--json"], capture_output=True, text=True)
-        try:
-            findings = json.loads(r.stdout) if r.stdout.strip() else []
-        except json.JSONDecodeError:
-            findings = []
-        if r.returncode == 1:
-            refused["lint_findings"] = findings
-            steps.append("lint: fix each finding — a defect, not an opinion.")
-        elif r.returncode != 0:
-            lint_state = f"could not run (exit {r.returncode})"
-    else:
-        lint_state = "not installed"
+    try:
+        findings = staged_findings(repo.work_tree or repo.repo_root)
+    except Exception as e:  # noqa: BLE001
+        findings, lint_state = [], f"could not run: {type(e).__name__}: {e}"
+    if findings:
+        refused["lint_findings"] = findings
+        steps.append("lint: fix each finding — a defect, not an opinion.")
 
     # The design is judged after the lint, on the same staged set: a type the planned
     # design does not name is a decision the run must give a reason for, and the reason
@@ -461,3 +454,10 @@ def assessment_findings(side_path, cwd=None):
         rel = str(path)
     found = sorted(check_certainty(root, rel), key=lambda x: (x[0], x[1]))
     return [{"file": f, "line": n, "rule": rule, "message": m} for f, n, rule, m in found]
+
+
+def staged_findings(root):
+    """What `clerk lint --staged` reports: the conventions, and the assessment rule over a staged task record."""
+    files, rng = clerk_lint.files_in(root, staged=True)
+    return clerk_lint.records(clerk_lint.findings(root, files, rng)
+                              + [x for f in files for x in check_certainty(root, f)])

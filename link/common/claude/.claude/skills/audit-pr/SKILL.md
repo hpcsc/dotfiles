@@ -195,7 +195,7 @@ The rung does not change the action. A `blocking` finding with the proof "Not ru
 
 ## Output
 
-Print the findings in the chat, most severe first: `blocking`, then `non-blocking`, then `nit`. Inside each group, put `permanent` before `recoverable` before `reversible`, and `new` before `pre-existing`. Keep at most 15 findings. When you must cut, cut from the bottom.
+Print the findings in the chat, most severe first: `blocking`, then `non-blocking`, then `nit`. Inside each group, put `permanent` before `recoverable` before `reversible`, and `new` before `pre-existing`. Print at most 15 findings in full. When there are more, cut from the bottom, and give each cut finding one line under **Cut by the limit**, so that the reader loses no verified finding.
 
 Use this shape:
 
@@ -219,6 +219,10 @@ Use this shape:
 
 ...
 
+### Cut by the limit
+
+- `<path>:<line>` — **<action>** · <the labels that differ from the default> — <the problem in one sentence>
+
 ### Checks before merge
 
 - <the fact that decides a plausible finding, and how to check it>
@@ -229,7 +233,7 @@ Dropped after verify: <count>.
 - Show only the label values that differ from the defaults. The defaults are `new`, `confirmed` and `reversible`. The action always shows.
 - Give the **Proof** line only to a `blocking` finding. When the proof is a failing test, show the output of the run that names the failed assertion.
 - Add "The PR description lists this limit." to a finding that matches a known limit.
-- Leave out an empty group. Leave out **Checks before merge** when no finding is `plausible`.
+- Leave out an empty group. Leave out **Cut by the limit** when nothing is cut, and **Checks before merge** when no finding is `plausible`.
 - When a finding is `permanent`, or the diff has a migration, an outbound message, a payment or a change to a contract, end with this line: "For the reversibility of the whole change, run `/assess-merge-risk <ref>`." This skill grades what each bug leaves behind, and that skill grades the change.
 
 Write the prose in Simplified Technical English, following `~/.config/ai/guidelines/writing/asd-ste100.md`. Read that file rather than working from memory. Code, identifiers, paths and quoted text stay as they are.

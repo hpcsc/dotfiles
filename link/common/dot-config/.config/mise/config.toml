@@ -43,7 +43,7 @@ node = "26.10.0"
 
 "pipx:tmuxp" = "1.74.0"
 "github:hpcsc/mutants" = { version = "0.11.0", prerelease = true }
-"github:hpcsc/feature-compose" = "0.2.0"
+"github:hpcsc/feature-compose" = "0.3.0"
 
 [settings]
 experimental = true

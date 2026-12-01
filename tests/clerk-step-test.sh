@@ -1855,6 +1855,18 @@ eq "audit stop ends the round and says what it kept and what it lost" "true|revi
 wait "$BG" 2>/dev/null
 eq "the stop is on record as a stop, not as a kill" "runner-stopped" "$(jq -r '.incidents[-1].kind' "$AJ")"
 eq "with nothing running, a stop is refused" "3" "$(rc "$RA" audit stop)"
+
+jq '.rounds += [{n: (.rounds | length + 1), code_tree: "x",
+                 findings_list: [{id: "d1", file: "a.go", severity: "high", nature: "runtime"}]}]' "$AJ" > "$AJ.new" \
+  && /bin/mv -f "$AJ.new" "$AJ"
+: > "$LOG"
+(cd "$RA" && exec env PATH="$FAKE2:$PATH" SLOW=4 "$CLERK" audit run --restart --quiet >/dev/null 2>&1) &
+BG=$!
+landed_fresh
+run "$RA" audit decide --finding d1 --plan "a map" --chosen "a slice" >/dev/null
+wait "$BG" 2>/dev/null
+eq "a decision recorded while a runner drives a round stays in the ledger after the round" "true" \
+   "$(jq -r 'any(.plan_decisions[]?; .finding == "d1") | tostring' "$AJ")"
 rm -rf "$FAKE2"
 
 # --------------------------------------------------------------------------------

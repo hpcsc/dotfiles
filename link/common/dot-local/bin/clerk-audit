@@ -866,6 +866,7 @@ class Runner:
     def save(self):
         with self.lock:
             self.audit.save()
+            self.lv = self.audit.live
 
     def record(self):
         return self.lv.setdefault("runner", {"pid": os.getpid(), "started_at": now()})

@@ -1,3 +1,5 @@
+import copy
+
 from clerk_claim import Claim
 
 
@@ -62,13 +64,30 @@ def mutants_record(live):
             "settled": live.get("clerk_settled")}
 
 
+def _differs(one, other, key):
+    return (key in one) != (key in other) or one.get(key) != other.get(key)
+
+
 class Audit:
     def __init__(self, run):
         self.run = run
         self.data = run.read("audit.json", {"rounds_planned": None, "rounds": [], "accepted": None})
+        self._as_read = copy.deepcopy(self.data)
 
     def save(self):
-        self.run.write("audit.json", self.data)
+        with self.run.locked("audit.json"):
+            self._take_other_writes(self.run.read("audit.json", {}))
+            self.run.write("audit.json", self.data)
+            self._as_read = copy.deepcopy(self.data)
+
+    def _take_other_writes(self, on_disk):
+        for key in set(self.data) | set(self._as_read) | set(on_disk):
+            if _differs(self.data, self._as_read, key) or not _differs(on_disk, self._as_read, key):
+                continue
+            if key in on_disk:
+                self.data[key] = on_disk[key]
+            else:
+                self.data.pop(key, None)
 
     @property
     def rounds(self):

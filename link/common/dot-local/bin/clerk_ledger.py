@@ -11,9 +11,12 @@ signals the step table and the reflection want. `Ctx` is the rest: `clerk prepar
 facts for this tree, resolved once per call, with the run this call belongs to.
 """
 
+import fcntl
 import json
 import os
 import subprocess
+import threading
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -25,6 +28,8 @@ from clerk_repo import Repo, breakdown_side, find_archived, ledger_read, now, pr
 CALLERS = ("ui", "inbound", "outbound", "async", "exported")
 # The request match has its own key in run.json, and the shell suites read it there.
 CLAIM_SECTIONS = {"match-request": "match_request"}
+_FILE_LOCKS = {}
+_FILE_LOCKS_GUARD = threading.Lock()
 
 
 # --------------------------------------------------------------------------------
@@ -87,6 +92,26 @@ class Run:
         self.dir.mkdir(parents=True, exist_ok=True)
         with (self.dir / name).open("a") as fh:
             fh.write(json.dumps(obj) + "\n")
+
+    @contextmanager
+    def locked(self, name):
+        self.dir.mkdir(parents=True, exist_ok=True)
+        path = str(self.dir / f"{name}.lock")
+        with _FILE_LOCKS_GUARD:
+            held = _FILE_LOCKS.setdefault(path, {"in_process": threading.RLock(), "depth": 0, "file": None})
+        # A signal handler runs on the thread that it interrupts, and can save while that thread holds the lock.
+        with held["in_process"]:
+            if held["depth"] == 0:
+                held["file"] = open(path, "a")
+                fcntl.flock(held["file"], fcntl.LOCK_EX)
+            held["depth"] += 1
+            try:
+                yield
+            finally:
+                held["depth"] -= 1
+                if held["depth"] == 0:
+                    held["file"].close()
+                    held["file"] = None
 
     @property
     def meta(self):

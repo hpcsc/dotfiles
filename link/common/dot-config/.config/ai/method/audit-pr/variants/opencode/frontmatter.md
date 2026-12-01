@@ -1,0 +1,4 @@
+---
+name: audit-pr
+description: Audit a pull request, or the current branch, for bugs, and check every finding against the code before it is reported. Reads the PR description first for the author's intent and known limits, scans the diff from six angles, verifies each candidate, and labels each finding by action (blocking, non-blocking, nit), origin (new, pre-existing), confidence (confirmed, plausible) and residue (reversible, recoverable, permanent). Prints a ranked list and posts nothing. Use when asked to audit a PR, to find bugs in a PR, or to decide which findings block a merge.
+---

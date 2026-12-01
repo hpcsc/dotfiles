@@ -39,6 +39,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import clerk_design  # noqa: E402
+from clerk_planned_design import PlannedDesign, load_planned, planned_dirs  # noqa: E402
 from clerk_lib import die, emit, git_ok, gitout, parse, repo, take_verb, usage_if_asked  # noqa: E402
 from clerk_repo import breakdown_side, ledger_read, now, run_section  # noqa: E402
 from clerk_tasks import load_task_record, next_task  # noqa: E402
@@ -81,13 +82,13 @@ def write_view(view, out):
 
 def show_planned(r, rest, out):
     if rest:
-        planned, errors = clerk_design.load_planned(rest[0])
+        planned, errors = load_planned(rest[0])
         if errors:
             emit({"read": False, "errors": errors}, 1)
         title = f"Planned design: {Path(rest[0]).name}"
     else:
         ld = run_dir(r)
-        planned = clerk_design.load_state(ld).get("planned") if ld else None
+        planned = PlannedDesign(ld).planned if ld else None
         if not planned:
             die("no planned design is bound to a run here — name the file: clerk design show --planned <design.yaml>")
         title = f"Planned design: {Path(ld).name}"
@@ -98,15 +99,15 @@ def show_changes(r, out):
     ld = run_dir(r)
     if not ld:
         die("no run is open on this branch — --changes compares the code with the planned design a run bound")
-    state = clerk_design.load_state(ld)
-    planned = state.get("planned")
+    planned_design = PlannedDesign(ld)
+    planned = planned_design.planned
     base = default_base(r)
-    extra = clerk_design.planned_dirs(planned, r.work_tree) if planned else ()
+    extra = planned_dirs(planned, r.work_tree) if planned else ()
     try:
         design = clerk_design.built(r.work_tree, base, None, with_uses=True, extra_dirs=extra)
     except RuntimeError as e:
         die(str(e), 1)
-    view = clerk_design.render_changes(design, planned, state, title=f"Design changes: {Path(ld).name}")
+    view = clerk_design.render_changes(design, planned_design, title=f"Design changes: {Path(ld).name}")
     if not planned:
         view += "\nThe run bound no planned design, so nothing above is compared with one.\n"
     write_view(view, out)
@@ -160,12 +161,9 @@ def cmd_note(argv):
             if not part.strip().isdigit():
                 die(f"--affects takes task numbers, not '{part.strip()}'")
             affects.append(int(part))
-    state = clerk_design.load_state(ld)
-    notes = state.setdefault("notes", [])
-    note = {"id": f"D{len(notes) + 1}", "name": rest[0], "reason": rest[1].strip(), "task": open_task(ld),
-            "affects": affects, "at": now(), "check": None}
-    notes.append(note)
-    clerk_design.save_state(ld, state)
+    planned_design = PlannedDesign(ld)
+    note = planned_design.note(rest[0], rest[1].strip(), open_task(ld), affects, now())
+    planned_design.save()
     return {"recorded": note["id"], "note": note}
 
 
@@ -180,9 +178,9 @@ def cmd_words(argv):
     ld = run_dir(r)
     if not ld:
         die("no run is open on this branch — the words table belongs to a run's design view")
-    state = clerk_design.load_state(ld)
-    state["words"] = text.strip() + "\n"
-    clerk_design.save_state(ld, state)
+    planned_design = PlannedDesign(ld)
+    planned_design.record_words(text.strip() + "\n")
+    planned_design.save()
     return {"recorded": "words", "lines": len(text.strip().splitlines())}
 
 
@@ -194,7 +192,7 @@ def cmd_prompt(argv):
     ld = run_dir(r)
     if not ld:
         die("no run is open on this branch")
-    change = next((n for n in clerk_design.load_state(ld).get("notes") or [] if n["id"] == rest[0]), None)
+    change = PlannedDesign(ld).find_note(rest[0])
     if change is None:
         die(f"no design change {rest[0]} in this run", 1)
     import clerk_audit_panel as panel
@@ -234,11 +232,11 @@ def cmd_corrections(argv):
     except RuntimeError as e:
         die(str(e), 1)
     design.pop("names", None)
-    state = clerk_design.load_state(ld)
+    planned_design = PlannedDesign(ld)
     return {"run": slug, "finished_commit": finished, "head": head, "head_commit": head_sha,
             "commits": (gitout("log", "--format=%h %s", f"{finished}..{head_sha}", cwd=r.work_tree) or "").splitlines(),
             "files": (gitout("diff", "--name-only", finished, head_sha, cwd=r.work_tree) or "").splitlines(),
-            "design": design, "planned": state.get("planned"), "notes": state.get("notes") or []}
+            "design": design, "planned": planned_design.planned, "notes": planned_design.notes}
 
 
 def main(argv):

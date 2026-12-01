@@ -251,6 +251,8 @@ flowchart LR
     auditm["clerk_audit<br/>Audit: rounds, decisions, acceptance; the refute rule"]
     surv["clerk_survivors<br/>Survivors: the mutants that no test kills, and the accepts"]
     mutm["clerk_mutants<br/>runs the mutants tool, and reads the changed lines"]
+    planm["clerk_planned_design<br/>PlannedDesign: the design a run binds, its notes; the design rules"]
+    designm["clerk_design<br/>reads the built design, compares, draws"]
     steps["clerk_steps<br/>the row table, instructions"]
     method["clerk_method<br/>variant and include renderer"]
     panel["clerk_audit_panel<br/>lenses, remits, refuters"]
@@ -265,6 +267,8 @@ flowchart LR
   repo --> claim
   steps --> auditm --> claim
   tasks --> surv --> mutm
+  tasks --> designm --> planm
+  steps --> planm
   audit --> surv
   steps --> method
   steps --> tasks
@@ -295,7 +299,7 @@ flowchart LR
 
 ## The types, and what each one owns
 
-A rule that holds no state is a function. A concept that has a record, and rules over that record, is a type, and the type holds those rules. A reader then finds each rule beside the data that it decides on. A type also earns its place where something must be kept between calls: the answers of one checkout, or a walk in progress. Nine types carry a run between commands, and each owns one thing. The rest are local to one file: a markup renderer, the audit's prompt builder, and an argument parser.
+A rule that holds no state is a function. A concept that has a record, and rules over that record, is a type, and the type holds those rules. A reader then finds each rule beside the data that it decides on. A type also earns its place where something must be kept between calls: the answers of one checkout, or a walk in progress. Ten types carry a run between commands, and each owns one thing. The rest are local to one file: a markup renderer, the audit's prompt builder, and an argument parser.
 
 ```mermaid
 classDiagram
@@ -338,6 +342,14 @@ classDiagram
         +accepted(rows)
         +open_in(root, sources)
     }
+    class PlannedDesign {
+        the design a run binds, and its notes
+        +bind(planned)
+        +note(name, reason)
+        +confirm(note_id)
+        +record_words(table)
+        +findings(design, last)
+    }
     class Ctx {
         what one call resolved
     }
@@ -368,6 +380,7 @@ classDiagram
     Audit ..> Claim : records its acceptance as one
     Runner ..> Audit : records each reply in
     Audit ..> Survivors : refuses an acceptance over open ones
+    PlannedDesign ..> Run : keeps design.json in the folder of
     Ctx ..> facts : resolved by
     Runner *-- Out : contains
     Runner ..> Run : records its round
@@ -384,6 +397,8 @@ classDiagram
 
 **`Survivors`** (clerk_survivors) is the record of the mutants of one run that no test kills: mutants.json, the accepts in mutants-accepted.jsonl, and how each row closed in mutants-closures.jsonl. It merges each run of the mutants tool into the record, and it answers which rows stay open in a set of files. `clerk finish` asks it with `check_finish`, and the audit acceptance asks it with `open_in`. clerk_mutants only runs the tool and reads the changed lines, and it does not know the record.
 
+**`PlannedDesign`** (clerk_planned_design) is the design that a run binds before the build, and the notes that change it: design.json. A note gets a reason when the run records it, and a confirmation when a design check judges it. The design rules are functions beside it, because they hold no state: a type that the plan does not name, a planned type that no task built, and an export that nothing uses. clerk_design reads the built design from the code, compares two built designs, and draws them. It does not know the record.
+
 **`Ctx`** (clerk_ledger) is what one call resolved: the facts from `prepare`, and the run this tree belongs to. `clerk step` passes it to the rows, so each row gets its answers and does not fetch them.
 
 **`Runner`** is the process that drives a walk. There are two. The one in `clerk-run` walks a story's step table. The one in `clerk-audit` walks a round's phases. They share a word on purpose, because they do the same job. Each writes its own record as it goes, so a run that starts again knows what finished before.
@@ -398,7 +413,7 @@ classDiagram
 
 **Progress travels as a record and not as a line.** A later reader needs a cost, a duration, and the name of the agent. Each of those is a field on `Progress`. Never match one back out of the drawn text. clerk rounds that text to the cent, so a turn that costs less than one cent adds nothing to the total. An error message that holds a `$` also reads as a cost.
 
-**Where it lives:** clerk_repo.py: Repo · clerk_ledger.py: Run, Ctx · clerk_claim.py: Claim · clerk_audit.py: Audit · clerk_survivors.py: Survivors · clerk-run, clerk-audit: Runner · clerk_render.py: Out, Progress
+**Where it lives:** clerk_repo.py: Repo · clerk_ledger.py: Run, Ctx · clerk_claim.py: Claim · clerk_audit.py: Audit · clerk_survivors.py: Survivors · clerk_planned_design.py: PlannedDesign · clerk-run, clerk-audit: Runner · clerk_render.py: Out, Progress
 
 **When to change it:** Record a new claim with `Run.record_claim`, and judge it with `Claim.holds_at`. Do not compare a code tree by hand. Add a new fact about the checkout as a `Repo` member. Do not add a plain function that runs git, because `Repo` must be the only thing here that asks git about the repository. Add a new `Progress` kind for anything a walk must report. `clerk watch` then reads it and needs no new prefix.
 

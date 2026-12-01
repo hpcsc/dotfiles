@@ -25,7 +25,7 @@ from clerk_repo import Repo, clear_archive_record, resolve_tasks_arg  # noqa: E4
 from clerk_steps import (ROWS, active_rows, facts_for, file_hash, instructions_for,  # noqa: E402
                          lint_task_record, next_step)
 from clerk_tasks import status_of  # noqa: E402
-import clerk_design  # noqa: E402
+from clerk_planned_design import PlannedDesign, load_planned  # noqa: E402
 
 
 def cmd_start(slug, request, harness):
@@ -105,19 +105,19 @@ def bind_planned_design(ctx, tf, side):
     against it, and nothing else keeps it once the file changes."""
     record = json.loads(Path(side).read_text())
     name = record.get("design_file")
+    planned_design = PlannedDesign(ctx.run.dir)
     if not name:
-        clerk_design.save_state(ctx.run.dir, {**clerk_design.load_state(ctx.run.dir), "planned": None})
+        planned_design.bind_none()
+        planned_design.save()
         return None, None
     path = Path(name) if Path(name).is_absolute() else Path(ctx.prepare.get("tasks_home") or ctx.cwd) / name
     if not path.is_file() and (tf.parent / Path(name).name).is_file():
         path = tf.parent / Path(name).name
-    planned, errors = clerk_design.load_planned(path)
+    planned, errors = load_planned(path)
     if errors:
         emit({"bound": False, "reason": f"the planned design at {path} does not read", "errors": errors}, 1)
-    state = clerk_design.load_state(ctx.run.dir)
-    state.update({"planned": planned, "planned_file": str(path), "bound_at": now()})
-    state.setdefault("notes", [])
-    clerk_design.save_state(ctx.run.dir, state)
+    planned_design.bind(planned, str(path), now())
+    planned_design.save()
     return planned, str(path)
 
 
@@ -135,12 +135,10 @@ def done_design_check(ctx, argv):
     o, rest = parse(argv, {"--fixed": "bool"})
     if len(rest) != 1:
         die("clerk step done design-check <id> [--fixed]")
-    state = clerk_design.load_state(ctx.run.dir)
-    change = next((n for n in state.get("notes") or [] if n["id"] == rest[0]), None)
-    if change is None:
+    planned_design = PlannedDesign(ctx.run.dir)
+    if planned_design.confirm(rest[0], bool(o["--fixed"]), ctx.head_ct, now()) is None:
         die(f"no design change {rest[0]} in this run", 1)
-    change["check"] = {"at": now(), "fixed": bool(o["--fixed"]), "code_tree": ctx.head_ct}
-    clerk_design.save_state(ctx.run.dir, state)
+    planned_design.save()
     return {"done": "design-check", "id": rest[0], "fixed": bool(o["--fixed"])}
 
 

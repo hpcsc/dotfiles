@@ -20,6 +20,7 @@ from pathlib import Path
 from clerk_audit import Audit
 from clerk_lib import CLERK, clerk, die, gitout, worktree_for
 from clerk_method import Renderer
+from clerk_planned_design import PlannedDesign
 from clerk_repo import archive_record, breakdown_side, find_archived
 from clerk_tasks import load_task_record, next_task
 from clerk_verify import verify
@@ -250,12 +251,8 @@ def row_decompose(ctx):
 
 def pending_design_check(ctx, tasks):
     """The first design change whose task is done and that no design check has judged."""
-    import clerk_design
     done = {t["n"] for t in tasks if t.get("done") is True}
-    for change in clerk_design.load_state(ctx.run.dir).get("notes") or []:
-        if change.get("check") is None and (change.get("task") is None or change["task"] in done):
-            return change
-    return None
+    return PlannedDesign(ctx.run.dir).unconfirmed(done)
 
 
 def row_build(ctx):

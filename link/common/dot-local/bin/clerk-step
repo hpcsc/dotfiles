@@ -18,10 +18,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import clerk, copy_untracked_build_files, die, emit, git, gitout, parse, take_verb  # noqa: E402
+from clerk_lib import copy_untracked_build_files, die, emit, git, gitout, parse, take_verb  # noqa: E402
 from clerk_ledger import (CALLERS, Run, build_ctx, detect_harness, now, open_run_summaries,  # noqa: E402
                           run_summary, runs_root, session_id)
-from clerk_repo import Repo, clear_archive_record, resolve_tasks_arg  # noqa: E402
+from clerk_repo import Repo, clear_archive_record, prepare, resolve_tasks_arg  # noqa: E402
 from clerk_steps import (ROWS, active_rows, facts_for, file_hash, instructions_for,  # noqa: E402
                          lint_task_record, next_step)
 from clerk_tasks import status_of  # noqa: E402
@@ -37,9 +37,7 @@ def cmd_start(slug, request, harness):
     common = gitout("rev-parse", "--path-format=absolute", "--git-common-dir", cwd=cwd)
     if not common:
         die("not a git repository")
-    rc, prep, err = clerk("prepare", cwd=cwd)
-    if rc != 0 or not prep:
-        die(f"clerk prepare failed: {err}")
+    prep = prepare(cwd)
     if slug == prep.get("default_branch"):
         die(f"'{slug}' is the default branch; a run needs a branch of its own")
     run = Run(runs_root(common) / slug)

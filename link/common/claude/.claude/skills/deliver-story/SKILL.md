@@ -319,6 +319,13 @@ echo "TIMEOUT commits=${commits:-0} state=${state:-?}"
 
 1. Run `feature landed <plan.yaml> <deliverable id> --no-fetch`. It gives the files of the land, the `range` of its commits on the default branch, and each deliverable in flight, in any plan, that plans to change one of those files. Send the files and the `range` to each one whose session is open, and record them in the `decisions.md` of its story.
 2. Check the land: its tests, `go vet`, and `git status --porcelain`. When the runs build in the main checkout, check it there. When they build in worktrees, other runs can land in the main checkout during the check. So check it in a worktree at the commit after `..` in the `range`, with `git worktree add --detach <folder> <commit>`, and remove that worktree after the check.
+3. When the check passes, close the window of the run. The Claude session of the run stops with its window.
+
+   ```
+   bash "$HOME/.claude/skills/deliver-story/deliver.sh" tasks/<slug>/plan.yaml --close --only <deliverable id>
+   ```
+
+   The driver closes a window only when its agent is done. When it reports `keep`, run the command again later. When the check fails, keep the window open, so that a person can read the run.
 
 **Unattended.** `--unattended` works in trunk mode. The driver starts each agent with the command in `unattended.yaml`, in auto mode. At the heartbeat, read the state of an agent from the pane option `@workmux_pane_status` (🤖 working, 💬 waiting, ✅ done) of the pane that `@deliverable` names, not from `workmux status`. Send `Continue the run: call clerk step.` to the pane with `tmux send-keys -t <pane> -l '<text>'` and then `tmux send-keys -t <pane> Enter`. Each session in the main checkout has the same name, so `SendMessage` cannot find a run there by its name.
 

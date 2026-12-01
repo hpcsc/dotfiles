@@ -162,8 +162,9 @@ When a deliverable lands, in trunk mode, it is on the local default branch:
 
 1. Run `feature landed <plan.yaml> <deliverable id> --no-fetch`, and act on its `affected` list as *Changes across stories* says.
 2. Check the land. When the runs build in the main checkout, check it there. When they build in worktrees, other runs can land in the main checkout during the check. So check it in a worktree at the commit of the land, `git worktree add --detach <folder> <after>`, where `<after>` is the commit after `..` in the `range` of `feature landed`. Remove that worktree after the check.
-3. Say how many commits the local default branch has that `origin` does not. Do not push.
-4. Run `feature next --limit <n>` again, with 1 when the runs build in the main checkout, and start what `start` gives (Step 4). A story whose last deliverable landed makes its dependents `ready`. When `start` is empty, plan what `plan` gives (Step 2) and run the gate (Step 3), in this session. No new run of this skill is necessary, because no person merges anything.
+3. When the verdict of the check passes, close the window of the run with `deliver.sh <plan> --close --only <deliverable id>`, as *Trunk delivery* of `/deliver-story` says. When it fails, keep the window open.
+4. Say how many commits the local default branch has that `origin` does not. Do not push.
+5. Run `feature next --limit <n>` again, with 1 when the runs build in the main checkout, and start what `start` gives (Step 4). A story whose last deliverable landed makes its dependents `ready`. When `start` is empty, plan what `plan` gives (Step 2) and run the gate (Step 3), in this session. No new run of this skill is necessary, because no person merges anything.
 
 When every story is merged, `feature` reads `merged` only if every goal is also merged, moved or deferred. If it reads `merged`, ask the user whether to archive the feature with `feature archive <proposal.md>`. It moves the proposal and its stories files to the `completed/` folder beside each one, in one commit.
 

@@ -153,13 +153,12 @@ def done_match_request(ctx, argv):
     if bool(guard) == bool(no_guard):
         die('match-request needs one of --guarded-by "<the test that failed when you broke the '
             'headline criterion>" and --no-guard "<why the request states no behaviour that a test can hold>"')
-    ctx.run.put(match_request={"code_tree": ctx.head_ct, "at": now(),
-                               "guarded_by": guard or None, "no_guard": no_guard or None})
+    ctx.run.record_claim("match-request", ctx.head_ct, guarded_by=guard or None, no_guard=no_guard or None)
     return {"done": "match-request", **({"guarded_by": guard} if guard else {"no_guard": no_guard})}
 
 
 def done_verify_run(ctx, argv):
-    ctx.run.mark("verify-run", {"at": now(), "code_tree": ctx.head_ct})
+    ctx.run.record_claim("verify-run", ctx.head_ct)
     return {"done": "verify-run"}
 
 

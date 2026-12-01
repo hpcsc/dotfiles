@@ -247,6 +247,7 @@ flowchart LR
     verify["clerk_verify<br/>the mechanical checks"]
     landm["clerk_land<br/>isolate, the land checks, landing"]
     ledger["clerk_ledger<br/>Run, Ctx, build_ctx, event readers"]
+    claim["clerk_claim<br/>Claim: a statement that holds at one code tree"]
     steps["clerk_steps<br/>the row table, instructions"]
     method["clerk_method<br/>variant and include renderer"]
     panel["clerk_audit_panel<br/>lenses, remits, refuters"]
@@ -257,6 +258,8 @@ flowchart LR
   core -->|"runs, as a process"| P
   core -.->|"next step, in-process"| steps
   step --> steps --> ledger --> repo --> lib
+  ledger --> claim
+  repo --> claim
   steps --> method
   steps --> tasks
   steps --> verify
@@ -285,7 +288,7 @@ flowchart LR
 
 ## The types, and what each one owns
 
-Most of clerk is functions, and it must stay that way. A rule that reads a file and answers a question holds nothing between calls. A type earns its place only where something must be kept: a directory of records, one checkout's answers, a walk in progress. Six types carry a run between commands, and each owns one thing. The rest are local to one file: a markup renderer, the audit's prompt builder, and an argument parser.
+A rule that holds no state is a function. A concept that has a record, and rules over that record, is a type, and the type holds those rules. A reader then finds each rule beside the data that it decides on. A type also earns its place where something must be kept between calls: the answers of one checkout, or a walk in progress. Seven types carry a run between commands, and each owns one thing. The rest are local to one file: a markup renderer, the audit's prompt builder, and an argument parser.
 
 ```mermaid
 classDiagram
@@ -303,6 +306,13 @@ classDiagram
         +write()
         +put()
         +mark()
+        +claim(step)
+        +record_claim(step, code_tree)
+    }
+    class Claim {
+        a statement that holds at one code tree
+        +code_tree
+        +holds_at(code_tree)
     }
     class Ctx {
         what one call resolved
@@ -328,6 +338,8 @@ classDiagram
     class facts["prepare() — every fact, as one object"]
     facts ..> Repo : holds one for the assembly
     Ctx *-- Run : contains
+    Run ..> Claim : records and reads
+    Repo ..> Claim : judges the receipt as one
     Ctx ..> facts : resolved by
     Runner *-- Out : contains
     Runner ..> Run : records its round
@@ -336,7 +348,9 @@ classDiagram
 
 **`Repo`** (clerk_repo) is one checkout and the git facts about it. It asks git each question at most once. To ask once, something must keep the answer, and a plain function over a cwd has nowhere to keep it. The facts also share their git questions. The common dir sits behind the repo root, the runs directory, and the ledger alike. Separate functions therefore ask git the same thing several times in one call. The plain functions stay as the interface, and each one holds a `Repo` for the length of its own work.
 
-**`Run`** (clerk_ledger) is the directory under `<git-common-dir>/clerk/runs/<slug>/` and the reads and writes over it. Every per-run fact goes in through `put` or `mark`.
+**`Run`** (clerk_ledger) is the directory under `<git-common-dir>/clerk/runs/<slug>/` and the reads and writes over it. Every per-run fact goes in through `put` or `mark`, and every claim goes in through `record_claim`.
+
+**`Claim`** (clerk_claim) is what the model states about a step, with the code tree that the statement holds at. `holds_at` is the one place that compares a claim with the code tree of HEAD. The request match, the review of verify, a clean verify, the audit acceptance and the receipt are claims. A commit that changes the code tree makes each of them stale in the same way.
 
 **`Ctx`** (clerk_ledger) is what one call resolved: the facts from `prepare`, and the run this tree belongs to. `clerk step` passes it to the rows, so each row gets its answers and does not fetch them.
 
@@ -352,9 +366,9 @@ classDiagram
 
 **Progress travels as a record and not as a line.** A later reader needs a cost, a duration, and the name of the agent. Each of those is a field on `Progress`. Never match one back out of the drawn text. clerk rounds that text to the cent, so a turn that costs less than one cent adds nothing to the total. An error message that holds a `$` also reads as a cost.
 
-**Where it lives:** clerk_repo.py: Repo · clerk_ledger.py: Run, Ctx · clerk-run, clerk-audit: Runner · clerk_render.py: Out, Progress
+**Where it lives:** clerk_repo.py: Repo · clerk_ledger.py: Run, Ctx · clerk_claim.py: Claim · clerk-run, clerk-audit: Runner · clerk_render.py: Out, Progress
 
-**When to change it:** Add a new fact about the checkout as a `Repo` member. Do not add a plain function that runs git, because `Repo` must be the only thing here that asks git about the repository. Add a new `Progress` kind for anything a walk must report. `clerk watch` then reads it and needs no new prefix.
+**When to change it:** Record a new claim with `Run.record_claim`, and judge it with `Claim.holds_at`. Do not compare a code tree by hand. Add a new fact about the checkout as a `Repo` member. Do not add a plain function that runs git, because `Repo` must be the only thing here that asks git about the repository. Add a new `Progress` kind for anything a walk must report. `clerk watch` then reads it and needs no new prefix.
 
 ## A command's round trip through the dispatcher
 

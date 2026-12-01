@@ -18,10 +18,13 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
+from clerk_claim import Claim
 from clerk_lib import die, emit, git
 from clerk_repo import Repo, breakdown_side, find_archived, ledger_read, now, prepare, run_section
 
 CALLERS = ("ui", "inbound", "outbound", "async", "exported")
+# The request match has its own key in run.json, and the shell suites read it there.
+CLAIM_SECTIONS = {"match-request": "match_request"}
 
 
 # --------------------------------------------------------------------------------
@@ -101,6 +104,19 @@ class Run:
         d = dict(self.done)
         d[key] = record
         self.put(done=d)
+
+    def claim(self, step):
+        section = CLAIM_SECTIONS.get(step)
+        return Claim.from_record(self.section(section) if section else self.done.get(step))
+
+    def record_claim(self, step, code_tree, **facts):
+        claim = Claim(code_tree, now(), facts)
+        section = CLAIM_SECTIONS.get(step)
+        if section:
+            self.put(**{section: claim.record()})
+        else:
+            self.mark(step, claim.record())
+        return claim
 
 
 def runs_root(common):

@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from functools import cached_property
 from pathlib import Path
 
+from clerk_claim import Claim
 from clerk_lib import die, git, gitout
 
 FLAG_KEYS = ("in_place", "integrate", "review_breakdown", "gears", "proposals")
@@ -241,7 +242,7 @@ class Repo:
         fresh, why = False, None
         if not passed:
             why = f"the recorded receipt failed: {r.get('command') or ''}"
-        elif sha != head and self.code_tree(sha) != self.code_tree(head):
+        elif sha != head and not Claim(self.code_tree(sha)).holds_at(self.code_tree(head)):
             why = (f"the receipt describes {sha[:8]}, HEAD is {(head or '')[:8]} — the tree changed after "
                    f"the suite ran, and the code changed with it, not only tasks/; re-run it")
         else:

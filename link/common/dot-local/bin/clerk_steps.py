@@ -17,6 +17,7 @@ import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
+from clerk_claim import Claim
 from clerk_lib import CLERK, clerk, die, gitout, worktree_for
 from clerk_method import Renderer
 from clerk_repo import archive_record, breakdown_side, find_archived
@@ -321,13 +322,13 @@ def row_suite(ctx):
 def row_audit(ctx):
     aud = ctx.run.read("audit.json", {})
     rounds = aud.get("rounds", [])
-    accepted = aud.get("accepted")
+    accepted = Claim.from_record(aud.get("accepted"))
     fields = dict(request=ctx.run.meta.get("request"), base=ctx.prepare.get("base"),
                   test_commands=ctx.prepare.get("test_commands"),
                   rounds_planned=aud.get("rounds_planned"), rounds_done=len(rounds),
                   last_round_fresh=bool(rounds) and rounds[-1].get("code_tree") == ctx.head_ct)
-    if accepted and accepted.get("code_tree") == ctx.head_ct:
-        return row("audit", True, rounds_done=len(rounds), accepted_at=accepted.get("at"))
+    if accepted and accepted.holds_at(ctx.head_ct):
+        return row("audit", True, rounds_done=len(rounds), accepted_at=accepted.at)
     live = aud.get("live")
     runner = runner_view(live)
     if runner:
@@ -351,13 +352,13 @@ def row_audit(ctx):
 
 
 def row_match_request(ctx):
-    rec = ctx.run.section("match_request")
+    claim = ctx.run.claim("match-request")
     base = ctx.prepare.get("base")
     log = gitout("log", "--oneline", f"{base}..HEAD", cwd=ctx.cwd) if base else gitout("log", "--oneline", "-20", cwd=ctx.cwd)
     fields = dict(request=ctx.run.meta.get("request"), log=(log or "").splitlines(), questions=MATCH_QUESTIONS)
-    if rec and rec.get("code_tree") == ctx.head_ct:
+    if claim and claim.holds_at(ctx.head_ct):
         return row("match-request", True)
-    why = "the request was not re-read against this code tree" if not rec else "matched at an earlier code tree — the code changed since"
+    why = "the request was not re-read against this code tree" if not claim else "matched at an earlier code tree — the code changed since"
     return row("match-request", False, why_not_done=why,
                done_by='clerk step done match-request --guarded-by "<the test that failed when you broke the headline>"',
                **fields)
@@ -368,8 +369,8 @@ def row_verify_run(ctx):
     # A pass is recorded at its code tree, so the tasks/-only commits that follow — the
     # archive — does not send the run back through the checks, and a run that
     # has landed is not re-verified.
-    passed = ctx.run.done.get("verify-clean")
-    if passed and passed.get("code_tree") == ctx.head_ct:
+    passed = ctx.run.claim("verify-clean")
+    if passed and passed.holds_at(ctx.head_ct):
         return row("verify-run", True, cached=True)
     tf, _, archived = breakdown_files(ctx)
     data = verify(str(tf) if tf is not None and not archived else None, ctx.cwd)
@@ -386,11 +387,11 @@ def row_verify_run(ctx):
             "blocks": sorted({f.get("check") for f in findings if f.get("severity") == "block"}),
             "warns": sorted({f.get("check") for f in findings if f.get("severity") != "block"}),
             "not_checked": len(not_checked), "hints": len(data.get("hints") or [])})
-    reviewed = ctx.run.done.get("verify-run")
-    reviewed_ok = bool(reviewed) and reviewed.get("code_tree") == ctx.head_ct
+    reviewed = ctx.run.claim("verify-run")
+    reviewed_ok = bool(reviewed) and reviewed.holds_at(ctx.head_ct)
     if clean and (not not_checked or reviewed_ok):
         if not ctx.read_only:
-            ctx.run.mark("verify-clean", {"at": now(), "code_tree": ctx.head_ct, "not_checked": not_checked})
+            ctx.run.record_claim("verify-clean", ctx.head_ct, not_checked=not_checked)
         return row("verify-run", True, findings=data.get("findings", []), not_checked=not_checked)
     if not clean:
         why = "clerk verify reports a block"

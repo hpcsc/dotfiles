@@ -66,17 +66,10 @@ return {
 		{
 			"<leader>as",
 			function()
-				require("opencode").ask("@this: ", { submit = true })
+				require("opencode").ask("@this: ")
 			end,
 			mode = { "n", "v" },
 			desc = "Send selection to AI",
-		},
-		{
-			"<leader>ap",
-			function()
-				require("opencode").prompt()
-			end,
-			desc = "Prompt AI (with context)",
 		},
 		{
 			"<leader>aS",
@@ -84,13 +77,6 @@ return {
 				require("opencode").select()
 			end,
 			desc = "Select AI prompt/command",
-		},
-		{
-			"<leader>an",
-			function()
-				require("opencode").command("session.new")
-			end,
-			desc = "New AI session",
 		},
 	},
 }

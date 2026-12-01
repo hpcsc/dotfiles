@@ -38,8 +38,8 @@ from functools import lru_cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import Parser, die, emit, git_ok, gitout, repo, worktree_for  # noqa: E402
-from clerk_repo import archive_path, breakdown_paths, find_archived, resolve_tasks_arg, run_section  # noqa: E402
+from clerk_lib import Parser, die, emit, git_ok, gitout, worktree_for  # noqa: E402
+from clerk_repo import archive_path, breakdown_paths, find_archived, repo, resolve_tasks_arg, run_section  # noqa: E402
 
 GITHUB_REMOTE = re.compile(r"github\.com[:/](?P<owner>[^/]+)/(?P<name>[^/]+?)(?:\.git)?/?$")
 PR_FIELDS = (

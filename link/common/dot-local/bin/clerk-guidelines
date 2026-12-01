@@ -38,7 +38,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import Parser, die, repo  # noqa: E402
+from clerk_lib import Parser, die  # noqa: E402
+from clerk_repo import repo  # noqa: E402
 
 DEFAULT_ROOT = Path.home() / ".config" / "ai" / "guidelines"
 

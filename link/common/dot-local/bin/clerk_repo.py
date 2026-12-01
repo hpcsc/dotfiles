@@ -254,6 +254,29 @@ class Repo:
 # --------------------------------------------------------------------------------
 # Where things are
 # --------------------------------------------------------------------------------
+def facts(cwd=None, request=None):
+    """`clerk prepare`'s facts, resolved in-process. The precedence rules behind them are
+    subtle enough to get wrong twice: where the breakdown lives when tasks/ is excluded,
+    which branch is default, where the work tree is. This module decides each once, and
+    this function reads the answer.
+
+    Ask for this when a caller wants the request applied on top, which is what makes the
+    flags and the learnings path what they are. A caller that wants one plain fact about
+    the checkout asks `repo()` instead, and pays for that fact alone."""
+    return prepare(cwd, request)
+
+
+def repo(cwd=None):
+    """The checkout, for a caller that wants a fact or two rather than all of them.
+
+    `facts()` resolves every fact a run reads, which is twelve git subprocesses and a
+    quarter of a second. Most callers here want one: the work tree, the default branch,
+    where the ledger is. They ask this and pay for what they ask.
+
+    The instance answers for the checkout as it stood when it was made. Do not keep one
+    across a commit, a switch or a rebase."""
+    return Repo(cwd)
+
 
 def work_tree(cwd=None):
     return Repo(cwd).work_tree

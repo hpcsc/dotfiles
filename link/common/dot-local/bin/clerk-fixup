@@ -33,7 +33,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import take_verb, Parser, die, emit, gitout, repo  # noqa: E402
+from clerk_lib import take_verb, Parser, die, emit, gitout  # noqa: E402
+from clerk_repo import repo  # noqa: E402
 from clerk_lib import git as git_raw  # noqa: E402
 
 FIXUP_SUBJECT_REJECTED = "clerk.fixupSubjectRejected"

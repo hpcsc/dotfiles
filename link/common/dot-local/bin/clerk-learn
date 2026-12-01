@@ -36,7 +36,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import Parser, die, emit, facts, git, take_verb  # noqa: E402
+from clerk_lib import Parser, die, emit, git, take_verb  # noqa: E402
+from clerk_repo import facts  # noqa: E402
 
 TYPES = ["convention", "recurring-finding", "constraint", "pattern"]
 

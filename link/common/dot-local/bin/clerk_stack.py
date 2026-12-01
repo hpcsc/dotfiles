@@ -25,8 +25,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import Parser, clerk, die, repo, take_verb  # noqa: E402
-from clerk_repo import find_archived  # noqa: E402
+from clerk_lib import Parser, clerk, die, take_verb  # noqa: E402
+from clerk_repo import find_archived, repo  # noqa: E402
 
 
 def run(*args, cwd=None):

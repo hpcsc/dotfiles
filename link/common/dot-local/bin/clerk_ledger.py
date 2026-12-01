@@ -349,10 +349,6 @@ def receipt_state(ctx):
 # --------------------------------------------------------------------------------
 
 
-def live_of(aud):
-    return aud.get("live")
-
-
 def runner_alive(pid):
     """Whether the process a live round names is still the one driving it. The pid alone
     does not say: numbers are reused, and a stranger's process would read as a runner."""
@@ -376,17 +372,3 @@ def runner_view(lv):
             "finished_at": r.get("finished_at"), "died": r.get("died"),
             "landed": sorted(k for k, a in agents.items() if a.get("landed_at")),
             "in_flight": sorted(k for k, a in agents.items() if not a.get("landed_at"))}
-
-
-def note_runner_dead(ctx, aud):
-    """The incident for a runner that is gone without having said so, written once."""
-    lv = live_of(aud)
-    v = runner_view(lv)
-    if not v or v["alive"] or v["finished_at"] or v["died"]:
-        return None
-    lv["runner"]["died"] = now()
-    entry = {"at": now(), "kind": "runner-died", "round": lv["round"], "phase": v["phase"],
-             "pid": v["pid"], "kept": v["landed"], "lost": v["in_flight"]}
-    aud.setdefault("incidents", []).append(entry)
-    ctx.run.write("audit.json", aud)
-    return entry

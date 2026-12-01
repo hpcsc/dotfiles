@@ -25,9 +25,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from clerk_lib import die, emit, git_ok, parse  # noqa: E402
+from clerk_audit import Audit, Refusal, earns_another, tally  # noqa: E402
 import clerk_audit_panel as panel  # noqa: E402
-from clerk_ledger import (Run, age_seconds, build_ctx, live_of, note_runner_dead, now,  # noqa: E402
-                          receipt_state, runner_alive, runner_view)
+from clerk_ledger import (Run, age_seconds, build_ctx, now, receipt_state, runner_alive,  # noqa: E402
+                          runner_view)
 from clerk_render import Out  # noqa: E402
 from clerk_stats import finding_rows, span, unwrap_report  # noqa: E402
 from clerk_steps import breakdown_files, next_step  # noqa: E402
@@ -104,8 +105,8 @@ def round_summary(entry, repeated=()):
     return "\n".join(lines)
 
 
-def audit_summary(aud, accepted_at=None):
-    rounds = aud.get("rounds") or []
+def audit_summary(audit, accepted_at=None):
+    rounds = audit.rounds
     cost = sum(a.get("cost_usd") or 0 for r in rounds for a in (r.get("agents") or []))
     priced = any(r.get("agents") for r in rounds)
     first = next((r.get("started_at") for r in rounds if r.get("started_at")), None)
@@ -115,7 +116,7 @@ def audit_summary(aud, accepted_at=None):
     line = " · ".join(["audit accepted", f"{len(rounds)} round(s)", span(wall),
                        f"${cost:.2f}" if priced else "$-", f"findings {counts or 'none'}",
                        f"{incidents} incident(s)"])
-    decisions = aud.get("plan_decisions") or []
+    decisions = audit.decisions
     if decisions:
         line += f"\ndecided against the plan: {len(decisions)}"
         for d in decisions:
@@ -164,73 +165,44 @@ def progress_path(ctx):
     return str(ctx.run.dir / "progress.log")
 
 
-def audit_decide(ctx, aud, o):
+def audit_decide(ctx, audit, o):
     fid, plan, chosen = o["--finding"], (o["--plan"] or "").strip(), (o["--chosen"] or "").strip()
     if not fid or not plan or not chosen:
         die('decide needs --finding <id> --plan "<what the plan chose>" --chosen "<what the code does now>"')
-    found = next(((r.get("n"), f) for r in reversed(aud.get("rounds") or [])
-                  for f in r.get("findings_list") or [] if str(f.get("id")) == fid), None)
-    if not found:
-        emit({"decided": False, "reason": f"no recorded round has a finding '{fid}': record the round first"}, 3)
-    n, finding = found
-    entry = {"finding": fid, "round": n, "file": finding.get("file"), "plan": plan, "chosen": chosen,
-             "at": now(), "code_tree": ctx.head_ct}
-    aud["plan_decisions"] = [d for d in aud.get("plan_decisions") or [] if d.get("finding") != fid] + [entry]
-    ctx.run.write("audit.json", aud)
-    return {"decided": True, "decision": entry, "plan_decisions": len(aud["plan_decisions"])}
+    entry = audit.decide(fid, plan, chosen, ctx.head_ct, now())
+    audit.save()
+    return {"decided": True, "decision": entry, "plan_decisions": len(audit.decisions)}
 
 
-def audit_status(ctx, aud, o):
+def note_runner_dead(audit):
+    entry = audit.note_runner_dead(runner_view(audit.live), now())
+    if entry:
+        audit.save()
+    return entry
+
+
+def audit_status(ctx, audit, o):
     p = progress_path(ctx)
-    runner = runner_view(live_of(aud))
+    runner = runner_view(audit.live)
     if runner and not runner["alive"]:
-        note_runner_dead(ctx, aud)
-    return {**aud, "runner": runner, "progress": p, "watch": f"clerk watch {p}"}
+        note_runner_dead(audit)
+    return {**audit.data, "runner": runner, "progress": p, "watch": f"clerk watch {p}"}
 
 
-def audit_round(ctx, aud, o):
+def audit_round(ctx, audit, o):
     if not o["--report"]:
         die("round needs --report <findings.json> (or - for stdin)")
-    fresh, rec, why = receipt_state(ctx)
-    if not fresh:
-        emit({"recorded": False, "reason": f"the suite must be green at this code tree before an audit round counts: {why}"}, 3)
-    if not ctx.prepare.get("clean"):
-        emit({"recorded": False, "reason": "the tree is dirty — a refuter left residue or work is in flight; restore the branch tip first"}, 3)
-    planned = aud.get("rounds_planned")
-    if o["--replan"]:
-        if not o["--replan"].isdigit():
-            die("--replan needs a number")
-        planned = aud["rounds_planned"] = int(o["--replan"])
-    if planned is not None and len(aud["rounds"]) >= planned:
-        emit({"recorded": False, "reason": f"{planned} round(s) were planned and {len(aud['rounds'])} recorded — say why another is needed with --replan <n>"}, 3)
-    summary = report_summary(o["--report"])
-    gaps = summary["gaps_text"]
-    again = repeated_gaps(gaps, [gap_key(g) for r in aud["rounds"] for g in r.get("gaps_text", [])])
-    live = live_of(aud) or {}
-    landed = {ph: {jid: rec for jid, rec in by_id.items() if rec.get("landed_at")}
-              for ph, by_id in (live.get("agents") or {}).items()}
-    ended = max((rec.get("at") for by_id in landed.values() for rec in by_id.values() if rec.get("at")),
-                default=None)
-    entry = {"n": len(aud["rounds"]) + 1, "at": now(), "sha": ctx.head, "code_tree": ctx.head_ct,
-             "started_at": live.get("started_at"), "ended_at": ended or (now() if live else None),
-             "another_reason": (live.get("args") or {}).get("another"),
-             "suppressed": live.get("suppressed") or [],
-             "report": None if o["--report"] == "-" else str(Path(o["--report"]).resolve()), **summary,
-             "incidents": [i for i in aud.get("incidents") or [] if i.get("round") == len(aud["rounds"]) + 1],
-             "mutants": mutants_record(live),
-             "agents": [{"phase": ph, "id": jid, "ok": rec.get("ok"), "seconds": rec.get("seconds"),
-                         "cost_usd": rec.get("cost_usd"), "attempts": rec.get("attempts"),
-                         "session_id": rec.get("session_id"), "at": rec.get("at")}
-                        for ph, by_id in landed.items() for jid, rec in by_id.items()]}
-    aud["rounds"].append(entry)
-    # Recording is the statement that this round is over, so the live round retires with
-    # it. Left in place it still reads as a round in flight, and `clerk audit run` skips
-    # `audit_begin` for exactly that reason — then finds the phase already `done`, breaks
-    # out of the loop before spawning anything, and re-emits the round just recorded. That
-    # answer costs $0.00 and carries no phases, but is otherwise shaped like a fresh round
-    # that happened to find the same things, so the next round silently never runs.
-    aud["live"] = None
-    ctx.run.write("audit.json", aud)
+    if o["--replan"] and not o["--replan"].isdigit():
+        die("--replan needs a number")
+    fresh, _, why = receipt_state(ctx)
+    earlier = [gap_key(g) for r in audit.rounds for g in r.get("gaps_text", [])]
+    entry = audit.close_round(lambda: report_summary(o["--report"]),
+                              None if o["--report"] == "-" else str(Path(o["--report"]).resolve()),
+                              ctx.head_ct, ctx.head, now(), fresh, why, bool(ctx.prepare.get("clean")),
+                              replan=int(o["--replan"]) if o["--replan"] else None)
+    audit.save()
+    again = repeated_gaps(entry["gaps_text"], earlier)
+    planned = audit.rounds_planned
     earning = earns_another(entry.get("findings_list"))
     out = {"recorded": True, "round": entry, "rounds_planned": planned,
            "another_round": {"earned": bool(earning), "by": [f.get("id") for f in earning]},
@@ -242,31 +214,14 @@ def audit_round(ctx, aud, o):
     return out
 
 
-def audit_accept(ctx, aud, o):
-    rounds = aud.get("rounds", [])
-    planned = aud.get("rounds_planned")
-    at_head = [r for r in rounds if r.get("code_tree") == ctx.head_ct]
-    if not rounds:
-        emit({"accepted": False, "reason": "no audit round is recorded — record one first"}, 3)
-    earned = earns_another(rounds[-1].get("findings_list"))
-    if not at_head and earned and not o["--early"]:
-        ids = ", ".join(str(f.get("id")) for f in earned)
-        emit({"accepted": False, "reason": f"round {rounds[-1].get('n')} found {ids}, which earn another round, "
-                                           "and no round describes this code tree — run it, or pass --early "
-                                           "\"<why the fixes need no re-audit>\""}, 3)
-    if planned is not None and len(rounds) < planned and not o["--early"]:
-        emit({"accepted": False, "reason": f"{planned} rounds planned, {len(rounds)} recorded — run the rest, or pass --early \"<why>\""}, 3)
-    held = mutants_after_last_round(ctx, rounds[-1])
-    if held:
-        emit({"accepted": False, **held}, 3)
-    aud["accepted"] = {"at": now(), "code_tree": ctx.head_ct, "sha": ctx.head,
-                       "rounds": len(rounds), "reason": o["--early"]}
-    aud.setdefault("accepts", []).append(aud["accepted"])
-    ctx.run.write("audit.json", aud)
-    summary = audit_summary(aud, aud["accepted"]["at"])
+def audit_accept(ctx, audit, o):
+    claim = audit.accept(ctx.head_ct, ctx.head, now(), early=o["--early"],
+                         survivors_after=lambda last: mutants_after_last_round(ctx, last))
+    audit.save()
+    summary = audit_summary(audit, claim.at)
     if o["--early"]:
         summary += f"\nreason: {o['--early']}"
-    return {"accepted": True, "rounds": len(rounds), "early": o["--early"], "summary": summary,
+    return {"accepted": True, "rounds": len(audit.rounds), "early": o["--early"], "summary": summary,
             "next": next_step(ctx)}
 
 
@@ -335,16 +290,6 @@ def parse_recheck(raw):
     return found
 
 
-def earns_another(rows, declined_ids=()):
-    """The findings of a round that earn a further round: high severity, or medium and
-    runtime — a defect something executes — and not declined by the author. A test's
-    strength or a convention is fixed and proven by hand; a round over it buys nothing."""
-    declined = {str(i).lower() for i in declined_ids}
-    return [f for f in rows or []
-            if (f.get("severity") == "high" or (f.get("severity") == "medium" and f.get("nature") == "runtime"))
-            and str(f.get("id") or "").lower() not in declined]
-
-
 def declined_match(finding, declined):
     """The declined finding this one restates, or None. Lenses reuse the id verbatim
     when they re-raise; when they reword, the claim's content words still overlap."""
@@ -388,29 +333,11 @@ def precedents_at_base(precedents, scope, cwd):
     return panel.select_precedents(precedents, lines_at_base)
 
 
-def audit_begin(ctx, aud, o):
-    if live_of(aud) and not o["--restart"]:
-        lv = aud["live"]
-        emit({"began": False, "phase": lv["phase"], "round": lv["round"],
-              "reason": "a round is already in flight here — continue it with `clerk audit next`, "
-                        "or start it over with --restart"}, 3)
+def audit_begin(ctx, audit, o):
     recheck = parse_recheck(o["--recheck"])
     from_options = option_precedents(o["--precedent"] or [])
-    if o["--rounds"]:
-        if not o["--rounds"].isdigit():
-            die("--rounds needs a number")
-        aud["rounds_planned"] = int(o["--rounds"])
-    last = (aud.get("rounds") or [None])[-1]
-    if last and last.get("findings_list") is not None and not o["--another"]:
-        earning = earns_another(last["findings_list"],
-                                [r["id"] for r in recheck if r.get("decision") == "declined"])
-        if not earning:
-            emit({"began": False, "round": last.get("n"),
-                  "reason": f"round {last.get('n')} upheld nothing that earns another round: no finding was "
-                            f"high, or medium and runtime, that you did not decline. Fix what it found, prove "
-                            f"the fixes by hand, run the suite, and `clerk audit accept --early \"<why>\"`. "
-                            f"To run one anyway, say why with --another \"<why>\"; the reason is recorded.",
-                  "findings": last["findings_list"]}, 3)
+    if o["--rounds"] and not o["--rounds"].isdigit():
+        die("--rounds needs a number")
     tasks_file, record, _ = breakdown_files(ctx)
     args = {
         "target": o["--target"] or "branch",
@@ -428,20 +355,12 @@ def audit_begin(ctx, aud, o):
         "precedents": panel.group_precedents(from_options + record_precedents(record)),
         "project_guidelines": ctx.prepare.get("project_guidelines") or [],
     }
-    prior = None
-    if aud.get("rounds"):
-        prior = (aud.get("last_scope") or None)
-        # A round the severity rule allowed is a round the plan holds: refusing it again at
-        # record time, for a count set before anything was found, would ask for the
-        # same decision twice.
-        aud["rounds_planned"] = max(aud.get("rounds_planned") or 0, len(aud["rounds"]) + 1)
-    aud["live"] = {"round": len(aud.get("rounds", [])) + 1, "phase": "scope", "args": args,
-                   "scope": None, "reviews": [], "candidates": [], "verdicts": [],
-                   "not_run": [], "lens_notes": [], "report": None, "prior_scope": prior,
-                   "started_at": now()}
-    ctx.run.write("audit.json", aud)
-    return {"began": True, "round": aud["live"]["round"], "phase": "scope",
-            "next": audit_next(ctx, aud, o)}
+    live = audit.begin(args, now(), restart=bool(o["--restart"]),
+                       rounds=int(o["--rounds"]) if o["--rounds"] else None, another=o["--another"],
+                       declined_ids=[r["id"] for r in recheck if r.get("decision") == "declined"])
+    audit.save()
+    return {"began": True, "round": live["round"], "phase": "scope",
+            "next": audit_next(ctx, audit, o)}
 
 
 READ_TOOLS = ["Bash(clerk:*)", "Bash(rg:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)",
@@ -589,12 +508,12 @@ def wants_proposals(ctx, lv):
             and scope.get("has_code") is not False)
 
 
-def stored_proposals(aud):
-    path = aud.get("proposals_file")
+def stored_proposals(audit):
+    path = audit.data.get("proposals_file")
     return path if path and Path(path).is_file() else None
 
 
-def add_proposals(ctx, aud, lv, data):
+def add_proposals(ctx, audit, lv, data):
     scope = lv["scope"]
     given = (data or {}).get("proposals") if isinstance(data, dict) else None
     usable = [q for q in given or [] if isinstance(q, dict)
@@ -606,7 +525,7 @@ def add_proposals(ctx, aud, lv, data):
     ctx.run.dir.mkdir(parents=True, exist_ok=True)
     path.write_text("".join(json.dumps({k: q[k] for k in ("file", "old", "new", "bug")}) + "\n" for q in usable),
                     encoding="utf-8")
-    aud["proposals_file"] = str(path)
+    audit.data["proposals_file"] = str(path)
     import clerk_mutants
     started = time.monotonic()
     _, result = clerk_mutants.run(ctx.cwd, scope.get("base") or "HEAD", proposals=path,
@@ -672,32 +591,9 @@ def settle_mutations(lv, cwd):
                                "seconds": round(time.monotonic() - started)}
 
 
-def mutants_record(live):
-    """What `mutants` did in the round, kept with the round for clerk stats. None for a
-    round whose scope never got to mutants."""
-    scope = live.get("scope") or {}
-    if "mutants_ran" not in scope:
-        return None
-    by_status = {}
-    for m in scope.get("mutants") or []:
-        if m.get("type") != "PROPOSED":
-            by_status[m.get("status")] = by_status.get(m.get("status"), 0) + 1
-    proposals = scope.get("proposals")
-    return {"ran": scope["mutants_ran"], "reason": scope.get("mutants_reason"),
-            "complete": scope.get("mutants_complete"), "seconds": scope.get("mutants_seconds"),
-            "rows": by_status,
-            "no_tests": sum(e.get("mutants") or 0 for e in scope.get("mutants_no_tests") or []),
-            "caller_gaps": len(scope.get("caller_gaps") or []),
-            "proposals": None if proposals is None and not scope.get("proposals_reason") else {
-                "accepted": (proposals or {}).get("accepted") or 0,
-                "survived": (proposals or {}).get("survived") or 0,
-                "rejected": len((proposals or {}).get("rejected") or []),
-                "seconds": scope.get("proposals_seconds"), "reason": scope.get("proposals_reason")},
-            "settled": live.get("clerk_settled")}
 
-
-def audit_next(ctx, aud, o):
-    lv = live_of(aud)
+def audit_next(ctx, audit, o):
+    lv = audit.live
     if not lv:
         emit({"phase": None, "reason": "no round is in flight — `clerk audit begin` first"}, 3)
     a = lv["args"]
@@ -717,12 +613,12 @@ def audit_next(ctx, aud, o):
 
     if phase == "propose":
         add_mutants(lv["scope"], ctx.cwd, ctx.run.dir, prior=lv.get("prior_scope"),
-                    last_round=(aud.get("rounds") or [None])[-1])
+                    last_round=audit.last_round)
         if not lv["scope"].get("mutants_ran"):
             lv["phase"] = "review"
-            ctx.run.write("audit.json", aud)
-            return audit_next(ctx, aud, o)
-        ctx.run.write("audit.json", aud)
+            audit.save()
+            return audit_next(ctx, audit, o)
+        audit.save()
         ctxb = panel._PromptCtx(lv["scope"], prompts, a["request"], a["brief"], (), a["test_commands"])
         return {"phase": "propose", "round": lv["round"], "concurrent": False,
                 "spawn": [_spawn("propose", ctxb.propose(), "PROPOSALS_SCHEMA", tools=tools)],
@@ -730,8 +626,8 @@ def audit_next(ctx, aud, o):
 
     if phase == "review":
         add_design_signal(lv["scope"], ctx.cwd)
-        add_mutants(lv["scope"], ctx.cwd, ctx.run.dir, proposals=stored_proposals(aud),
-                    prior=lv.get("prior_scope"), last_round=(aud.get("rounds") or [None])[-1])
+        add_mutants(lv["scope"], ctx.cwd, ctx.run.dir, proposals=stored_proposals(audit),
+                    prior=lv.get("prior_scope"), last_round=audit.last_round)
         precedents, held_back = precedents_at_base(a.get("precedents") or [], lv["scope"], ctx.cwd)
         lenses, not_run = panel.build_panel(
             lv["scope"], prompts, fixed_files=a["fixed_files"], lenses_override=a["lenses"],
@@ -743,7 +639,7 @@ def audit_next(ctx, aud, o):
             lv["not_run"].append(f"mutants — {lv['scope']['mutants_reason']}")
         if lv["scope"].get("proposals_reason"):
             lv["not_run"].append(f"proposed mutants — {lv['scope']['proposals_reason']}")
-        ctx.run.write("audit.json", aud)
+        audit.save()
         return {"phase": "review", "round": lv["round"], "concurrent": True,
                 "spawn": [_spawn(f"review:{l['key']}", l["prompt"], "REVIEW_SCHEMA", l["agent"], tools=tools,
                                  precedents=l.get("precedents"))
@@ -759,7 +655,7 @@ def audit_next(ctx, aud, o):
 
     if phase == "refute":
         settle_mutations(lv, ctx.cwd)
-        ctx.run.write("audit.json", aud)
+        audit.save()
         settled = {v["finding_id"] for v in lv["clerk_verdicts"]}
         jobs = panel.refute_jobs(lv["scope"], prompts, [f for f in lv["candidates"] if f["id"] not in settled],
                                  a["depth"],
@@ -775,7 +671,7 @@ def audit_next(ctx, aud, o):
                 "record_with": "clerk audit record --phase refute --results <file>"}
 
     if phase == "report":
-        confirmed, refuted = _tally(lv)
+        confirmed, refuted = tally(lv)
         ctxb = panel._PromptCtx(lv["scope"], prompts, a["request"], a["brief"], (), a["test_commands"])
         return {"phase": "report", "round": lv["round"], "concurrent": False,
                 "spawn": [_spawn("report", ctxb.synth(confirmed, refuted, lv["lens_notes"],
@@ -786,26 +682,6 @@ def audit_next(ctx, aud, o):
             "report": lv.get("report"),
             "record_with": "clerk audit round --report <the report you were handed>"}
 
-
-def _tally(lv):
-    """Majority over the refuters on each claim. A refuter that could not run has not
-    refuted anything: counting it as a vote would let a missing toolchain delete a real
-    defect, silently."""
-    by_finding = {}
-    for v in lv["verdicts"]:
-        by_finding.setdefault(v.get("finding_id") or v.get("id"), []).append(v)
-    confirmed, refuted = [], []
-    for f in lv["candidates"]:
-        votes = by_finding.get(f["id"], [])
-        usable = [v for v in votes if not v.get("blocked")]
-        blocked = bool(votes) and not usable
-        against = [v for v in usable if v.get("refuted")]
-        basis = (votes[0].get("basis") if votes else "no refuter returned a result")
-        if usable and len(against) * 2 > len(usable):
-            refuted.append({"finding": f, "basis": (against[0].get("basis") or basis)})
-        else:
-            confirmed.append({"finding": f, "basis": basis, "blocked": blocked, "unverified": not votes})
-    return confirmed, refuted
 
 
 CONFIDENCE = ("confirmed", "plausible")
@@ -854,7 +730,7 @@ def _report(lv, graded):
     output. The join must never lose a defect or make one up, so a survivor the agent
     leaves out is reported at its lens's grade, and an id it invents is dropped."""
     graded = graded if isinstance(graded, dict) else {}
-    confirmed, _ = _tally(lv)
+    confirmed, _ = tally(lv)
     by_id = {str(c["finding"].get("id")): c for c in confirmed}
     grades = {}
     for g in graded.get("findings") or []:
@@ -878,8 +754,8 @@ def _read_results(pathish):
         die(f"--results is not JSON: {e}")
 
 
-def audit_record(ctx, aud, o):
-    lv = live_of(aud)
+def audit_record(ctx, audit, o):
+    lv = audit.live
     if not lv:
         emit({"recorded": False, "reason": "no round is in flight — `clerk audit begin` first"}, 3)
     if not o["--phase"]:
@@ -895,10 +771,10 @@ def audit_record(ctx, aud, o):
 
     if ph == "scope":
         lv["scope"] = data if isinstance(data, dict) else (data[0] if data else {})
-        aud["last_scope"] = lv["scope"]
+        audit.data["last_scope"] = lv["scope"]
         lv["phase"] = "propose" if wants_proposals(ctx, lv) else "review"
     elif ph == "propose":
-        add_proposals(ctx, aud, lv, data)
+        add_proposals(ctx, audit, lv, data)
         lv["phase"] = "review"
     elif ph == "review":
         rows = data if isinstance(data, list) else [data]
@@ -949,8 +825,8 @@ def audit_record(ctx, aud, o):
     else:
         die(f"unknown phase '{ph}'")
 
-    ctx.run.write("audit.json", aud)
-    out = {"recorded": True, "phase": ph, "next": audit_next(ctx, aud, o)}
+    audit.save()
+    out = {"recorded": True, "phase": ph, "next": audit_next(ctx, audit, o)}
     if ph == "review":
         out["suppressed"], out["premerged"] = lv["suppressed"], lv["premerged"]
     return out
@@ -982,14 +858,14 @@ class Runner:
     def __init__(self, ctx, out):
         self.ctx, self.out = ctx, out
         self.lock = threading.RLock()
-        self.aud = self.lv = None
+        self.audit = self.lv = None
 
-    def bind(self, aud):
-        self.aud, self.lv = aud, live_of(aud)
+    def bind(self, audit):
+        self.audit, self.lv = audit, audit.live
 
     def save(self):
         with self.lock:
-            self.ctx.run.write("audit.json", self.aud)
+            self.audit.save()
 
     def record(self):
         return self.lv.setdefault("runner", {"pid": os.getpid(), "started_at": now()})
@@ -1042,7 +918,7 @@ class Runner:
         with self.lock:
             entry = {"at": now(), "kind": kind, "round": self.lv["round"],
                      "phase": self.record().get("phase") or self.lv["phase"], **fields}
-            self.aud.setdefault("incidents", []).append(entry)
+            self.audit.add_incident(entry)
             self.save()
             return entry
 
@@ -1076,7 +952,7 @@ def _verdict(r):
     return "ok"
 
 
-def audit_run(ctx, aud, o):
+def audit_run(ctx, audit, o):
     """Drive a whole round from here: no model reads the phase table, walks it, or decides
     what to spawn. The loop is this function; the model is called only where a judgment is
     actually wanted, and `clerk audit next` still describes each phase for a reader or for
@@ -1097,20 +973,20 @@ def audit_run(ctx, aud, o):
         die(f"no schemas.json beside {panel.prompts_dir()} — a headless agent has no schema "
             f"enforced for it, so the runner cannot validate what comes back")
 
-    if not live_of(aud) or o["--restart"]:
+    if not audit.live or o["--restart"]:
         o2 = dict(o); o2["--restart"] = True
-        audit_begin(ctx, aud, o2)
-        aud = ctx.run.read("audit.json", aud)
+        audit_begin(ctx, audit, o2)
+        audit = Audit(ctx.run)
 
     runner = Runner(ctx, out)
-    runner.bind(aud)
+    runner.bind(audit)
     trace, spent = [], 0.0
     prior = (runner.lv.get("runner") or {})
     if prior.get("pid") and prior["pid"] != os.getpid() and not prior.get("finished_at"):
         if runner_alive(prior["pid"]):
             out.final({"ran": False, "phase": runner.lv["phase"], "cost_usd": 0.0,
                        "reason": already_driving(prior["pid"])}, 3)
-        died = note_runner_dead(ctx, aud)
+        died = note_runner_dead(audit)
         if died:
             out.note(f"the previous runner (pid {died['pid']}) died in {died['phase']}: "
                      f"{len(died['kept'])} agent(s) kept, {len(died['lost'])} to run again")
@@ -1141,7 +1017,7 @@ def audit_run(ctx, aud, o):
         signal.signal(sig, on_signal)
 
     while True:
-        nxt = audit_next(ctx, aud, o)
+        nxt = audit_next(ctx, audit, o)
         if nxt["phase"] == "done":
             break
         jobs = nxt.get("spawn") or []
@@ -1152,7 +1028,7 @@ def audit_run(ctx, aud, o):
                  "allowed_tools": j.get("allowed_tools") or [],
                  "precedents": j.get("precedents") or []} for j in jobs],
                 "held_back": nxt.get("held_back") or []})
-            lv = live_of(aud)
+            lv = audit.live
             # Nothing came back, so nothing can advance; a dry run reports the first phase
             # and stops rather than inventing results for the ones after it.
             out.final({"dry_run": True, "phase": nxt["phase"], "plan": trace,
@@ -1197,12 +1073,12 @@ def audit_run(ctx, aud, o):
         tmp.write_text(json.dumps(payload), encoding="utf-8")
         o3 = dict(o); o3["--phase"] = nxt["phase"]; o3["--results"] = str(tmp)
         with runner.lock:
-            audit_record(ctx, aud, o3)
-            aud = ctx.run.read("audit.json", aud)
-            runner.bind(aud)
+            audit_record(ctx, audit, o3)
+            audit = Audit(ctx.run)
+            runner.bind(audit)
 
     runner.finish()
-    lv = live_of(aud)
+    lv = audit.live
     out.step(f"round {lv['round']} done · ${round(spent, 4)}")
     # Every exit from the round goes through the renderer, so `--raw` stays one stream and
     # the summary is its last line rather than a second, differently-shaped document.
@@ -1397,8 +1273,8 @@ def relay(ctx, pid, from_start):
     pump()
     code = exit_code(ctx, pid)
     if code is None:
-        aud = ctx.run.read("audit.json", {}) or {}
-        died = note_runner_dead(ctx, aud) if live_of(aud) else None
+        audit = Audit(ctx.run)
+        died = note_runner_dead(audit) if audit.live else None
         emit({"ran": False, "reason": f"the runner (pid {pid}) ended without saying how — "
                                       f"`clerk audit status` says what it kept, `clerk audit run` resumes it",
               "died": died}, 1)
@@ -1413,11 +1289,11 @@ def _signal_stop(ctx, pid):
         pass
 
 
-def audit_launch(ctx, aud, o, argv):
+def audit_launch(ctx, audit, o, argv):
     """`clerk audit run`: start the round's runner detached, then relay it to the end."""
-    r = runner_view(live_of(aud))
+    r = runner_view(audit.live)
     if r and r["alive"] and not r.get("finished_at"):
-        emit({"ran": False, "phase": live_of(aud)["phase"], "cost_usd": 0.0,
+        emit({"ran": False, "phase": audit.live["phase"], "cost_usd": 0.0,
               "reason": already_driving(r["pid"])}, 3)
     pid = _detach([sys.executable, str(Path(__file__).resolve()), *argv, "--no-detach"], ctx.run.dir)
     if not pid:
@@ -1425,10 +1301,10 @@ def audit_launch(ctx, aud, o, argv):
     relay(ctx, pid, from_start=True)
 
 
-def audit_wait(ctx, aud, o):
+def audit_wait(ctx, audit, o):
     """Wait for the round a runner is driving and end on its summary — or, for a round that
     ended while nobody was waiting, hand back the summary it left."""
-    lv = live_of(aud)
+    lv = audit.live
     r = runner_view(lv)
     if not r or not r.get("pid"):
         emit({"waited": False, "reason": "no runner has driven a round here — `clerk audit run` starts one"}, 3)
@@ -1443,16 +1319,16 @@ def audit_wait(ctx, aud, o):
         except (OSError, ValueError):
             pass
         sys.exit(code)
-    note_runner_dead(ctx, aud)
+    note_runner_dead(audit)
     emit({"waited": False, "reason": f"the runner (pid {pid}) is gone and left no summary — "
                                      f"`clerk audit run` resumes the round",
-          "runner": runner_view(live_of(aud))}, 3)
+          "runner": runner_view(audit.live)}, 3)
 
 
-def audit_stop(ctx, aud, o):
+def audit_stop(ctx, audit, o):
     """End the round a runner is driving. What had landed stays kept; `clerk audit run`
     resumes it later, spawning only the rest."""
-    lv = live_of(aud)
+    lv = audit.live
     r = runner_view(lv)
     if not r or not r["alive"] or r.get("finished_at"):
         emit({"stopped": False, "reason": "no runner is driving a round here"}, 3)
@@ -1462,7 +1338,7 @@ def audit_stop(ctx, aud, o):
         if not _alive(pid):
             break
         time.sleep(POLL_S)
-    v = runner_view(live_of(ctx.run.read("audit.json", aud))) or {}
+    v = runner_view(Audit(ctx.run).live) or {}
     return {"stopped": not _alive(pid), "pid": pid, "round": lv["round"], "phase": v.get("phase"),
             "kept": v.get("landed") or [], "lost": v.get("in_flight") or [],
             "next": "`clerk audit run` resumes the round, spawning only what had not landed"}
@@ -1518,19 +1394,26 @@ def main_audit(argv):
                 f"here — `clerk step start` first", 3)
         ctx.run = adhoc_ledger(ctx)
         ctx.adhoc = True
-    aud = ctx.run.read("audit.json", {"rounds_planned": None, "rounds": [], "accepted": None})
+    audit = Audit(ctx.run)
     if verb == "run" and not o["--dry-run"]:
         if not o["--no-detach"]:
-            audit_launch(ctx, aud, o, argv)
+            audit_launch(ctx, audit, o, argv)
         try:
-            emit(handler(ctx, aud, o))
+            emit(reply(handler, ctx, audit, o))
         except SystemExit as e:
             write_exit_record(ctx, e.code)
             raise
         except BaseException:
             write_exit_record(ctx, 1)
             raise
-    emit(handler(ctx, aud, o))
+    emit(reply(handler, ctx, audit, o))
+
+
+def reply(handler, ctx, audit, o):
+    try:
+        return handler(ctx, audit, o)
+    except Refusal as refusal:
+        emit(refusal.reply, 3)
 
 
 if __name__ == "__main__":

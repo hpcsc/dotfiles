@@ -17,7 +17,7 @@ import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
-from clerk_claim import Claim
+from clerk_audit import Audit
 from clerk_lib import CLERK, clerk, die, gitout, worktree_for
 from clerk_method import Renderer
 from clerk_repo import archive_record, breakdown_side, find_archived
@@ -320,16 +320,16 @@ def row_suite(ctx):
 
 
 def row_audit(ctx):
-    aud = ctx.run.read("audit.json", {})
-    rounds = aud.get("rounds", [])
-    accepted = Claim.from_record(aud.get("accepted"))
+    audit = Audit(ctx.run)
+    rounds = audit.rounds
+    accepted = audit.acceptance
     fields = dict(request=ctx.run.meta.get("request"), base=ctx.prepare.get("base"),
                   test_commands=ctx.prepare.get("test_commands"),
-                  rounds_planned=aud.get("rounds_planned"), rounds_done=len(rounds),
+                  rounds_planned=audit.rounds_planned, rounds_done=len(rounds),
                   last_round_fresh=bool(rounds) and rounds[-1].get("code_tree") == ctx.head_ct)
     if accepted and accepted.holds_at(ctx.head_ct):
         return row("audit", True, rounds_done=len(rounds), accepted_at=accepted.at)
-    live = aud.get("live")
+    live = audit.live
     runner = runner_view(live)
     if runner:
         fields["runner"] = runner

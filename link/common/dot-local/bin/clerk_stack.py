@@ -25,8 +25,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import Parser, clerk, die, take_verb  # noqa: E402
+from clerk_lib import Parser, die, take_verb  # noqa: E402
 from clerk_repo import find_archived, repo  # noqa: E402
+from clerk_story import stories  # noqa: E402
 
 
 def run(*args, cwd=None):
@@ -38,15 +39,8 @@ def run(*args, cwd=None):
 
 
 def stories_for(plan_arg):
-    """`clerk story`, through the dispatcher, so what stack stacks is exactly what story
-    derives — the same executable whichever of the two is asked."""
-    rc, data, err = clerk("story", *([plan_arg] if plan_arg else []))
-    if rc != 0:
-        sys.stderr.write(err + "\n")
-        sys.exit(rc)
-    if data is None:
-        die("clerk story did not return JSON")
-    return data
+    """What `clerk story` derives, so what stack stacks is exactly what story reports."""
+    return stories(plan_arg, warn=False)
 
 
 def order(deliverables):

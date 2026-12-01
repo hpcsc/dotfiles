@@ -133,22 +133,6 @@ def plugin_bin(name):
     return str(cand) if cand.is_file() and cand.stat().st_mode & 0o111 else None
 
 
-def clerk(*args, cwd=None, env=None):
-    """Run a core command and parse its JSON: (exit code, parsed or None, stderr). Beside
-    this file first, then PATH, so a checkout that is not stowed still finds itself."""
-    exe = str(CLERK) if CLERK.exists() else "clerk"
-    try:
-        r = subprocess.run([exe, *args], cwd=cwd, capture_output=True, text=True, env=env)
-    except OSError as e:
-        return 1, None, str(e)
-    data = None
-    if r.stdout.strip():
-        try:
-            data = json.loads(r.stdout)
-        except json.JSONDecodeError:
-            data = None
-    return r.returncode, data, r.stderr.strip()
-
 
 
 

@@ -226,7 +226,7 @@ The audit keeps its own file because it needs both halves at once. Its list of f
 
 There is one dispatcher, one executable for each command, and a set of modules beside them. A command that needs what another one knows imports it and does not run it. The repository's facts, the task record, the checks, the land logic, and the step table are all modules. Each import goes by path, so it works whether the tree is stowed or not.
 
-That leaves git, the harness, and a few places where one command runs another as a program on purpose. The dispatcher runs the executables, the step table runs `clerk <command> --help` to quote the usage of each command that a step names, and `story stack` and `feature` run `clerk story`. Nothing calls back up the stack. A failure is therefore one stack trace, and not a reply parsed out of another command's stdout.
+That leaves git, the harness, and a few places where one command runs another as a program on purpose. The dispatcher runs the executables, and the step table runs `clerk <command> --help` to quote the usage of each command that a step names. Nothing calls back up the stack. A failure is therefore one stack trace, and not a reply parsed out of another command's stdout.
 
 ```mermaid
 flowchart LR
@@ -251,6 +251,7 @@ flowchart LR
     surv["clerk_survivors<br/>Survivors: the mutants that no test kills, and the accepts"]
     mutm["clerk_mutants<br/>runs the mutants tool, and reads the changed lines"]
     lintm["clerk_lint<br/>the convention rules over the changed lines"]
+    storym["clerk_story<br/>the state of each deliverable and story"]
     planm["clerk_planned_design<br/>PlannedDesign: the design a run binds, its notes; the design rules"]
     designm["clerk_design<br/>reads the built design, compares, draws"]
     steps["clerk_steps<br/>the row table, instructions"]
@@ -270,6 +271,7 @@ flowchart LR
   tasks --> planm --> designm
   tasks --> lintm
   others --> lintm
+  others --> storym
   steps --> planm
   audit --> surv
   steps --> method

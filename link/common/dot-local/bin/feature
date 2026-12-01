@@ -33,8 +33,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import clerk, git_ok, gitout, usage_if_asked  # noqa: E402
+from clerk_lib import git_ok, gitout, usage_if_asked  # noqa: E402
 from clerk_repo import repo  # noqa: E402
+from clerk_story import stories  # noqa: E402
 
 PROPOSAL_DIRS = ("docs/proposals", ".scratches/propose-feature")
 STORIES_DIRS = ("user-stories", ".scratches/write-user-story")
@@ -694,10 +695,7 @@ def compare_ref(r):
 def every_plan(no_fetch):
     """Every plan and every breakdown that no plan holds, live and archived, from `clerk
     story`: an archived one is how a story with no ticket reads as merged."""
-    rc, data, err = clerk("story", "--breakdowns", "--archived", *(["--no-fetch"] if no_fetch else []))
-    if rc != 0 or data is None:
-        die(f"clerk story failed: {err or 'no output'}")
-    return data
+    return stories(breakdowns=True, archived=True, no_fetch=no_fetch, warn=False)
 
 
 def archive_target(path):

@@ -52,7 +52,7 @@ If they carry a ticket prefix, find this story's id before concluding it has non
 
 A ticket id is identity rather than scheduling, which is why it belongs in the slug at all while a wave number does not. It still stays out of deliverable titles, task text and commit messages — those describe behaviour.
 
-**Record the key of the story as `story_id:` in the manifest, with a ticket or without one.** The key is the name of the stories file without `.md`, a slash, and the ID of the story heading: `mcp-server/US-011` for `### US-011` in `user-stories/mcp-server.md`. A key in the request (`story_id: mcp-server/US-011`) settles it. `feature` finds the plan of a story by its ticket, and by this key when the story has no ticket. Leave the line out only when the story does not come from a stories file.
+**Record the key of the story as `story_id:` in the manifest, with a ticket or without one.** The key is the name of the stories file without `.md`, a slash, and the ID of the story heading: `mcp-server/US-011` for `### US-011` in `user-stories/mcp-server.md`. A key in the request (`story_id: mcp-server/US-011`) settles it. `clerk feature` finds the plan of a story by its ticket, and by this key when the story has no ticket. Leave the line out only when the story does not come from a stories file.
 
 ---
 

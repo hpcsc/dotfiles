@@ -16,12 +16,12 @@ type runner interface {
 	closeWindow(root, handle string) error
 	archive(root, planPath string, force bool) error
 
-	// features are what `feature list` prints for a repo: each proposal, and each stories
+	// features are what `clerk feature list` prints for a repo: each proposal, and each stories
 	// file that names no proposal.
 	features(root string) ([]feature, error)
-	// feature is what `feature <path>` prints for one feature, with no fetch from origin.
+	// feature is what `clerk feature <path>` prints for one feature, with no fetch from origin.
 	feature(root, path string) (feature, error)
-	// fetchFeature is what `feature <path>` prints after it fetches the default branch.
+	// fetchFeature is what `clerk feature <path>` prints after it fetches the default branch.
 	fetchFeature(root, path string) (feature, error)
 	// claudeWindow opens a window named `name` in the session of the client, with Claude
 	// started on `prompt`, unless one with that name is open already. It returns the target.

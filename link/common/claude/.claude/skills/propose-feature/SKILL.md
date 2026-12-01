@@ -81,7 +81,7 @@ Operating principles:
 ### Goals
 
 The flow proposal holds the one list of goals for the feature. `write-user-story` names
-them in each story, and `feature` reads them to show how much of the proposal is delivered.
+them in each story, and `clerk feature` reads them to show how much of the proposal is delivered.
 
 - Write each goal as a list item in a `## Goals` section, and start it with its ID:
   `- **G1:** An agent checks a draft before it writes the file`.

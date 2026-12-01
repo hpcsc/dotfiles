@@ -231,7 +231,7 @@ markdown's Contents section is numbered rather than ticked.
 task numbers (`[]` when a task has none); it is the dependency edge the markdown states
 as **Depends on:**, so the two must agree.
 `story_id` is the key of the story: the name of its stories file without `.md`, a slash,
-and the ID of the story heading, for example `mcp-server/US-011`. `feature` finds the
+and the ID of the story heading, for example `mcp-server/US-011`. `clerk feature` finds the
 breakdown of a story with no ticket by this key. Leave the field out when no stories file
 holds the story.
 

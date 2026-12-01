@@ -275,13 +275,13 @@ func (c *commands) archive(root, planPath string, force bool) error {
 
 // No fetch: the list only counts, and a fetch makes the planner wait for origin.
 func (c *commands) features(root string) ([]feature, error) {
-	out, err := run(root, "feature", "list", "--no-fetch")
+	out, err := run(root, "clerk", "feature", "list", "--no-fetch")
 	if err != nil {
 		return nil, err
 	}
 	var found []feature
 	if err := json.Unmarshal(out, &found); err != nil {
-		return nil, errors.New("feature list did not print JSON")
+		return nil, errors.New("clerk feature list did not print JSON")
 	}
 	return found, nil
 }
@@ -296,13 +296,13 @@ func (c *commands) fetchFeature(root, path string) (feature, error) {
 }
 
 func (c *commands) readFeature(root, path string, flags ...string) (feature, error) {
-	out, err := run(root, "feature", append([]string{path}, flags...)...)
+	out, err := run(root, "clerk", append([]string{"feature", path}, flags...)...)
 	if err != nil {
 		return feature{}, err
 	}
 	var f feature
 	if err := json.Unmarshal(out, &f); err != nil {
-		return feature{}, errors.New("feature did not print JSON")
+		return feature{}, errors.New("clerk feature did not print JSON")
 	}
 	return f, nil
 }

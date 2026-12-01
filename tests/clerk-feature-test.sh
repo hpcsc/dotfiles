@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Fixture-repo tests for `feature`. No framework: each case builds a throwaway git repo
+# Fixture-repo tests for `clerk feature`. No framework: each case builds a throwaway git repo
 # with a proposal, stories files and plans under tasks/, and asserts on the JSON.
-# Run with: tests/feature-test.sh
+# Run with: tests/clerk-feature-test.sh
 set -uo pipefail
 BIN="$(cd "$(dirname "$0")/.." && pwd)/link/common/dot-local/bin"
-FEATURE="$BIN/feature"
 export PATH="$BIN:$PATH"
 PASS=0
 FAIL=0
@@ -25,7 +24,7 @@ new_repo() {
   printf '%s' "$d"
 }
 
-run() { (cd "$1" && shift && "$FEATURE" "$@"); }
+run() { (cd "$1" && shift && "$BIN/clerk" feature "$@"); }
 run_story() { (cd "$1" && shift && "$BIN/clerk" story "$@"); }
 
 # story <id> <ticket> <depends on> <title> [goals]

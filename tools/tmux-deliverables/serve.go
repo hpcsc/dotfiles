@@ -67,7 +67,7 @@ func (s *server) features(w http.ResponseWriter, r *http.Request) {
 	}
 	found, err := s.run.features(root)
 	if err != nil {
-		http.Error(w, "feature list: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "clerk feature list: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	s.writeJSON(w, found)
@@ -81,7 +81,7 @@ func (s *server) chart(w http.ResponseWriter, r *http.Request) {
 	}
 	f, err := s.run.feature(root, path)
 	if err != nil {
-		http.Error(w, "feature: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "clerk feature: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	f.readDeliverables(root)

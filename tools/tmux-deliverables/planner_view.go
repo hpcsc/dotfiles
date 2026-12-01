@@ -41,7 +41,7 @@ type featureMsg struct {
 	err error
 }
 
-// plannerView is the stories of one feature, in the order `feature` gives, with the
+// plannerView is the stories of one feature, in the order `clerk feature` gives, with the
 // deliverables of each story under it. It is where a story is planned, approved and
 // started; the board view is where the work under way is followed.
 type plannerView struct {
@@ -149,7 +149,7 @@ func (v plannerView) Update(msg tea.Msg) (plannerView, tea.Cmd) {
 		}
 		switch {
 		case msg.err != nil:
-			v.message = "feature list: " + msg.err.Error()
+			v.message = "clerk feature list: " + msg.err.Error()
 		case len(v.features) == 0:
 			v.message = "no feature: no proposal with **G1:** goal lines, and no stories file"
 		case len(v.features) == 1:
@@ -159,7 +159,7 @@ func (v plannerView) Update(msg tea.Msg) (plannerView, tea.Cmd) {
 	case featureMsg:
 		v.loading, v.loadedAt = false, v.now()
 		if msg.err != nil {
-			v.message = "feature: " + msg.err.Error()
+			v.message = "clerk feature: " + msg.err.Error()
 			v.want = nil
 			return v, nil
 		}

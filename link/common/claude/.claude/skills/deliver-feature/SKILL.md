@@ -1,7 +1,7 @@
 ---
 name: deliver-feature
 argument-hint: "<proposal.md or stories.md> [--delivery team|trunk] [--limit <n>] [--gears] [--unattended]"
-description: Deliver every story of a feature in dependency order, with independent stories in parallel. Reads the proposal of the feature, or a stories file from write-user-story, lets `feature` derive the state of each story and each goal, plans the ready stories with decompose-to-deliverables, runs one plan gate for all new plans, and starts deliverables with the deliver-story driver within a limit on runs at the same time. One session orchestrates the runs of every story, and sends a change in one story to the deliverables of other stories that it affects. Re-run it after a merge to move on to the stories that waited on it. It has two delivery modes. Team mode, the default, gives each deliverable a worktree and a pull request. Trunk mode lands each deliverable on the local default branch when its run ends, from parallel worktrees, or one at a time in the main checkout in a repo that sets in_place. With --unattended in trunk mode, it approves each plan itself and records each decision in decisions.md, for review before the push. Use when a feature, epic or proposal has several stories with dependencies between them.
+description: Deliver every story of a feature in dependency order, with independent stories in parallel. Reads the proposal of the feature, or a stories file from write-user-story, lets `clerk feature` derive the state of each story and each goal, plans the ready stories with decompose-to-deliverables, runs one plan gate for all new plans, and starts deliverables with the deliver-story driver within a limit on runs at the same time. One session orchestrates the runs of every story, and sends a change in one story to the deliverables of other stories that it affects. Re-run it after a merge to move on to the stories that waited on it. It has two delivery modes. Team mode, the default, gives each deliverable a worktree and a pull request. Trunk mode lands each deliverable on the local default branch when its run ends, from parallel worktrees, or one at a time in the main checkout in a repo that sets in_place. With --unattended in trunk mode, it approves each plan itself and records each decision in decisions.md, for review before the push. Use when a feature, epic or proposal has several stories with dependencies between them.
 ---
 
 Deliver the stories of a feature in dependency order: $ARGUMENTS
@@ -12,15 +12,15 @@ Deliver the stories of a feature in dependency order: $ARGUMENTS
 | `/deliver-story` | one story: many deliverables | `depends_on` in `plan.yaml` |
 | `/deliver-feature` | one feature: many stories | `**Depends on:**` in the stories files |
 
-This skill does the work that needs judgment: the plans, the gate with the user, the check of finished work. `feature` makes every mechanical decision: the state of each story and each goal, what is ready, the order, and how many runs can start. Do not do its work by hand. If it refuses or fails, report that and stop.
+This skill does the work that needs judgment: the plans, the gate with the user, the check of finished work. `clerk feature` makes every mechanical decision: the state of each story and each goal, what is ready, the order, and how many runs can start. Do not do its work by hand. If it refuses or fails, report that and stop.
 
-**Every run of this skill is the same loop.** The first run plans the first stories. Each later run reads the state again and moves the feature on. Nothing stores the state of a story. `feature` reads it on each call, from the plans under `tasks/` through `clerk story`, and from the default branch.
+**Every run of this skill is the same loop.** The first run plans the first stories. Each later run reads the state again and moves the feature on. Nothing stores the state of a story. `clerk feature` reads it on each call, from the plans under `tasks/` through `clerk story`, and from the default branch.
 
 **This session is the one orchestrator.** It starts the runs of every story, and each run sends its messages here. So this session is the one place that sees a change in one story that affects another. Keep its turns short: agents make the plans and check the finished deliverables, so that the messages of the runs do not wait.
 
 ## Inputs
 
-- **The proposal of the feature**, or one of its stories files. `feature` reads the goals from the proposal (`**G1:**` lines), and the stories from every stories file whose `**Proposal:**` line names it. A stories file that names no proposal is a feature of its own, with no goals. If `$ARGUMENTS` names no file, run `feature list --table --no-fetch` and ask which feature to deliver.
+- **The proposal of the feature**, or one of its stories files. `clerk feature` reads the goals from the proposal (`**G1:**` lines), and the stories from every stories file whose `**Proposal:**` line names it. A stories file that names no proposal is a feature of its own, with no goals. If `$ARGUMENTS` names no file, run `clerk feature list --table --no-fetch` and ask which feature to deliver.
 - **`--limit <n>`**: the number of deliverable runs at the same time, in every plan of the repository. Default 2. Two implement runs and their audits can fill a 5-hour usage window in about 3 hours. In trunk mode, in a repo that sets `in_place`, the limit is 1.
 - **`--gears`**: pass it through to the driver. It holds back a deliverable with `blast_radius: high`.
 - **`--delivery team|trunk`**: the delivery mode for this run. See *Modes*. `--integrate` and `--in-place` are flags of `/implement`, not of this skill. When `$ARGUMENTS` holds one of them, stop, and name `--delivery` and the `in_place` setting of the repo.
@@ -28,7 +28,7 @@ This skill does the work that needs judgment: the plans, the gate with the user,
 
 A story with a `**Ticket:**` line is joined to its plan by the ticket. A story with no ticket is joined by its key: the name of its stories file and its ID, for example `mcp-server/US-011`. The tracker is not read. A ticket ID or a key only joins a story to its plan.
 
-If `feature` refuses the feature, the message names the cause: a goal that the proposal does not have, a proposal that does not exist, an unknown dependency, a ticket on two stories, or a cycle. Show it to the user. Never change a `**Depends on:**` or a `**Goals:**` line yourself: the order of the stories and the scope are the user's decisions.
+If `clerk feature` refuses the feature, the message names the cause: a goal that the proposal does not have, a proposal that does not exist, an unknown dependency, a ticket on two stories, or a cycle. Show it to the user. Never change a `**Depends on:**` or a `**Goals:**` line yourself: the order of the stories and the scope are the user's decisions.
 
 ## Modes
 
@@ -63,8 +63,8 @@ Name the mode and what set it in your first message. A repo that lands each deli
 ## Step 1: Read the state
 
 ```
-feature <proposal.md> --table
-feature next <proposal.md> --limit <n>
+clerk feature <proposal.md> --table
+clerk feature next <proposal.md> --limit <n>
 ```
 
 In trunk mode, in a repo that sets `in_place`, `<n>` is 1.
@@ -90,12 +90,12 @@ Take the stories in `plan` from the top, at most `--limit` of them. A plan reads
 Start one `decompose-to-deliverables` agent for each story, all in one message, in the background. Give each agent, as data:
 
 - **The ticket ID, as the ticket, when the story has one.** It becomes the `ticket:` field of the plan and the prefix of its slug.
-- **The key of the story, as `story_id`.** It is the `key` of the story in `feature`, for example `story_id: mcp-server/US-011`. It becomes the `story_id:` field of the plan. Without a ticket, `feature` finds the plan only by this key.
+- **The key of the story, as `story_id`.** It is the `key` of the story in `clerk feature`, for example `story_id: mcp-server/US-011`. It becomes the `story_id:` field of the plan. Without a ticket, `clerk feature` finds the plan only by this key.
 - **The story's section of its stories file**, from its `###` heading to the next heading, the file's Overview, and the goals of the proposal that the story names on its `**Goals:**` line.
-- **The plans of the other stories in flight**: the `plans` of each story in `feature` that is `planned`, `approved`, `in-progress` or `awaiting-merge`. Tell the agent to avoid the files those plans change where it can, and to name each shared file in the plan's comments where it cannot.
+- **The plans of the other stories in flight**: the `plans` of each story in `clerk feature` that is `planned`, `approved`, `in-progress` or `awaiting-merge`. Tell the agent to avoid the files those plans change where it can, and to name each shared file in the plan's comments where it cannot.
 - **In trunk mode, `delivery: trunk`.** The agent then gives each deliverable the default branch as its base, because each deliverable lands before its dependents start.
 
-When the agents finish, run `feature` again. Each story that you planned must now read `planned`. A story that still reads `ready` has a plan whose `ticket:` or `story_id:` field does not name it. Correct the field.
+When the agents finish, run `clerk feature` again. Each story that you planned must now read `planned`. A story that still reads `ready` has a plan whose `ticket:` or `story_id:` field does not name it. Correct the field.
 
 ## Step 3: One gate for all new plans
 
@@ -129,7 +129,7 @@ For a rejected plan, take the feedback into the plan, or start `decompose-to-del
 
 ## Step 4: Start the deliverables
 
-Run `feature next` again, because the approvals change `start`. For each entry in `start`:
+Run `clerk feature next` again, because the approvals change `start`. For each entry in `start`:
 
 ```
 bash "$HOME/.claude/skills/deliver-story/deliver.sh" <plan> --only <deliverable ids, comma-separated> [--delivery <mode>] --dry-run
@@ -154,7 +154,7 @@ When a deliverable is done in team mode:
 
 1. Check it in its worktree, as `/deliver-story` Phase 3 says.
 2. Show the stack with `clerk story stack <plan>`. To open the pull requests is the user's decision.
-3. A run is now free. Run `feature next` again, and start what `start` gives (Step 4). An approved plan needs no new approval.
+3. A run is now free. Run `clerk feature next` again, and start what `start` gives (Step 4). An approved plan needs no new approval.
 
 When a pull request merges, run `/deliver-feature <proposal.md>` again. The merged story makes its dependents `ready`, and Step 2 plans them.
 
@@ -164,15 +164,15 @@ When a deliverable lands, in trunk mode, it is on the local default branch:
 2. Check the land. When the runs build in the main checkout, check it there. When they build in worktrees, other runs can land in the main checkout during the check. So check it in a worktree at the commit of the land, `git worktree add --detach <folder> <after>`, where `<after>` is the commit after `..` in the `range` of `clerk story landed`. Remove that worktree after the check.
 3. When the verdict of the check passes, close the window of the run with `deliver.sh <plan> --close --only <deliverable id>`, as *Trunk delivery* of `/deliver-story` says. When it fails, keep the window open.
 4. Say how many commits the local default branch has that `origin` does not. Do not push.
-5. Run `feature next --limit <n>` again, with 1 when the runs build in the main checkout, and start what `start` gives (Step 4). A story whose last deliverable landed makes its dependents `ready`. When `start` is empty, plan what `plan` gives (Step 2) and run the gate (Step 3), in this session. No new run of this skill is necessary, because no person merges anything.
+5. Run `clerk feature next --limit <n>` again, with 1 when the runs build in the main checkout, and start what `start` gives (Step 4). A story whose last deliverable landed makes its dependents `ready`. When `start` is empty, plan what `plan` gives (Step 2) and run the gate (Step 3), in this session. No new run of this skill is necessary, because no person merges anything.
 
-When every story is merged, `feature` reads `merged` only if every goal is also merged, moved or deferred. If it reads `merged`, ask the user whether to archive the feature with `feature archive <proposal.md>`. It moves the proposal and its stories files to the `completed/` folder beside each one, in one commit.
+When every story is merged, `clerk feature` reads `merged` only if every goal is also merged, moved or deferred. If it reads `merged`, ask the user whether to archive the feature with `clerk feature archive <proposal.md>`. It moves the proposal and its stories files to the `completed/` folder beside each one, in one commit.
 
 ## Changes across stories
 
 A deliverable searches every plan in flight before it sends a tell, and names each deliverable that the change affects, in its own story or in another one. For each tell:
 
-1. Search the `tasks.md` and `design.yaml` files of every plan in flight for what changed. The plans in flight are the `plans` of each story that `feature` reads as `planned`, `approved`, `in-progress` or `awaiting-merge`.
+1. Search the `tasks.md` and `design.yaml` files of every plan in flight for what changed. The plans in flight are the `plans` of each story that `clerk feature` reads as `planned`, `approved`, `in-progress` or `awaiting-merge`.
 2. Send the change to each affected deliverable whose session is open, finished ones too.
 3. Record the tell in the `decisions.md` of the story that sent it, and in the `decisions.md` of each other story that it affects. A deliverable that starts later reads the `decisions.md` of its own story before it binds its breakdown.
 
@@ -228,7 +228,7 @@ Two things wake this session.
 
 **A message from a deliverable.** Act on it as *Messages from the deliverables* in `/deliver-story` says, and record it in the `decisions.md` of its story. For a finish, act on the land as Step 5 says, and record the check as a `finish` entry. Then continue:
 
-1. Run `feature next --limit <n>`, with 1 when the runs build in the main checkout.
+1. Run `clerk feature next --limit <n>`, with 1 when the runs build in the main checkout.
 2. Start what `start` gives, with `--unattended` added to the driver command.
 3. When `start` is empty, plan what `plan` gives (Step 2), check the new plans as *The gate without the user* says, and start again.
 
@@ -251,7 +251,7 @@ An ask whose next step cannot be undone is a hold. Do not push, and do not appro
 
 The run ends when one of these is true:
 
-- `feature next` gives nothing to start, plan or approve, and no run is open.
+- `clerk feature next` gives nothing to start, plan or approve, and no run is open.
 - A hold in the main checkout, or a failed check after a land, ended the run, and no run is open.
 
 Then:

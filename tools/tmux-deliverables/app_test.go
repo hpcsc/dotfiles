@@ -291,7 +291,7 @@ func TestApp(t *testing.T) {
 	})
 }
 
-// signInSummary is signIn as `feature list` prints it.
+// signInSummary is signIn as `clerk feature list` prints it.
 func signInSummary() feature {
 	full := signIn()
 	f := feature{Path: full.Path, Title: full.Title, State: full.State}

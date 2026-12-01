@@ -218,7 +218,7 @@ func (c chart) find(ref string) (*chartLane, *chartBar) {
 }
 
 // withoutArchivedCopies drops a breakdown in tasks/completed/ that a plan of the same
-// story also names: `feature` gives a landed deliverable once for its plan and once for
+// story also names: `clerk feature` gives a landed deliverable once for its plan and once for
 // its archived breakdown.
 func (c chart) withoutArchivedCopies(ds []*deliverable) []*deliverable {
 	planned := map[string]bool{}

@@ -5,8 +5,8 @@ import (
 	"strings"
 )
 
-// feature is what `feature list` prints for each feature of a repo and, for the feature
-// that is open, what `feature <path>` prints: its stories and the runs under way.
+// feature is what `clerk feature list` prints for each feature of a repo and, for the feature
+// that is open, what `clerk feature <path>` prints: its stories and the runs under way.
 type feature struct {
 	Path          string         `json:"feature"`
 	Title         string         `json:"title"`
@@ -23,7 +23,7 @@ type feature struct {
 	Running       []string       `json:"running"`
 }
 
-// readDeliverables turns the deliverables of each story, as `feature` prints them, into
+// readDeliverables turns the deliverables of each story, as `clerk feature` prints them, into
 // deliverables of the plans of the repo at `root`.
 func (f *feature) readDeliverables(root string) {
 	plans := map[string]*plan{}

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""clerk — the deterministic mechanics of an implementation run.
+"""clerk — the deterministic mechanics of an implementation run, and of the delivery of its
+stories and features.
 
 It keeps the docket and checks the paperwork; it never judges the work. Everything here
 is something a program does more reliably than a prompt: resolving facts about the repo,
@@ -32,7 +33,7 @@ sys.path.insert(0, str(HERE))
 from clerk_lib import VERSION, plugin_bin  # noqa: E402
 
 # Commands whose running is evidence `clerk step` reads. Listed rather than "all of
-# them": the reads — step itself, status, prepare, audit, stack, story — run many times a
+# them": the reads — step itself, status, prepare, audit, stack, story, feature — run many times a
 # step and say nothing about progress, and the list is what keeps their cost at zero.
 LOGGED = {"isolate", "finish", "receipt", "verify", "land", "guidelines", "lint", "fixup", "learn", "mutants"}
 # Commands whose success closes a step. Their reply carries the step that follows, as

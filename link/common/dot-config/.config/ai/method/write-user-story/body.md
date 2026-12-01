@@ -115,7 +115,7 @@ List stories in recommended implementation order. When a story depends on anothe
 
 Generate the document with these sections.
 
-When the feature has a proposal, put a **Proposal:** line under the title. It names the proposal by its path from the repo root. `feature` reads this line to join the stories to the goals of the proposal:
+When the feature has a proposal, put a **Proposal:** line under the title. It names the proposal by its path from the repo root. `clerk feature` reads this line to join the stories to the goals of the proposal:
 
 ```markdown
 # [Feature name]
@@ -172,7 +172,7 @@ Rules:
 
 Each story needs:
 - **Title:** Short descriptive name
-- **Ticket** *(when the tracker has one)*: The ID of the story's ticket in the tracker. `feature` finds the plan of a story by this ID, because the plan that `/deliver-story` writes carries the same ID in its `ticket:` field. A story with no ticket is found by its key: the name of the stories file and the story ID, for example `rate-limiting/US-002`
+- **Ticket** *(when the tracker has one)*: The ID of the story's ticket in the tracker. `clerk feature` finds the plan of a story by this ID, because the plan that `/deliver-story` writes carries the same ID in its `ticket:` field. A story with no ticket is found by its key: the name of the stories file and the story ID, for example `rate-limiting/US-002`
 - **Goals** *(when the feature has a proposal)*: The IDs of the goals of the proposal that the story serves, for example `G1, G3`. Each story serves at least one goal. A story that serves no goal is outside the proposal
 - **Description:** "As a [user], I want [feature] so that [benefit]"
 - **Acceptance Criteria:** Verifiable checklist of what "done" means — how we verify this story works
@@ -294,12 +294,12 @@ xdg-open user-stories/[feature-name]-story-map.html  # Linux
 When the feature has a proposal, run this after you save the file:
 
 ```bash
-feature <proposal path> --table --no-fetch
+clerk feature <proposal path> --table --no-fetch
 ```
 
 - Report each goal that reads `no-story`. It is a gap: the proposal promises it, and no story delivers it. Write a story for it, or ask the user to mark the goal `(deferred)` or `(moved to <path>)` in the proposal. Never mark a goal yourself, because the scope is the user's decision.
 - Report each story that the output says serves no goal. Ask the user whether the proposal needs a new goal, or whether the story leaves the feature.
-- If `feature` refuses the file, correct the cause that it names: a goal that the proposal does not have, a dependency on a story that the feature does not hold, or a cycle.
+- If `clerk feature` refuses the file, correct the cause that it names: a goal that the proposal does not have, a dependency on a story that the feature does not hold, or a cycle.
 
 ---
 

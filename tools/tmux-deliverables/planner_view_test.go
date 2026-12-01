@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// plannedJSON is one deliverable as `feature` prints it: what `clerk story` says of it,
+// plannedJSON is one deliverable as `clerk feature` prints it: what `clerk story` says of it,
 // with its plan and story slug.
 func plannedJSON(slug, id, state string, done, total int, more ...any) json.RawMessage {
 	d := deliverableJSON(id, state, done, total, append([]any{"plan", "/repos/a/tasks/" + slug + "/plan.yaml", "story_slug", slug}, more...)...)

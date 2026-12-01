@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""feature — a feature's goals and stories, in dependency order, with their state derived.
+"""clerk feature — a feature's goals and stories, in dependency order, with their state derived.
 
 A feature is the work that one proposal defines. The proposal holds the goals, each on a
 `**G1:** <text>` line, and a goal can end with `(deferred)` or `(moved to <path>)`. Each
@@ -14,10 +14,10 @@ task records, and from the history of the default branch.
 A move of a stories file into a completed/ folder is a decision too: its stories are
 done. So a story there that no plan and no ticket accounts for reads as merged.
 
-    feature list [--archived] [--table] [--no-fetch]
-    feature <proposal.md | stories.md> [--table | --graph] [--no-fetch]
-    feature next <proposal.md | stories.md> [--limit <n>] [--no-fetch]
-    feature archive <proposal.md | stories.md> [--no-fetch]
+    clerk feature list [--archived] [--table] [--no-fetch]
+    clerk feature <proposal.md | stories.md> [--table | --graph] [--no-fetch]
+    clerk feature next <proposal.md | stories.md> [--limit <n>] [--no-fetch]
+    clerk feature archive <proposal.md | stories.md> [--no-fetch]
 """
 
 import argparse
@@ -699,7 +699,7 @@ def archive(f, root, feature):
 
 def main(argv):
     usage_if_asked(argv, __doc__)
-    ap = Parser(prog="feature", add_help=False)
+    ap = Parser(prog="clerk feature", add_help=False)
     ap.add_argument("words", nargs="*")
     for flag in ("--table", "--graph", "--archived", "--no-fetch"):
         ap.add_argument(flag, action="store_true")
@@ -737,7 +737,7 @@ def main(argv):
         emit(summaries)
 
     if len(words) != 1:
-        die("name one proposal or stories file: feature [next | archive] <path>")
+        die("name one proposal or stories file: clerk feature [next | archive] <path>")
     f = feature_named(words[0], root)
     try:
         feature = derive(f, root, every_plan(args.no_fetch), ref)

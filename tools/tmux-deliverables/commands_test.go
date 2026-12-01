@@ -28,14 +28,12 @@ esac
 
 const stubClerk = `#!/usr/bin/env bash
 echo "clerk $* in $PWD" >> "$LOG"
+if [ "$1" = feature ]; then
+  [ "$2" = list ] && { cat "$PWD/features.json"; exit; }
+  cat "$PWD/feature.json"; exit
+fi
 [ "$2" = archive ] && exit 0
 cat "$PWD/story.json" 2>/dev/null || exit 2
-`
-
-const stubFeature = `#!/usr/bin/env bash
-echo "feature $* in $PWD" >> "$LOG"
-[ "$1" = list ] && { cat "$PWD/features.json"; exit; }
-cat "$PWD/feature.json"
 `
 
 const stubWorkmux = `#!/usr/bin/env bash
@@ -51,13 +49,13 @@ if [ -n "${OPEN_REFUSES:-}" ]; then echo "fresh is blocked by asks" >&2; exit 1;
 echo "starting fresh"
 `
 
-// withStubs puts tmux, clerk, feature, workmux and deliverable-open stubs first on PATH.
+// withStubs puts tmux, clerk, workmux and deliverable-open stubs first on PATH.
 // Each writes what it gets to the log file it returns.
 func withStubs(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	for name, script := range map[string]string{
-		"tmux": stubTmux, "clerk": stubClerk, "feature": stubFeature, "workmux": stubWorkmux, "deliverable-open": stubDeliverableOpen,
+		"tmux": stubTmux, "clerk": stubClerk, "workmux": stubWorkmux, "deliverable-open": stubDeliverableOpen,
 	} {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(script), 0o755))
 	}
@@ -214,7 +212,7 @@ func TestCommands(t *testing.T) {
 			require.Equal(t, []agent{{Pane: "%1", Status: "waiting", Title: "✳ Asks"}}, s.agents)
 		})
 
-		t.Run("the features are what feature list prints for the repo, without a fetch", func(t *testing.T) {
+		t.Run("the features are what clerk feature list prints for the repo, without a fetch", func(t *testing.T) {
 			log := withStubs(t)
 			root := gitRepo(t)
 			writeFile(t, filepath.Join(root, "features.json"), `[{"feature": "docs/proposals/pay.md", "title": "Pay", "state": "ready",
@@ -225,10 +223,10 @@ func TestCommands(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, []feature{{Path: "docs/proposals/pay.md", Title: "Pay", State: "ready",
 				StoriesTotal: 3, StoriesMerged: 1, GoalsTotal: 2}}, found)
-			require.Equal(t, []string{"feature list --no-fetch in " + root}, logOf(t, log, "feature"))
+			require.Equal(t, []string{"clerk feature list --no-fetch in " + root}, logOf(t, log, "clerk feature"))
 		})
 
-		t.Run("an open feature is what feature prints for it, in its repo, without a fetch", func(t *testing.T) {
+		t.Run("an open feature is what clerk feature prints for it, in its repo, without a fetch", func(t *testing.T) {
 			log := withStubs(t)
 			root := gitRepo(t)
 			writeFile(t, filepath.Join(root, "feature.json"), `{"running": ["s/a"], "stories_files": ["user-stories/pay.md"],
@@ -239,10 +237,10 @@ func TestCommands(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, []string{"s/a"}, f.Running)
 			require.Equal(t, "pay/US-001||ready|G1", f.Stories[0].Key+"|"+f.Stories[0].Ticket+"|"+f.Stories[0].State+"|"+f.Stories[0].Goals[0])
-			require.Equal(t, []string{"feature docs/proposals/pay.md --no-fetch in " + root}, logOf(t, log, "feature"))
+			require.Equal(t, []string{"clerk feature docs/proposals/pay.md --no-fetch in " + root}, logOf(t, log, "clerk feature"))
 		})
 
-		t.Run("a fetched feature is what feature prints for it after its own fetch", func(t *testing.T) {
+		t.Run("a fetched feature is what clerk feature prints for it after its own fetch", func(t *testing.T) {
 			log := withStubs(t)
 			root := gitRepo(t)
 			writeFile(t, filepath.Join(root, "feature.json"), `{"running": ["s/a"]}`)
@@ -251,7 +249,7 @@ func TestCommands(t *testing.T) {
 
 			require.NoError(t, err)
 			require.Equal(t, []string{"s/a"}, f.Running)
-			require.Equal(t, []string{"feature docs/proposals/pay.md in " + root}, logOf(t, log, "feature"))
+			require.Equal(t, []string{"clerk feature docs/proposals/pay.md in " + root}, logOf(t, log, "clerk feature"))
 		})
 
 		t.Run("a capture keeps the end of the pane, without the blank lines under it", func(t *testing.T) {

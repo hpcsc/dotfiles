@@ -1,0 +1,1 @@
+Start each agent with the Agent tool and `subagent_type` `general-purpose`, because the agent must run `git` and read files. Put all the agents of one phase in one message, so that they run at the same time. Each agent runs in the background, and a notification arrives when it ends.

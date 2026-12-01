@@ -33,7 +33,7 @@ Every finding carries one value for each label:
 - `new`: the change adds the bug, or makes it reachable from a new path. Old code that the change moves, or calls from a new caller, is `new` for that caller.
 - `pre-existing`: the bug was there before, and the change only fails to fix it.
 
-**Confidence.** Phase 5 sets it.
+**Confidence.** The verify agents of Phase 4 set it.
 
 - `confirmed`: the trigger is traced to a real input and the effect to a harm, with a `file:line` for each step.
 - `plausible`: the code allows the bug, but a fact that the code cannot show decides it: the shape of real data, a setting in an environment, the behaviour of a vendor. Name that fact.
@@ -143,17 +143,19 @@ Start these three agents together. Each brief is the Common brief, then the text
 
 Pool the candidates. Merge two candidates only when they have the same defect, at the same place, for the same reason. When one mistake repeats in more than one place, keep one candidate and list the other places in it. Give each candidate a short id.
 
-## Phase 4 — Sweep (one agent)
+## Phase 4 — Sweep and verify (agents, together)
 
-Start one agent. Its brief is the Common brief, the merged list, this text, and the Candidate format:
+The sweep is the slowest agent of a run, and the verify agents of the merged list do not need its result. So start the sweep agent and the first verify round in one message, and let them run at the same time.
+
+**Sweep agent.** Its brief is the Common brief, the merged list, this text, and the Candidate format:
 
 > Read the diff again as a reviewer who has this list, and look only for defects that are not on it. Look hardest at moved or extracted code that lost a guard, at a default that changed, at setup and teardown in tests that do not match, and at what the author did not test. Report up to 8 candidates. If you find nothing new, report nothing.
 
-Add its candidates to the list.
+**First verify round.** Split the merged candidates into groups of up to 5. Put the candidates of one file in the same group where you can, so that an agent reads each file once. Start one verify agent for each group.
 
-## Phase 5 — Verify (independent agents)
+**Second verify round.** When the sweep ends, drop each of its candidates that is already on the merged list, with the rule of Phase 3, and give the others ids. Start one verify agent for each group of up to 5 of them, all together. When the sweep finds nothing new, there is no second round.
 
-Split the candidates into groups of up to 5. Put the candidates of one file in the same group where you can, so that an agent reads each file once. Start one agent for each group, all together. Each brief is the Common brief, the candidates of the group, the section **Labels** of this skill, and this text:
+Each verify brief is the Common brief, the candidates of the group, the section **Labels** of this skill, and this text:
 
 > Check each candidate. Try to prove it wrong before you try to prove it right.
 >
@@ -167,7 +169,9 @@ Split the candidates into groups of up to 5. Put the candidates of one file in t
 >
 > For each candidate that is not refuted, also answer, each with a reason: Is the origin `new` or `pre-existing`? Is the residue `reversible`, `recoverable` or `permanent`? Can normal use of the change trigger it, or only a rare input? Whom or what does it harm?
 
-Then set the labels yourself, with one rule for all candidates, because each verifier saw only its own group. Take the confidence from the verdict. Check each origin and residue against the rules in **Labels**. Set the action with the four tests of `blocking`. Drop the refuted candidates, and count them.
+## Phase 5 — Set the labels (you)
+
+When all the verify agents of both rounds have ended, set the labels yourself, with one rule for all candidates, because each verifier saw only its own group. Take the confidence from the verdict. Check each origin and residue against the rules in **Labels**. Set the action with the four tests of `blocking`. Drop the refuted candidates, and count them.
 
 ## Phase 6 — Reproduce (you, blocking findings only)
 
@@ -175,7 +179,7 @@ Give each `blocking` finding the strongest proof on this ladder that it can reac
 
 1. **A failing test.** Use it when the test suite already has the setup that the test needs: the fixtures, the fakes and the helpers.
 2. **Another reproduction.** Use it when a test costs too much: a call in the console of the language against the worktree, a short script, or a crafted input file.
-3. **Not run.** Use it when the trigger is a fault that the code gives no way to inject, a race, or a fact outside the code. Give the reason. The `file:line` trace from Phase 5 is then the proof.
+3. **Not run.** Use it when the trigger is a fault that the code gives no way to inject, a race, or a fact outside the code. Give the reason. The `file:line` trace from the verify agent is then the proof.
 
 Do not build new test infrastructure in a review: a new fake, a way to inject a fault, a generator for fixture files, or a service that the tests need. When a rung needs one, go down to the next rung, and name what is missing. That gap is useful to the author too.
 

@@ -249,6 +249,8 @@ flowchart LR
     ledger["clerk_ledger<br/>Run, Ctx, build_ctx, event readers"]
     claim["clerk_claim<br/>Claim: a statement that holds at one code tree"]
     auditm["clerk_audit<br/>Audit: rounds, decisions, acceptance; the refute rule"]
+    surv["clerk_survivors<br/>Survivors: the mutants that no test kills, and the accepts"]
+    mutm["clerk_mutants<br/>runs the mutants tool, and reads the changed lines"]
     steps["clerk_steps<br/>the row table, instructions"]
     method["clerk_method<br/>variant and include renderer"]
     panel["clerk_audit_panel<br/>lenses, remits, refuters"]
@@ -262,6 +264,8 @@ flowchart LR
   ledger --> claim
   repo --> claim
   steps --> auditm --> claim
+  tasks --> surv --> mutm
+  audit --> surv
   steps --> method
   steps --> tasks
   steps --> verify
@@ -291,7 +295,7 @@ flowchart LR
 
 ## The types, and what each one owns
 
-A rule that holds no state is a function. A concept that has a record, and rules over that record, is a type, and the type holds those rules. A reader then finds each rule beside the data that it decides on. A type also earns its place where something must be kept between calls: the answers of one checkout, or a walk in progress. Eight types carry a run between commands, and each owns one thing. The rest are local to one file: a markup renderer, the audit's prompt builder, and an argument parser.
+A rule that holds no state is a function. A concept that has a record, and rules over that record, is a type, and the type holds those rules. A reader then finds each rule beside the data that it decides on. A type also earns its place where something must be kept between calls: the answers of one checkout, or a walk in progress. Nine types carry a run between commands, and each owns one thing. The rest are local to one file: a markup renderer, the audit's prompt builder, and an argument parser.
 
 ```mermaid
 classDiagram
@@ -327,6 +331,13 @@ classDiagram
         +accept()
         +decide()
     }
+    class Survivors {
+        the mutants of a run that no test kills
+        +save(result)
+        +accept(key, reason)
+        +accepted(rows)
+        +open_in(root, sources)
+    }
     class Ctx {
         what one call resolved
     }
@@ -356,6 +367,7 @@ classDiagram
     Audit ..> Run : reads and writes audit.json of
     Audit ..> Claim : records its acceptance as one
     Runner ..> Audit : records each reply in
+    Audit ..> Survivors : refuses an acceptance over open ones
     Ctx ..> facts : resolved by
     Runner *-- Out : contains
     Runner ..> Run : records its round
@@ -369,6 +381,8 @@ classDiagram
 **`Claim`** (clerk_claim) is what the model states about a step, with the code tree that the statement holds at. `holds_at` is the one place that compares a claim with the code tree of HEAD. The request match, the review of verify, a clean verify, the audit acceptance and the receipt are claims. A commit that changes the code tree makes each of them stale in the same way.
 
 **`Audit`** (clerk_audit) is the review of one run: its rounds, the live round, the decisions of a person, and the acceptance. It holds the rules of the review. A round begins only when no round is live, unless `--restart` starts it over, and only when the last round earned another, unless `--another` gives a reason. A round closes only on a green suite and a clean tree, within the planned number of rounds. An acceptance needs the planned number of rounds, a round at this code tree when the last round earned another, and no open survivor in the files that changed after the last round. `--early` with a reason skips the first two. A method that refuses raises `Refusal` with the reply, and `clerk audit` turns it into exit 3. The refute rule is the function `tally`, because it holds no state. `save` locks the file, and it keeps each key that another process changed and this one did not. A decision that a person records while a runner drives a round therefore stays. Write audit.json only through `Audit.save`.
+
+**`Survivors`** (clerk_survivors) is the record of the mutants of one run that no test kills: mutants.json, the accepts in mutants-accepted.jsonl, and how each row closed in mutants-closures.jsonl. It merges each run of the mutants tool into the record, and it answers which rows stay open in a set of files. `clerk finish` asks it with `check_finish`, and the audit acceptance asks it with `open_in`. clerk_mutants only runs the tool and reads the changed lines, and it does not know the record.
 
 **`Ctx`** (clerk_ledger) is what one call resolved: the facts from `prepare`, and the run this tree belongs to. `clerk step` passes it to the rows, so each row gets its answers and does not fetch them.
 
@@ -384,7 +398,7 @@ classDiagram
 
 **Progress travels as a record and not as a line.** A later reader needs a cost, a duration, and the name of the agent. Each of those is a field on `Progress`. Never match one back out of the drawn text. clerk rounds that text to the cent, so a turn that costs less than one cent adds nothing to the total. An error message that holds a `$` also reads as a cost.
 
-**Where it lives:** clerk_repo.py: Repo · clerk_ledger.py: Run, Ctx · clerk_claim.py: Claim · clerk_audit.py: Audit · clerk-run, clerk-audit: Runner · clerk_render.py: Out, Progress
+**Where it lives:** clerk_repo.py: Repo · clerk_ledger.py: Run, Ctx · clerk_claim.py: Claim · clerk_audit.py: Audit · clerk_survivors.py: Survivors · clerk-run, clerk-audit: Runner · clerk_render.py: Out, Progress
 
 **When to change it:** Record a new claim with `Run.record_claim`, and judge it with `Claim.holds_at`. Do not compare a code tree by hand. Add a new fact about the checkout as a `Repo` member. Do not add a plain function that runs git, because `Repo` must be the only thing here that asks git about the repository. Add a new `Progress` kind for anything a walk must report. `clerk watch` then reads it and needs no new prefix.
 

@@ -32,6 +32,7 @@ from clerk_ledger import (Run, age_seconds, build_ctx, now, receipt_state, runne
 from clerk_render import Out  # noqa: E402
 from clerk_stats import finding_rows, span, unwrap_report  # noqa: E402
 from clerk_steps import breakdown_files, next_step  # noqa: E402
+from clerk_survivors import Survivors  # noqa: E402
 
 
 # --------------------------------------------------------------------------------
@@ -235,7 +236,7 @@ def mutants_after_last_round(ctx, last):
     sources = clerk_mutants.sources_changed_since(ctx.cwd, sha)
     if not sources:
         return None
-    findings, kind, _ = clerk_mutants.check_sources(ctx.cwd, str(ctx.run.dir), sources)
+    findings, kind, _ = Survivors(ctx.run.dir).open_in(ctx.cwd, sources)
     if not kind:
         return None
     start = (ctx.run.meta.get("start_commit") or "")[:10] or "<the base of the run>"
@@ -470,7 +471,7 @@ def add_mutants(scope, cwd, ldir, proposals=None, prior=None, last_round=None):
         reasons.append("the target is the staged changes, and mutants reads the whole work tree")
     scope["mutants_ran"] = result["ran"]
     scope["mutants_reason"] = "; ".join(reasons) or None
-    clerk_mutants.mark_accepted(ldir, result)
+    Survivors(ldir).mark_accepted(result)
     scope["mutants"] = result["mutants"]
     scope["mutants_kills"] = result["kills"]
     scope["mutants_no_tests"] = result["no_tests"]

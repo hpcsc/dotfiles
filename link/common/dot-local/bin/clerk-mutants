@@ -59,6 +59,7 @@ from clerk_ledger import Run  # noqa: E402
 from clerk_repo import task_record_for  # noqa: E402
 from clerk_tasks import next_task  # noqa: E402
 import clerk_mutants as mutants  # noqa: E402
+from clerk_survivors import Survivors, keyed, keys  # noqa: E402
 
 USAGE = """\
   clerk mutants [--base <ref>] [--json] [--operators <list>]
@@ -109,15 +110,16 @@ def accept(argv):
     ldir = r.ledger_dir
     if not ldir:
         die("no run is open, so there is no clerk mutants run to accept a row of")
-    saved = mutants.load(ldir)
+    survivors = Survivors(ldir)
+    saved = survivors.load()
     if not saved:
         die("no clerk mutants run is kept for this run — run clerk mutants first")
-    if key not in mutants.keys(saved):
+    if key not in keys(saved):
         die(f"the last clerk mutants run has no row with the key {key!r}: a key is a mutant id, "
             f"<file>:<function> of a caller gap, the text of a group that no test runs, "
             f"or the bug of a rejected proposal")
     task = open_task(r)
-    mutants.accept(ldir, key, reason.strip(), task)
+    survivors.accept(key, reason.strip(), task)
     print(json.dumps({"accepted": key, "reason": reason.strip(), "task": task}, indent=2))
     return 0
 
@@ -162,13 +164,14 @@ def main(argv):
     root = r.work_tree or r.repo_root
     if not root:
         die("not a git repository")
+    survivors = Survivors(r.ledger_dir)
 
     if args.id:
         code, why, reported = mutants.rerun_reported(root, args.id, base=args.base)
         if why:
             print(f"clerk: mutants: {why}", file=sys.stderr)
         if code == mutants.RERUN_KILLED:
-            mutants.note_killed(r.ledger_dir, args.id, reported, open_task(r))
+            survivors.note_killed(args.id, reported, open_task(r))
         return code
 
     if not args.proposals and gitout("rev-parse", "--verify", "--quiet", f"{args.base}^{{commit}}", cwd=root) \
@@ -177,20 +180,20 @@ def main(argv):
 
     only, plan = None, None
     if args.since_last_run:
-        only, why = mutants.changed_since_last_run(r.ledger_dir, root, args.base)
+        only, why = survivors.changed_since_last_run(root, args.base)
         if only is None:
             print(f"clerk: mutants: {why}, so this run reads every changed file", file=sys.stderr)
         elif not only:
             return no_change(r, args, "no Go, Python or Elixir file changed after the last clerk mutants run, "
                                       "so its rows stand")
         else:
-            plan = mutants.lines_since_last_run(r.ledger_dir, root, args.base, only)
+            plan = survivors.lines_since_last_run(root, args.base, only)
     proposals = str(Path(args.proposals).resolve()) if args.proposals else None
     code, result = mutants.run(root, args.base, proposals=proposals, anywhere=args.proposals_anywhere,
                                operators=args.operators, only=only, plan=plan, echo=not args.json)
-    mutants.save(r.ledger_dir, root, args.base, result, every_operator=not args.operators, task=open_task(r))
-    mutants.mark_accepted(r.ledger_dir, result)
-    items = mutants.keyed(result)
+    survivors.save(root, args.base, result, every_operator=not args.operators, task=open_task(r))
+    survivors.mark_accepted(result)
+    items = keyed(result)
     still_open = [key for item, key in items if not item.get("accepted")]
     if args.json:
         print(json.dumps(result, indent=2))
@@ -199,19 +202,19 @@ def main(argv):
     elif not result["ran"]:
         print(f"clerk: mutants: {result['reason']}")
     else:
-        print_accepts(r.ledger_dir, result, still_open)
+        print_accepts(survivors, result, still_open)
     if code == mutants.ROWS_TO_CLOSE and items and not still_open:
         return 0
     return code
 
 
-def print_accepts(ldir, result, still_open):
-    closed = [(key, item["accepted"]) for item, key in mutants.keyed(result) if item.get("accepted")]
+def print_accepts(survivors, result, still_open):
+    closed = [(key, item["accepted"]) for item, key in keyed(result) if item.get("accepted")]
     if closed:
         print("clerk: mutants: an earlier accept closes each of these rows, so they need no new accept:")
         for key, reason in closed:
             print(f"  [{key}] {reason}")
-    changed = mutants.changed_after_accept(ldir, still_open)
+    changed = survivors.changed_after_accept(still_open)
     if changed:
         print("clerk: mutants: the line or the change of each of these rows differs from the one that its accept "
               f"named, so the row is open again: {', '.join(changed)}")

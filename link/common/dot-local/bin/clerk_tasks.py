@@ -200,9 +200,9 @@ def cmd_finish(n, files, tasks_override=None):
         step = reply["next_step"] if not steps else " ".join(steps + [f"mutants: {reply['next_step']}"])
         emit({**refused, **reply, "next_step": step}, code)
 
-    import clerk_mutants
-    mutants_findings, kind, mutants_state = clerk_mutants.finish_check(
-        repo.work_tree or repo.repo_root, repo.ledger_dir, files)
+    from clerk_survivors import Survivors
+    mutants_findings, kind, mutants_state = Survivors(repo.ledger_dir).check_finish(
+        repo.work_tree or repo.repo_root, files)
     if kind == "tests_fail":
         refuse({"task": n, "done": False, "mutants_findings": mutants_findings, "staged": list(files),
               "next_step": "the tests fail with the real code, so the last clerk mutants got no verdict: "

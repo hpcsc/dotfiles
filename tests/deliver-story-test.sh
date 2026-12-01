@@ -414,6 +414,32 @@ eq "the window of a landed deliverable closes when its agent is done, found by i
    "$(land --dry-run | grep -c '^deliver-story: would close window age-7-one')"
 rm -f "$STUBS/panes" "$STUBS/pane_status"
 
+printf '%%5|age-7-one\n%%6|age-7-three\n' > "$STUBS/panes"
+printf '✅' > "$STUBS/pane_status"
+story_is one:merged two:ready three:merged
+eq "--close closes the window of each landed deliverable whose agent is done, and launches nothing" "2 0" \
+   "$(land --dry-run --close | grep -c '^deliver-story: would close window ') $(land --dry-run --close | grep -c '^deliver-story: launch:')"
+eq "with --only, --close keeps the windows of the other deliverables open" "1 0" \
+   "$(land --dry-run --close --only three | grep -c '^deliver-story: would close window age-7-three') $(land --dry-run --close --only three | grep -c 'would close window age-7-one')"
+eq "a run with --only still closes the window of each landed deliverable of the plan" 2 \
+   "$(land --dry-run --only two | grep -c '^deliver-story: would close window ')"
+rm -f "$STUBS/log"
+land --close --only three >/dev/null
+eq "--close kills the window of the run" 1 "$(grep -c -x 'tmux kill-window -t %6' "$STUBS/log")"
+story_is one:merged two:in-progress three:merged
+eq "--close names a deliverable that is not merged, and keeps its window" 1 \
+   "$(land --dry-run --close --only two | grep -c '^deliver-story: keep: two is in-progress, not merged')"
+rm -f "$STUBS/panes"
+eq "--close says when a landed deliverable has no window open" 1 \
+   "$(land --dry-run --close --only one | grep -c '^deliver-story: close: one has no window open')"
+rm -f "$STUBS/pane_status"
+
+prepared team false
+printf '[{"deliverables":[{"id":"one","state":"merged","handle":"age-7-one","window":"age-7-one"},{"id":"three","state":"merged","handle":"age-7-three","window":"age-7-three"}]}]' > "$STUBS/story.json"
+eq "in team mode, --close with --only closes the window of that merged deliverable alone" "1 0" \
+   "$(land --dry-run --close --only one | grep -c '^deliver-story: would close age-7-one: one is merged') $(land --dry-run --close --only one | grep -c 'would close age-7-three')"
+prepared trunk false
+
 printf '[{"deliverables":[{"id":"three","state":"scaffolded","worktree":"/work/age-7-three","handle":"age-7-three"}]}]' > "$STUBS/story.json"
 printf '/work/age-7-three\n' > "$STUBS/panes"
 eq "an empty worktree with an agent in it is skipped, so the run does not get a second agent" 1 \

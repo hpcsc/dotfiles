@@ -13,6 +13,7 @@
 #              [--delivery team|trunk] [--mode session|window] [--orchestrator NAME]
 #              [--dry-run]
 #   deliver.sh [PLAN] --mark
+#   deliver.sh [PLAN] --close [--only id[,id...]] [--dry-run]
 #
 #   PLAN          path to plan.yaml (auto-discovered under tasks/ if a single one exists)
 #   --wave N      only fire deliverables in wave N (default: every ready deliverable)
@@ -46,6 +47,11 @@
 #                 the mark to show the orchestrator of each story. A window that
 #                 orchestrates one plan is named <prefix>-orchestrator. The prefix is
 #                 the ticket, else the story ID in story_id, else the story slug.
+#   --close       only close the window of each merged deliverable whose agent is done,
+#                 and exit. With --only, close the windows of those deliverables alone,
+#                 and say why one stays open. The orchestrator runs it after the check of
+#                 a land passes. A run without --close closes the same windows before it
+#                 launches.
 #
 # The plan's certainty and blast_radius are reported on every launch line regardless of
 # --gears. The flag decides whether the driver acts on them, never whether they are
@@ -75,6 +81,7 @@ WAVE_SIZE=""
 GEARS=0
 DRY=0
 MARK=0
+CLOSE=0
 ORCHESTRATOR=""
 UNATTENDED=0
 PLAN=""
@@ -96,7 +103,8 @@ while [ $# -gt 0 ]; do
     --orchestrator) ORCHESTRATOR="$2"; shift 2 ;;
     --dry-run)   DRY=1; shift ;;
     --mark)      MARK=1; shift ;;
-    -h|--help)   sed -n '2,53p' "$0"; exit 0 ;;
+    --close)     CLOSE=1; shift ;;
+    -h|--help)   sed -n '2,59p' "$0"; exit 0 ;;
     --*)         die "unknown option: $1" ;;
     *)           PLAN="$1"; shift ;;
   esac
@@ -316,6 +324,19 @@ clerk_where_of()  { clerk_field_of "$1" 3; }
 clerk_handle_of() { clerk_field_of "$1" 5; }
 clerk_archived_of() { clerk_field_of "$1" 7; }
 
+in_only() {
+  [ -z "$ONLY" ] && return 0
+  local x
+  for x in $(printf '%s' "$ONLY" | tr ',' ' '); do
+    [ "$x" = "$1" ] && return 0
+  done
+  return 1
+}
+
+closable() {  # id state
+  [ "$2" = merged ] && { [ "$CLOSE" -eq 0 ] || in_only "$1"; }
+}
+
 # Reconcile: advance running/in-review deliverables whose work is now in the default
 # branch to merged, so dependents unlock. `clerk story` answers first, because it also
 # reads the PR: a squash of several commits never matches by patch id.
@@ -326,7 +347,7 @@ clerk_archived_of() { clerk_field_of "$1" 7; }
 # next wave never fires. `git cherry` compares patch ids instead, marking `+` only for
 # commits with no counterpart upstream — none of those means everything here has landed,
 # however it got there.
-while IFS='|' read -r id branch status; do
+while [ "$CLOSE" -eq 0 ] && IFS='|' read -r id branch status; do
   case "$status" in running|in-review) ;; *) continue ;; esac
   if [ "$(clerk_state_of "$id")" = merged ]; then
     say "reconcile: $id merged into $DEFAULT ($(clerk_field_of "$id" 4))"
@@ -343,9 +364,16 @@ while IFS='|' read -r id branch status; do
   fi
 done < <(yq -r '.deliverables[] | [.id, .branch, .status] | join("|")' "$PLAN")
 
+if [ "$CLOSE" -eq 1 ]; then
+  for id in $(printf '%s' "$ONLY" | tr ',' ' '); do
+    state=$(clerk_state_of "$id")
+    [ "$state" = merged ] || say "keep: $id is ${state:-unknown to clerk}, not merged"
+  done
+fi
+
 # `workmux close` keeps the worktree and the branch; only the window goes.
 while IFS='|' read -r id state _ _ handle window _; do
-  [ "$state" = merged ] && [ -n "$window" ] || continue
+  closable "$id" "$state" && [ -n "$window" ] || continue
   busy=$(workmux status --json "$handle" </dev/null 2>/dev/null |
     jq -r '[.[] | select(.status == "working" or .status == "waiting")] | length' 2>/dev/null)
   if [ "$busy" != 0 ]; then
@@ -396,15 +424,6 @@ ready() {
   return 0
 }
 
-in_only() {
-  [ -z "$ONLY" ] && return 0
-  local x
-  for x in $(printf '%s' "$ONLY" | tr ',' ' '); do
-    [ "$x" = "$1" ] && return 0
-  done
-  return 1
-}
-
 launched=0
 waiting=0
 chosen=0
@@ -433,9 +452,12 @@ CURRENT_BRANCH=$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)
 
 if [ "$TRUNK" -eq 1 ]; then
   while IFS='|' read -r id state _ _ handle _ _; do
-    [ "$state" = merged ] || continue
+    closable "$id" "$state" || continue
     pane=$(run_pane_of "$handle")
-    [ -n "$pane" ] || continue
+    if [ -z "$pane" ]; then
+      [ "$CLOSE" -eq 0 ] || say "close: $id has no window open"
+      continue
+    fi
     if [ "$(tmux show-options -pqv -t "$pane" @workmux_pane_status 2>/dev/null)" != "✅" ]; then
       say "keep: $id is merged, but the agent in window $handle is busy, or tmux could not say"
     elif [ "$DRY" -eq 1 ]; then
@@ -445,6 +467,7 @@ if [ "$TRUNK" -eq 1 ]; then
     fi
   done <<<"$CLERK_STATE"
 fi
+[ "$CLOSE" -eq 0 ] || exit 0
 
 while IFS='|' read -r id branch base wave deps tasks status certainty blast; do
   [ "$status" = "pending" ] || continue

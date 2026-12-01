@@ -105,7 +105,7 @@ def git(*args, cwd=None, env=None, input=None, timeout=None, check=False, text=T
     r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, input=input, text=text,
                        timeout=timeout, env={**os.environ, **env} if env else None)
     if check and r.returncode != 0:
-        die(f"git {' '.join(args)}: {r.stderr.strip()}")
+        raise ClerkError(f"git {' '.join(args)}: {r.stderr.strip()}")
     return r
 
 

@@ -23,7 +23,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import Refusal, call_main, die, emit, git, git_ok, parse  # noqa: E402
+from clerk_lib import ClerkError, Refusal, call_main, die, emit, git, git_ok, parse  # noqa: E402
 from clerk_audit import Audit, earns_another, tally  # noqa: E402
 import clerk_audit_panel as panel  # noqa: E402
 from clerk_ledger import (Run, age_seconds, build_ctx, now, receipt_state, runner_alive,  # noqa: E402
@@ -1401,6 +1401,9 @@ def main(argv):
         try:
             emit(reply(handler, ctx, audit, o))
         except SystemExit as e:
+            write_exit_record(ctx, e.code)
+            raise
+        except (ClerkError, Refusal) as e:
             write_exit_record(ctx, e.code)
             raise
         except BaseException:

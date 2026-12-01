@@ -22,7 +22,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from clerk_claim import Claim
-from clerk_lib import die, emit, git
+from clerk_lib import ClerkError, Refusal, git
 from clerk_repo import Repo, breakdown_side, find_archived, ledger_read, now, prepare, run_section
 
 CALLERS = ("ui", "inbound", "outbound", "async", "exported")
@@ -289,7 +289,7 @@ def build_ctx(explicit_run=None, harness=None, read_only=False, full=False, pick
     r = Repo(cwd)
     common = r.common_dir
     if not common:
-        die("not a git repository")
+        raise ClerkError("not a git repository")
     # The facts are resolved in-process: prepare finds the run this tree belongs to and
     # applies that run's request itself. Only a `--run` naming a different run asks again,
     # with that run's request.
@@ -319,7 +319,7 @@ def resolve_run(ctx, explicit, pick=False):
     if explicit:
         run = Run(runs_root(ctx.common) / explicit)
         if not run.exists():
-            die(f"no run '{explicit}' — `clerk step status` from the default branch lists them")
+            raise ClerkError(f"no run '{explicit}' — `clerk step status` from the default branch lists them")
         return run
     slug = ctx.prepare.get("run")
     if slug:
@@ -329,9 +329,9 @@ def resolve_run(ctx, explicit, pick=False):
     if len(open_runs) > 1 and not on_feature:
         if pick:
             return None
-        emit({"step": "start", "blocked": True,
-              "reason": f"{len(open_runs)} runs are open; name the one this call is for with --run <slug>",
-              "open_runs": open_run_summaries(ctx)}, 3)
+        raise Refusal({"step": "start", "blocked": True,
+                       "reason": f"{len(open_runs)} runs are open; name the one this call is for with --run <slug>",
+                       "open_runs": open_run_summaries(ctx)}, 3)
     return None
 
 

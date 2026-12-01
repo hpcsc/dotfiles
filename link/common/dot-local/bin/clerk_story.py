@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 
-from clerk_lib import die, git, git_ok, gitout, worktree_for
+from clerk_lib import ClerkError, git, git_ok, gitout, worktree_for
 from clerk_repo import archive_path, breakdown_paths, find_archived, repo, resolve_tasks_arg, run_section
 
 GITHUB_REMOTE = re.compile(r"github\.com[:/](?P<owner>[^/]+)/(?P<name>[^/]+?)(?:\.git)?/?$")
@@ -96,7 +96,7 @@ def breakdown_plan(path, tasks_home, runs, branches):
     home = Path(tasks_home).resolve()
     p = Path(path).resolve()
     if home / "tasks" not in p.parents:
-        die(f"{path} is not under {home / 'tasks'}")
+        raise ClerkError(f"{path} is not under {home / 'tasks'}")
     slug = p.stem if p.parent in (home / "tasks", home / "tasks" / "completed") else p.parent.name
     title = next((line[2:].strip() for line in p.read_text().splitlines() if line.startswith("# ")), slug)
     bound = runs.get(str(p), [])
@@ -119,13 +119,13 @@ def load_plan(path):
             ["yq", "-o=json", "-I=0", ".", path], capture_output=True, text=True, check=False
         )
     except FileNotFoundError:
-        die("missing required tool: yq")
+        raise ClerkError("missing required tool: yq")
     if p.returncode != 0:
-        die(f"could not read {path}: {p.stderr.strip()}")
+        raise ClerkError(f"could not read {path}: {p.stderr.strip()}")
     try:
         return json.loads(p.stdout or "{}") or {}
     except json.JSONDecodeError:
-        die(f"{path} is not valid YAML")
+        raise ClerkError(f"{path} is not valid YAML")
 
 
 def task_files_of(deliverable):
@@ -388,7 +388,7 @@ def settle(deliverables):
 def checkout():
     r = repo()
     if not r.default_branch:
-        die("no default branch resolved, and every merged test is taken against one")
+        raise ClerkError("no default branch resolved, and every merged test is taken against one")
     return r, r.tasks_home or r.repo_root
 
 
@@ -396,14 +396,14 @@ def plans_named(plan_arg, tasks_home, breakdowns=False, archived=False):
     if plan_arg:
         plan = resolve_tasks_arg(plan_arg, tasks_home)
         if not Path(plan).is_file():
-            die(f"plan not found: {plan}")
+            raise ClerkError(f"plan not found: {plan}")
         return [plan]
     plans = find_plans(tasks_home, archived)
     if breakdowns:
         plans += breakdowns_without_plan(tasks_home, plans, archived)
     if not plans and not archived:
         what = "plan.yaml or breakdown" if breakdowns else "plan.yaml"
-        die(f"no {what} under {tasks_home}/tasks outside completed/ — name one, or decompose a story first")
+        raise ClerkError(f"no {what} under {tasks_home}/tasks outside completed/ — name one, or decompose a story first")
     return plans
 
 
@@ -464,7 +464,7 @@ def breakdown_files(breakdown, tasks_home, tasks_dir):
     folder when it is in one, else the files beside it that share its name."""
     lone = [Path(b).resolve() for b in breakdowns_without_plan(tasks_home, find_plans(tasks_home))]
     if breakdown not in lone:
-        die(f"{breakdown} is not a breakdown that no plan holds")
+        raise ClerkError(f"{breakdown} is not a breakdown that no plan holds")
     folder = None if breakdown.parent == tasks_dir else breakdown.parent
     if folder:
         files = sorted(p for p in folder.rglob("*") if p.is_file())
@@ -472,7 +472,7 @@ def breakdown_files(breakdown, tasks_home, tasks_dir):
         files = sorted(p for p in tasks_dir.iterdir() if p.is_file() and p.name.startswith(breakdown.stem + "."))
     other = next((b for b in lone if b != breakdown and b in files), None)
     if other:
-        die(f"not archived, because {other} is another breakdown, and it would move too")
+        raise ClerkError(f"not archived, because {other} is another breakdown, and it would move too")
     return files, folder
 
 
@@ -482,7 +482,7 @@ def move_to_archive(files, tasks_dir, name):
     of it. An ignored file moves on disk."""
     clash = next((archive_path(p) for p in files if archive_path(p).exists()), None)
     if clash:
-        die(f"not archived, because {clash} is in the archive already")
+        raise ClerkError(f"not archived, because {clash} is in the archive already")
     listed = gitout("ls-files", "-z", "--", *map(str, files), cwd=str(tasks_dir)) or ""
     tracked = {tasks_dir / f for f in listed.split("\0") if f}
     moved = []
@@ -491,12 +491,12 @@ def move_to_archive(files, tasks_dir, name):
         target.parent.mkdir(parents=True, exist_ok=True)
         if f in tracked:
             if not git_ok("mv", str(f), str(target), cwd=str(tasks_dir)):
-                die(f"could not archive {f}")
+                raise ClerkError(f"could not archive {f}")
             moved += [str(f), str(target)]
         else:
             shutil.move(str(f), str(target))
     if moved and not git_ok("commit", "-qm", f"Archive story: {name}", "--", *moved, cwd=str(tasks_dir)):
-        die("the archive commit failed")
+        raise ClerkError("the archive commit failed")
 
 
 def remove_folder(folder):
@@ -532,13 +532,13 @@ def land_of(plan_path, deliverable_id, no_fetch=False):
                        compare_ref(default, no_fetch))
     plan = next((p for p in plans if Path(p["plan"]).resolve() == Path(plan_path).resolve()), None)
     if plan is None:
-        die(f"no plan at {plan_path}")
+        raise ClerkError(f"no plan at {plan_path}")
     mine = next((d for d in plan["deliverables"] if d["id"] == deliverable_id), None)
     if mine is None:
-        die(f"{plan_path} has no deliverable {deliverable_id}")
+        raise ClerkError(f"{plan_path} has no deliverable {deliverable_id}")
     span = fast_forward_of(mine["branch"], default)
     if span is None:
-        die(f"the reflog of {default} has no fast-forward of {mine['branch']}, so {deliverable_id} did not land in this clone")
+        raise ClerkError(f"the reflog of {default} has no fast-forward of {mine['branch']}, so {deliverable_id} did not land in this clone")
     files = sorted((gitout("diff", "--name-only", *span) or "").splitlines())
     affected = []
     for p in plans:

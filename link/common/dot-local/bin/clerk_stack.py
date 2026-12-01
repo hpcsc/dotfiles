@@ -25,7 +25,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import Parser, die, git, git_ok, gitout, take_verb  # noqa: E402
+from clerk_lib import ClerkError, Parser, git, git_ok, gitout, take_verb  # noqa: E402
 from clerk_repo import find_archived, repo  # noqa: E402
 from clerk_story import stories  # noqa: E402
 
@@ -54,7 +54,7 @@ def order(deliverables):
     while remaining:
         ready = [d for d in remaining if all(x in done or x not in by_id for x in d["depends_on"])]
         if not ready:
-            die("dependency cycle among " + ", ".join(d["id"] for d in remaining))
+            raise ClerkError("dependency cycle among " + ", ".join(d["id"] for d in remaining))
         for d in ready:
             out.append(d)
             done.add(d["id"])
@@ -283,25 +283,25 @@ def main(argv):
 
     repo_root = repo().repo_root
     if not repo_root:
-        die("not a git repository")
+        raise ClerkError("not a git repository")
 
     stories = stories_for(plan_arg)
     if not stories:
-        die("no story to stack")
+        raise ClerkError("no story to stack")
 
     # Several plans at once is fine to look at and wrong to act on: the deliverables of
     # two stories interleave in the printed order and a mis-typed --create would open
     # someone else's PRs alongside yours.
     if create and len(stories) > 1:
-        die(f"{len(stories)} plans found; name the one to open with `clerk stack <plan.yaml>`:\n"
-            + "\n".join(f"  {s['plan']}" for s in stories))
+        raise ClerkError(f"{len(stories)} plans found; name the one to open with `clerk stack <plan.yaml>`:\n"
+                         + "\n".join(f"  {s['plan']}" for s in stories))
 
     if create and gh("--version")[0] != 0:
-        die("gh is not installed, and every PR here is opened through it")
+        raise ClerkError("gh is not installed, and every PR here is opened through it")
 
     origin = has_origin(repo_root)
     if create and not origin:
-        die("no `origin` remote, and a stacked PR needs its base branch pushed")
+        raise ClerkError("no `origin` remote, and a stacked PR needs its base branch pushed")
 
     out, failed = [], 0
     for story in stories:

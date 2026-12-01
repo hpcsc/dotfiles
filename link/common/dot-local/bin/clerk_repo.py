@@ -15,7 +15,7 @@ from functools import cached_property
 from pathlib import Path
 
 from clerk_claim import Claim
-from clerk_lib import die, git, gitout
+from clerk_lib import ClerkError, git, gitout
 
 FLAG_KEYS = ("in_place", "integrate", "review_breakdown", "gears", "proposals")
 # The spelling a request uses for each flag. Kept beside the resolver because the two
@@ -392,7 +392,7 @@ def ledger_read(path, default=None):
     try:
         return json.loads(p.read_text())
     except json.JSONDecodeError:
-        die(f"ledger file {p} is not valid JSON — report this and stop; do not repair it by hand")
+        raise ClerkError(f"ledger file {p} is not valid JSON — report this and stop; do not repair it by hand")
 
 
 def run_section(directory, name, default=None):
@@ -813,7 +813,7 @@ def prepare(cwd=None, request=None, repo=None):
     r = repo or Repo(cwd)
     root = r.repo_root
     if not root:
-        die("not a git repository")
+        raise ClerkError("not a git repository")
     request_source = "argument" if request else "none"
     if not request:
         request = r.request_from_ledger

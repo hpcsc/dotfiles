@@ -13,7 +13,7 @@ from pathlib import Path
 
 import clerk_lint
 from clerk_durations import durations
-from clerk_lib import die, emit, git, gitout
+from clerk_lib import ClerkError, Refusal, git, gitout
 from clerk_repo import Repo, now, run_records_dir, task_record_for, tasks_hint
 
 _TASK_HEADING = re.compile(r"^###\s+Task\s+(\d+):")
@@ -24,7 +24,7 @@ def load_task_record(side):
     try:
         return json.loads(Path(side).read_text())
     except (OSError, json.JSONDecodeError) as e:
-        die(f"could not read {side}: {e}")
+        raise ClerkError(f"could not read {side}: {e}")
 
 
 def criteria_counts(tasks_file):
@@ -106,10 +106,10 @@ def cmd_status(o):
         return {"breakdowns": out}
     tasks, rc = repo.breakdown_for(o["--tasks-file"])
     if rc != 0:
-        die(tasks_hint(th, "status"))
+        raise ClerkError(tasks_hint(th, "status"))
     side = task_record_for(tasks)
     if not side:
-        die(f"no task record beside {tasks} — a breakdown is bound with its tasks/<story>.json; decompose again, or write one by hand from the task sections")
+        raise ClerkError(f"no task record beside {tasks} — a breakdown is bound with its tasks/<story>.json; decompose again, or write one by hand from the task sections")
     return status_of(tasks, side, False)
 
 
@@ -121,21 +121,21 @@ def cmd_finish(n, files, tasks_override=None):
     th = repo.tasks_home
     tasks, rc = repo.breakdown_for(tasks_override)
     if rc != 0:
-        die(tasks_hint(th, "finish"))
+        raise ClerkError(tasks_hint(th, "finish"))
     if not Path(tasks).is_file():
-        die(f"task file not found: {tasks}")
+        raise ClerkError(f"task file not found: {tasks}")
     side = task_record_for(tasks)
     if not side:
-        die(f"no task record beside {tasks} — a breakdown is bound with its tasks/<story>.json; decompose again, or write one by hand from the task sections")
+        raise ClerkError(f"no task record beside {tasks} — a breakdown is bound with its tasks/<story>.json; decompose again, or write one by hand from the task sections")
     data = load_task_record(side)
     entry = next((t for t in data.get("tasks") or [] if t.get("n") == n), None)
     if entry is None:
-        die(f"no Task {n} in {Path(side).name}")
+        raise ClerkError(f"no Task {n} in {Path(side).name}")
     if entry.get("done") is True:
-        die(f"Task {n} is already done — a task is never redone")
+        raise ClerkError(f"Task {n} is already done — a task is never redone")
     for f in files:
         if not Path(f).exists():
-            die(f"'{f}' does not exist — stage only what this task actually changed")
+            raise ClerkError(f"'{f}' does not exist — stage only what this task actually changed")
 
     # One task in flight. A finish whose commit never happened leaves its paths in the
     # index, and the next finish would sweep them into its own commit. So a path another
@@ -153,14 +153,14 @@ def cmd_finish(n, files, tasks_override=None):
     held = [f" {p} (task {owners[p]})" for p in (gitout("diff", "--cached", "--name-only") or "").splitlines()
             if p and p not in files and p in owners]
     if held:
-        emit({"task": n, "done": False, "reason": "another-task-still-staged",
-              "detail": "the index still holds files clerk finish staged for another task:" + "".join(held)
-                        + " — commit that task (or unstage them) before finishing this one",
-              "named": list(files)}, 3)
+        raise Refusal({"task": n, "done": False, "reason": "another-task-still-staged",
+                       "detail": "the index still holds files clerk finish staged for another task:" + "".join(held)
+                                 + " — commit that task (or unstage them) before finishing this one",
+                       "named": list(files)}, 3)
 
     # Explicit paths only: `git add -A` sweeps whatever was left loose into this commit.
     if git("add", "--", *files).returncode != 0:
-        die("staging failed — report this and stop; do not stage by hand")
+        raise ClerkError("staging failed — report this and stop; do not stage by hand")
 
     # The staged set is linted BEFORE the task is marked done, and a finding refuses the
     # whole step with the paths left staged. A lint that cannot run is reported and does
@@ -169,6 +169,8 @@ def cmd_finish(n, files, tasks_override=None):
     lint_state = "clean"
     try:
         findings = staged_findings(repo.work_tree or repo.repo_root)
+    except (ClerkError, Refusal):
+        raise
     except Exception as e:  # noqa: BLE001
         findings, lint_state = [], f"could not run: {type(e).__name__}: {e}"
     if findings:
@@ -183,6 +185,8 @@ def cmd_finish(n, files, tasks_override=None):
     import clerk_planned_design
     try:
         design_findings, design_state = clerk_planned_design.finish_findings(repo, side, n)
+    except (ClerkError, Refusal):
+        raise
     except Exception as e:  # noqa: BLE001
         design_findings, design_state = [], f"could not run: {type(e).__name__}: {e}"
     if design_findings:
@@ -191,7 +195,7 @@ def cmd_finish(n, files, tasks_override=None):
 
     def refuse(reply, code):
         step = reply["next_step"] if not steps else " ".join(steps + [f"mutants: {reply['next_step']}"])
-        emit({**refused, **reply, "next_step": step}, code)
+        raise Refusal({**refused, **reply, "next_step": step}, code)
 
     from clerk_survivors import Survivors
     mutants_findings, kind, mutants_state = Survivors(repo.ledger_dir).check_finish(
@@ -223,8 +227,8 @@ def cmd_finish(n, files, tasks_override=None):
                            "more call, remove the code, or record why no test is worth it with clerk mutants "
                            "accept <key> \"<reason>\"; then run clerk finish again; the paths stay staged"}, 1)
     if refused:
-        emit({"task": n, "done": False, **refused, "staged": list(files),
-              "next_step": " ".join(steps) + " Then run clerk finish again; the paths stay staged."}, 1)
+        raise Refusal({"task": n, "done": False, **refused, "staged": list(files),
+                       "next_step": " ".join(steps) + " Then run clerk finish again; the paths stay staged."}, 1)
 
     for t in data["tasks"]:
         if t.get("n") == n:
@@ -232,7 +236,7 @@ def cmd_finish(n, files, tasks_override=None):
     try:
         Path(side).write_text(json.dumps(data, indent=2) + "\n")
     except OSError:
-        die(f"could not rewrite {side} — report this and stop; do not mark it done by hand")
+        raise ClerkError(f"could not rewrite {side} — report this and stop; do not mark it done by hand")
 
     # Tracked tasks/: the modified breakdown rides with the commit too, or its ticks are
     # stranded outside it and the dirty tree blocks the next step. Excluded tasks/: neither
@@ -243,10 +247,10 @@ def cmd_finish(n, files, tasks_override=None):
     else:
         if git("diff", "--quiet", "--", tasks).returncode != 0:
             if git("add", "--", tasks).returncode != 0:
-                die("could not stage the modified breakdown")
+                raise ClerkError("could not stage the modified breakdown")
             staged_tasks = True
         if git("add", "--", side).returncode != 0:
-            die("could not stage the task record — report this and stop. Marking the task done and staging it with its code is precisely what this command exists to do in one step")
+            raise ClerkError("could not stage the task record — report this and stop. Marking the task done and staging it with its code is precisely what this command exists to do in one step")
 
     records.mkdir(parents=True, exist_ok=True)
     (records / f"{n}.json").write_text(json.dumps({"n": n, "at": now(), "files": list(files)}) + "\n")
@@ -275,21 +279,21 @@ def cmd_receipt(command, passed, output_file):
     repo = Repo()
     sha = repo.head_sha
     if not sha:
-        die("cannot resolve HEAD")
+        raise ClerkError("cannot resolve HEAD")
     state = repo.state_dir
     if not state:
-        die("not a git repository")
+        raise ClerkError("not a git repository")
     Path(state).mkdir(parents=True, exist_ok=True)
     if not output_file:
-        die("--output-file is required: capture the suite's output and pass the file. A "
-            "receipt with no output cannot be checked, and an unfalsifiable green is what "
-            "this command exists to refuse")
+        raise ClerkError("--output-file is required: capture the suite's output and pass the file. A "
+                         "receipt with no output cannot be checked, and an unfalsifiable green is what "
+                         "this command exists to refuse")
     p = Path(output_file)
     if not p.is_file():
-        die(f"no output file at {output_file} — pass the file the suite's output was captured to", 1)
+        raise ClerkError(f"no output file at {output_file} — pass the file the suite's output was captured to", 1)
     data = p.read_bytes()
     if not data.strip():
-        die(f"{output_file} is empty — that is not evidence the suite ran", 1)
+        raise ClerkError(f"{output_file} is empty — that is not evidence the suite ran", 1)
     tail = data[-4000:].decode("utf-8", errors="replace")
 
     # The suite must have run against the tree being described. An output file older than
@@ -297,18 +301,18 @@ def cmd_receipt(command, passed, output_file):
     head_time = gitout("show", "-s", "--format=%ct", "HEAD")
     mtime = int(p.stat().st_mtime)
     if head_time and mtime < int(head_time):
-        die(f"{output_file} was last written {int(head_time) - mtime}s before HEAD ({sha[:8]}) was "
-            f"committed, so it describes an earlier tree. Re-run the suite and capture it again", 1)
+        raise ClerkError(f"{output_file} was last written {int(head_time) - mtime}s before HEAD ({sha[:8]}) was "
+                         f"committed, so it describes an earlier tree. Re-run the suite and capture it again", 1)
 
     # A run that reported its own exit code settles pass/fail; a claim against it is wrong
     # rather than arguable.
     rc = _recorded_exit(tail)
     if rc is not None:
         if passed and rc != 0:
-            die(f"the output records clerk_exit={rc} but --passed was given. Do not record a green "
-                f"the run itself did not report", 1)
+            raise ClerkError(f"the output records clerk_exit={rc} but --passed was given. Do not record a green "
+                             f"the run itself did not report", 1)
         if not passed and rc == 0:
-            die("the output records clerk_exit=0 but --failed was given", 1)
+            raise ClerkError("the output records clerk_exit=0 but --failed was given", 1)
 
     rec = {"sha": sha, "command": command, "passed": passed, "at": now(), "output_tail": tail,
            "output_file": str(p), "output_bytes": len(data), "exit_code": rc,
@@ -319,7 +323,7 @@ def cmd_receipt(command, passed, output_file):
     try:
         (Path(state) / "receipt.json").write_text(json.dumps(rec) + "\n")
     except OSError:
-        die(f"cannot write {state}/receipt.json")
+        raise ClerkError(f"cannot write {state}/receipt.json")
     # Everything but the tail and the durations. `clerk verify` reads those from the file;
     # echoing them back spends a thousand tokens replaying output the caller just watched run.
     return {k: v for k, v in rec.items() if k not in ("output_tail", "durations", "earlier_receipt")}

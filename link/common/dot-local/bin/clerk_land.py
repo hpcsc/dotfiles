@@ -13,7 +13,7 @@ import os
 import shutil
 from pathlib import Path
 
-from clerk_lib import copy_untracked_build_files, die, emit, git, gitout
+from clerk_lib import ClerkError, Refusal, copy_untracked_build_files, git, gitout
 from clerk_ledger import Run
 from clerk_repo import (Repo, archive_path, archive_record, common_dir, current_branch, default_branch,
                         env_get, ledger_dir, now, repo_root, resolve_flag, run_records_dir,
@@ -66,16 +66,16 @@ def worktree_dir(root):
 
 def _usable_name(name):
     if not name:
-        die("name the feature, in kebab-case")
+        raise ClerkError("name the feature, in kebab-case")
     if git("check-ref-format", "--branch", name).returncode != 0:
-        die(f"'{name}' is not a usable branch name")
+        raise ClerkError(f"'{name}' is not a usable branch name")
 
 
 def make_worktree(name, base=None):
     _usable_name(name)
     common = common_dir()
     if not common:
-        die("not a git repository")
+        raise ClerkError("not a git repository")
     parent = str(Path(common).parent)
     d = worktree_dir(parent)
     path = f"{parent}/{d}/{name}"
@@ -91,7 +91,7 @@ def make_worktree(name, base=None):
             existing = p
             break
     if existing == parent:
-        die(f"'{name}' is checked out in the main tree at {parent} — switch it away, or build there with --in-place")
+        raise ClerkError(f"'{name}' is checked out in the main tree at {parent} — switch it away, or build there with --in-place")
     if existing:
         return {"mode": "worktree", "path": existing, "branch": name, "created": False, "adopted": True,
                 "excluded": None, "copied": copy_untracked_build_files(parent, existing),
@@ -107,15 +107,15 @@ def make_worktree(name, base=None):
         excluded = True
 
     if Path(path).exists():
-        die(f"{path} exists but is not a worktree of this repo")
+        raise ClerkError(f"{path} exists but is not a worktree of this repo")
     branch_exists = git("show-ref", "--verify", "--quiet", f"refs/heads/{name}").returncode == 0
     if branch_exists:
         # A run whose tree was removed and whose commits are still on the branch: a resume.
         if git("worktree", "add", path, name).returncode != 0:
-            die(f"git worktree add failed for existing branch '{name}'")
+            raise ClerkError(f"git worktree add failed for existing branch '{name}'")
     else:
         if git("worktree", "add", "-b", name, path, *([base] if base else [])).returncode != 0:
-            die(f"git worktree add failed (is '{name}' checked out elsewhere?)")
+            raise ClerkError(f"git worktree add failed (is '{name}' checked out elsewhere?)")
     return {"mode": "worktree", "path": path, "branch": name, "dir": d, "created": not branch_exists,
             "adopted": branch_exists, "excluded": excluded, "base": base or None,
             "copied": copy_untracked_build_files(parent, path),
@@ -129,7 +129,7 @@ def make_branch(name):
     turns off the worktree, not the branch."""
     _usable_name(name)
     if not gitout("rev-parse", "--git-dir"):
-        die("not a git repository")
+        raise ClerkError("not a git repository")
     default = default_branch()
     cur = current_branch()
     if cur != default:
@@ -137,11 +137,11 @@ def make_branch(name):
                 "note": "already off the default branch; the work has somewhere of its own to land"}
     if git("show-ref", "--verify", "--quiet", f"refs/heads/{name}").returncode == 0:
         if git("switch", "-q", name).returncode != 0:
-            die(f"could not switch to existing branch '{name}'")
+            raise ClerkError(f"could not switch to existing branch '{name}'")
         return {"mode": "in-place", "branch": name, "default_branch": default, "created": False, "switched": True,
                 "note": "the branch already existed; its commits are here"}
     if git("switch", "-qc", name).returncode != 0:
-        die(f"could not create '{name}'")
+        raise ClerkError(f"could not create '{name}'")
     return {"mode": "in-place", "branch": name, "default_branch": default, "created": True, "switched": True,
             "note": "branched from the default branch; the work lands here rather than on it"}
 
@@ -152,7 +152,7 @@ def isolate(name, in_place=None, base=None):
     if in_place is None:
         root = repo_root()
         if not root:
-            die("not a git repository")
+            raise ClerkError("not a git repository")
         from clerk_repo import request_from_ledger
         in_place, _ = resolve_flag(root, "in_place", request_from_ledger() or "")
     return make_branch(name) if in_place else make_worktree(name, base)
@@ -231,7 +231,7 @@ def step_says(cwd=None):
     from clerk_steps import evaluate
     try:
         ctx = build_ctx(read_only=True)
-    except SystemExit:
+    except (ClerkError, Refusal):
         return {}
     return evaluate(ctx) if ctx.run is not None else {}
 
@@ -246,16 +246,18 @@ def land(integrate=None, audit=False, name=None, tasks_override=None, check=Fals
     if row is not None:
         step_id = row.get("step") or "unknown"
         if step_id != "land":
-            emit({"landed": False, "step": step_id, "blocked": bool(row.get("blocked")),
-                  "reason": f"the run is at the {step_id} step, not land: "
-                            f"{row.get('reason') or row.get('why_not_done') or 'clerk step could not answer'}"}, 1)
+            raise Refusal({"landed": False, "step": step_id, "blocked": bool(row.get("blocked")),
+                           "reason": f"the run is at the {step_id} step, not land: "
+                                     f"{row.get('reason') or row.get('why_not_done') or 'clerk step could not answer'}"}, 1)
         audit = True
 
     g = land_checks(audit, tasks_override)
     if check:
-        emit(g, 0 if g["ok"] else 1)
+        if not g["ok"]:
+            raise Refusal(g, 1)
+        return g
     if not g["ok"]:
-        emit({"landed": False, "reason": "a land check failed", "land_checks": g}, 1)
+        raise Refusal({"landed": False, "reason": "a land check failed", "land_checks": g}, 1)
 
     # One Repo per phase, never one for the function. Everything to the archive commit
     # below is read off the checkout as it stands now; past that it has moved, and a second
@@ -274,7 +276,7 @@ def land(integrate=None, audit=False, name=None, tasks_override=None, check=Fals
 
     tasks, rc, prior = breakdown_or_archive(here, state, tasks_override)
     if rc == 3:
-        die(tasks_hint(th, "land"))
+        raise ClerkError(tasks_hint(th, "land"))
     if rc != 0:
         tasks = None
 
@@ -297,15 +299,15 @@ def land(integrate=None, audit=False, name=None, tasks_override=None, check=Fals
                 if side.is_file():
                     shutil.move(str(side), side_target)
             except OSError:
-                die(f"could not archive {tasks}")
+                raise ClerkError(f"could not archive {tasks}")
             archived = str(target)
         else:
             if git("mv", tasks, str(target)).returncode != 0:
-                die(f"could not archive {tasks}")
+                raise ClerkError(f"could not archive {tasks}")
             if side.is_file():
                 git("mv", str(side), str(side_target))
             if git("commit", "-qm", f"Archive completed task: {name}").returncode != 0:
-                die("archive commit failed")
+                raise ClerkError("archive commit failed")
             archived = os.path.relpath(target, wt)
         Path(state).mkdir(parents=True, exist_ok=True)
         (Path(state) / "archived.json").write_text(
@@ -317,16 +319,16 @@ def land(integrate=None, audit=False, name=None, tasks_override=None, check=Fals
                 "integrate_source": integrate_src, "landed": False, "at": now()})
 
     if not integrate:
-        emit({"landed": False, "archived": archived, "branch": branch, "default_branch": default,
-              "build_tree": wt, "integrate": False, "integrate_source": integrate_src,
-              "note": ("integration is opt-in and was not requested" if integrate_src in ("request", "default")
-                       else f"integration is off in {integrate_src}"),
-              "to_land": f"git -C <main checkout> merge --ff-only {branch} (rebase onto {default} first if the base moved)"})
+        return {"landed": False, "archived": archived, "branch": branch, "default_branch": default,
+                "build_tree": wt, "integrate": False, "integrate_source": integrate_src,
+                "note": ("integration is opt-in and was not requested" if integrate_src in ("request", "default")
+                         else f"integration is off in {integrate_src}"),
+                "to_land": f"git -C <main checkout> merge --ff-only {branch} (rebase onto {default} first if the base moved)"}
 
     if not default:
-        die("cannot resolve a default branch")
+        raise ClerkError("cannot resolve a default branch")
     if branch == default:
-        die(f"already on {default} — nothing to integrate")
+        raise ClerkError(f"already on {default} — nothing to integrate")
 
     # A Repo each side of the rebase, because the whole check is that these two differ.
     # One instance would answer the second read from the first, and the check would pass
@@ -334,30 +336,30 @@ def land(integrate=None, audit=False, name=None, tasks_override=None, check=Fals
     before = Repo().head_sha
     if git("rebase", default).returncode != 0:
         git("rebase", "--abort")
-        emit({"landed": False, "reason": f"rebase onto {default} conflicted; branch left exactly as it was",
-              "note": "resolve it yourself or hand it to the user — do not resolve someone else's merge"}, 1)
+        raise Refusal({"landed": False, "reason": f"rebase onto {default} conflicted; branch left exactly as it was",
+                       "note": "resolve it yourself or hand it to the user — do not resolve someone else's merge"}, 1)
     after = Repo().head_sha
     if before != after:
         # Green-before-rebase is not green-after.
-        emit({"landed": False, "rebased": True, "reason": "the rebase replayed commits onto a moved base",
-              "was": before, "now": after,
-              "next_step": "re-run the full suite, record it with 'clerk receipt', then run 'clerk land --integrate' again"}, 3)
+        raise Refusal({"landed": False, "rebased": True, "reason": "the rebase replayed commits onto a moved base",
+                       "was": before, "now": after,
+                       "next_step": "re-run the full suite, record it with 'clerk receipt', then run 'clerk land --integrate' again"}, 3)
 
     if root != wt:
         # The branch is checked out here, so it cannot be merged and deleted from inside.
         # Remove the worktree first: `git branch -d` refuses while one has the branch.
-        emit({"landed": False, "rebased": False,
-              "reason": "this is a worktree; the branch is checked out here so it cannot be merged and deleted from inside it",
-              "next_step": "leave the worktree with the branch KEPT (removing it here would delete the branch about to be merged), then run the command below from anywhere",
-              "command": f"git -C {root} merge --ff-only {branch} && git -C {root} worktree remove {wt} && git -C {root} branch -d {branch}",
-              "worktree": wt}, 3)
+        raise Refusal({"landed": False, "rebased": False,
+                       "reason": "this is a worktree; the branch is checked out here so it cannot be merged and deleted from inside it",
+                       "next_step": "leave the worktree with the branch KEPT (removing it here would delete the branch about to be merged), then run the command below from anywhere",
+                       "command": f"git -C {root} merge --ff-only {branch} && git -C {root} worktree remove {wt} && git -C {root} branch -d {branch}",
+                       "worktree": wt}, 3)
 
     if git("switch", "-q", default).returncode != 0:
-        die(f"could not switch to {default}")
+        raise ClerkError(f"could not switch to {default}")
     if git("merge", "--ff-only", branch).returncode != 0:
         git("switch", "-q", branch)
-        emit({"landed": False, "reason": "merge --ff-only refused: the base moved again",
-              "next_step": "rebase and re-run the suite, then retry"}, 1)
+        raise Refusal({"landed": False, "reason": "merge --ff-only refused: the base moved again",
+                       "next_step": "rebase and re-run the suite, then retry"}, 1)
     deleted, holder = True, ""
     if git("branch", "-d", branch).returncode != 0:
         deleted = False

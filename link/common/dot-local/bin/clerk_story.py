@@ -524,3 +524,41 @@ def stories(plan_arg=None, breakdowns=False, archived=False, no_fetch=False, war
     r, tasks_home = checkout()
     plans = plans_named(plan_arg, tasks_home, breakdowns, archived)
     return stories_of(plans, r, tasks_home, compare_ref(r.default_branch, no_fetch, warn))
+
+
+def fast_forward_of(branch, default):
+    """(before, after): the tips of the default branch around the `merge --ff-only` of the branch."""
+    log = git("log", "-g", "--format=%H %gs", f"refs/heads/{default}")
+    entries = [line.split(" ", 1) for line in log.splitlines() if " " in line]
+    for i, (after, subject) in enumerate(entries[:-1]):
+        if subject == f"merge {branch}: Fast-forward":
+            return entries[i + 1][0], after
+    return None
+
+
+def land_of(plan_path, deliverable_id, no_fetch=False):
+    r, tasks_home = checkout()
+    default = r.default_branch
+    plans = stories_of(plans_named(None, tasks_home, breakdowns=True, archived=True), r, tasks_home,
+                       compare_ref(default, no_fetch))
+    plan = next((p for p in plans if Path(p["plan"]).resolve() == Path(plan_path).resolve()), None)
+    if plan is None:
+        die(f"no plan at {plan_path}")
+    mine = next((d for d in plan["deliverables"] if d["id"] == deliverable_id), None)
+    if mine is None:
+        die(f"{plan_path} has no deliverable {deliverable_id}")
+    span = fast_forward_of(mine["branch"], default)
+    if span is None:
+        die(f"the reflog of {default} has no fast-forward of {mine['branch']}, so {deliverable_id} did not land in this clone")
+    files = sorted(git("diff", "--name-only", *span).splitlines())
+    affected = []
+    for p in plans:
+        for d in p["deliverables"]:
+            if d["state"] in ("merged", "deferred") or d is mine:
+                continue
+            shared = sorted(set(files) & set(d.get("affected_files") or []))
+            if shared:
+                affected.append({"plan": p["plan"], "deliverable": d["id"], "state": d["state"],
+                                 "handle": d.get("handle"), "files": shared})
+    return {"plan": plan["plan"], "deliverable": deliverable_id, "branch": mine["branch"],
+            "range": f"{span[0]}..{span[1]}", "files": files, "affected": affected}

@@ -26,6 +26,7 @@ new_repo() {
 }
 
 run() { (cd "$1" && shift && "$FEATURE" "$@"); }
+run_story() { (cd "$1" && shift && "$BIN/clerk" story "$@"); }
 
 # story <id> <ticket> <depends on> <title> [goals]
 story() {
@@ -487,7 +488,7 @@ eq "next names the files that two stories in flight both plan to change, and lea
    '[{"stories":["stories/US-001","stories/US-002"],"files":["shared.go"]}]' \
    "$(run "$H" next stories.md | jq -c '.shared_files')"
 
-printf '\nfeature landed — what a land changed, and who else plans to change it\n'
+printf '\nclerk story landed — what a land changed, and who else plans to change it\n'
 
 L=$(new_repo)
 printf 'tasks/\n' >> "$L/.git/info/exclude"
@@ -509,15 +510,15 @@ land_branch "$L" br-s1-a shared.go own.go
 land_branch "$L" br-s2-c three.go
 eq "landed gives the files of the land, and each deliverable in flight that plans to change one of them" \
    '[["own.go","shared.go"],["b:shared.go"]]' \
-   "$(run "$L" landed tasks/s1/plan.yaml a --no-fetch | jq -c '[.files, [.affected[] | "\(.deliverable):\(.files | join(","))"]]')"
+   "$(run_story "$L" landed tasks/s1/plan.yaml a --no-fetch | jq -c '[.files, [.affected[] | "\(.deliverable):\(.files | join(","))"]]')"
 eq "it finds the land in the reflog after another deliverable lands on top of it" 2 \
-   "$(run "$L" landed tasks/s1/plan.yaml a --no-fetch | jq -r '.range | split("..") | map(select(length == 40)) | length')"
+   "$(run_story "$L" landed tasks/s1/plan.yaml a --no-fetch | jq -r '.range | split("..") | map(select(length == 40)) | length')"
 eq "each affected deliverable names its plan, so the orchestrator knows which decisions.md to write" "$L/tasks/s2/plan.yaml" \
-   "$(run "$L" landed tasks/s1/plan.yaml a --no-fetch | jq -r '.affected[0].plan')"
-eq "a deliverable that did not land is refused" 2 "$(run "$L" landed tasks/s2/plan.yaml b --no-fetch >/dev/null 2>&1; echo $?)"
-has "with the reason" "no fast-forward of br-s2-b" "$(run "$L" landed tasks/s2/plan.yaml b --no-fetch 2>&1)"
+   "$(run_story "$L" landed tasks/s1/plan.yaml a --no-fetch | jq -r '.affected[0].plan')"
+eq "a deliverable that did not land is refused" 2 "$(run_story "$L" landed tasks/s2/plan.yaml b --no-fetch >/dev/null 2>&1; echo $?)"
+has "with the reason" "no fast-forward of br-s2-b" "$(run_story "$L" landed tasks/s2/plan.yaml b --no-fetch 2>&1)"
 has "and so is a deliverable that the plan does not have" "has no deliverable zz" \
-   "$(run "$L" landed tasks/s1/plan.yaml zz --no-fetch 2>&1)"
+   "$(run_story "$L" landed tasks/s1/plan.yaml zz --no-fetch 2>&1)"
 
 # --------------------------------------------------------------------------------
 rm -rf "$V" "$P" "$O" "$D" "$K" "$R" "$Q" "$F" "$T" "$A" "$E" "$H" "$L" 2>/dev/null

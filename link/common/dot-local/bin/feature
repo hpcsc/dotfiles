@@ -18,11 +18,6 @@ done. So a story there that no plan and no ticket accounts for reads as merged.
     feature <proposal.md | stories.md> [--table | --graph] [--no-fetch]
     feature next <proposal.md | stories.md> [--limit <n>] [--no-fetch]
     feature archive <proposal.md | stories.md> [--no-fetch]
-    feature landed <plan.yaml> <deliverable id> [--no-fetch]
-
-`landed` gives the files that the land of one deliverable changed on the local default
-branch, and each deliverable in flight, in any plan, whose task record plans to change one
-of them. Each land is one `merge --ff-only`, so the reflog of the default branch holds it.
 """
 
 import argparse
@@ -390,40 +385,6 @@ def shared_files(stories):
     return overlaps
 
 
-def fast_forward_of(branch, default):
-    """(before, after): the tips of the default branch around the `merge --ff-only` of the branch."""
-    log = gitout("log", "-g", "--format=%H %gs", f"refs/heads/{default}") or ""
-    entries = [line.split(" ", 1) for line in log.splitlines() if " " in line]
-    for i, (after, subject) in enumerate(entries[:-1]):
-        if subject == f"merge {branch}: Fast-forward":
-            return entries[i + 1][0], after
-    return None
-
-
-def landed(plan_path, deliverable_id, default, plans):
-    plan = next((p for p in plans if Path(p["plan"]).resolve() == Path(plan_path).resolve()), None)
-    if plan is None:
-        die(f"clerk story has no plan at {plan_path}")
-    mine = next((d for d in plan["deliverables"] if d["id"] == deliverable_id), None)
-    if mine is None:
-        die(f"{plan_path} has no deliverable {deliverable_id}")
-    span = fast_forward_of(mine["branch"], default)
-    if span is None:
-        die(f"the reflog of {default} has no fast-forward of {mine['branch']}, so {deliverable_id} did not land in this clone")
-    files = sorted((gitout("diff", "--name-only", *span) or "").splitlines())
-    affected = []
-    for p in plans:
-        for d in p["deliverables"]:
-            if d["state"] in ("merged", "deferred") or d is mine:
-                continue
-            shared = sorted(set(files) & set(d.get("affected_files") or []))
-            if shared:
-                affected.append({"plan": p["plan"], "deliverable": d["id"], "state": d["state"],
-                                 "handle": d.get("handle"), "files": shared})
-    return {"plan": plan["plan"], "deliverable": deliverable_id, "branch": mine["branch"],
-            "range": f"{span[0]}..{span[1]}", "files": files, "affected": affected}
-
-
 def count_states(deliverables):
     counts = {}
     for d in deliverables:
@@ -744,7 +705,7 @@ def main(argv):
         ap.add_argument(flag, action="store_true")
     ap.add_argument("--limit")
     args = ap.parse_args(argv)
-    verb = args.words[0] if args.words and args.words[0] in ("list", "next", "archive", "landed") else None
+    verb = args.words[0] if args.words and args.words[0] in ("list", "next", "archive") else None
     words = args.words[1:] if verb else args.words
 
     r = repo()
@@ -774,11 +735,6 @@ def main(argv):
             print(render_list(summaries))
             return 0
         emit(summaries)
-
-    if verb == "landed":
-        if len(words) != 2:
-            die("name a plan and one of its deliverables: feature landed <plan.yaml> <deliverable id>")
-        emit(landed(words[0], words[1], r.default_branch, every_plan(args.no_fetch)))
 
     if len(words) != 1:
         die("name one proposal or stories file: feature [next | archive] <path>")

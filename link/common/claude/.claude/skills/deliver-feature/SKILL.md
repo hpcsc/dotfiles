@@ -160,8 +160,8 @@ When a pull request merges, run `/deliver-feature <proposal.md>` again. The merg
 
 When a deliverable lands, in trunk mode, it is on the local default branch:
 
-1. Run `feature landed <plan.yaml> <deliverable id> --no-fetch`, and act on its `affected` list as *Changes across stories* says.
-2. Check the land. When the runs build in the main checkout, check it there. When they build in worktrees, other runs can land in the main checkout during the check. So check it in a worktree at the commit of the land, `git worktree add --detach <folder> <after>`, where `<after>` is the commit after `..` in the `range` of `feature landed`. Remove that worktree after the check.
+1. Run `clerk story landed <plan.yaml> <deliverable id> --no-fetch`, and act on its `affected` list as *Changes across stories* says.
+2. Check the land. When the runs build in the main checkout, check it there. When they build in worktrees, other runs can land in the main checkout during the check. So check it in a worktree at the commit of the land, `git worktree add --detach <folder> <after>`, where `<after>` is the commit after `..` in the `range` of `clerk story landed`. Remove that worktree after the check.
 3. When the verdict of the check passes, close the window of the run with `deliver.sh <plan> --close --only <deliverable id>`, as *Trunk delivery* of `/deliver-story` says. When it fails, keep the window open.
 4. Say how many commits the local default branch has that `origin` does not. Do not push.
 5. Run `feature next --limit <n>` again, with 1 when the runs build in the main checkout, and start what `start` gives (Step 4). A story whose last deliverable landed makes its dependents `ready`. When `start` is empty, plan what `plan` gives (Step 2) and run the gate (Step 3), in this session. No new run of this skill is necessary, because no person merges anything.
@@ -176,7 +176,7 @@ A deliverable searches every plan in flight before it sends a tell, and names ea
 2. Send the change to each affected deliverable whose session is open, finished ones too.
 3. Record the tell in the `decisions.md` of the story that sent it, and in the `decisions.md` of each other story that it affects. A deliverable that starts later reads the `decisions.md` of its own story before it binds its breakdown.
 
-In trunk mode, `feature landed` finds what a tell can miss. It compares the files of each land with the files that the task record of each other deliverable in flight plans to change. For each deliverable in its `affected` list:
+In trunk mode, `clerk story landed` finds what a tell can miss. It compares the files of each land with the files that the task record of each other deliverable in flight plans to change. For each deliverable in its `affected` list:
 
 - **Its session is open:** send it the files and the `range`, so that it reads the change with `git diff <range>`. Its own land rebases onto the change.
 - **It has no session:** record the files and the `range` in the `decisions.md` of its story.

@@ -317,7 +317,7 @@ echo "TIMEOUT commits=${commits:-0} state=${state:-?}"
 
 `STOPPED` means a run that crashed or that waits at a prompt. Read its pane with `tmux capture-pane -p -t <pane>`. There is no stack to show. For a `DONE` deliverable:
 
-1. Run `feature landed <plan.yaml> <deliverable id> --no-fetch`. It gives the files of the land, the `range` of its commits on the default branch, and each deliverable in flight, in any plan, that plans to change one of those files. Send the files and the `range` to each one whose session is open, and record them in the `decisions.md` of its story.
+1. Run `clerk story landed <plan.yaml> <deliverable id> --no-fetch`. It gives the files of the land, the `range` of its commits on the default branch, and each deliverable in flight, in any plan, that plans to change one of those files. Send the files and the `range` to each one whose session is open, and record them in the `decisions.md` of its story.
 2. Check the land: its tests, `go vet`, and `git status --porcelain`. When the runs build in the main checkout, check it there. When they build in worktrees, other runs can land in the main checkout during the check. So check it in a worktree at the commit after `..` in the `range`, with `git worktree add --detach <folder> <commit>`, and remove that worktree after the check.
 3. When the check passes, close the window of the run. The Claude session of the run stops with its window.
 

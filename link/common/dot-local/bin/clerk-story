@@ -24,6 +24,11 @@ in dependency order; see clerk_stack.py.
 breakdown that no plan holds, it moves the folder of the breakdown, or, at the top of
 tasks/, the files that share its name.
 
+`clerk story landed <plan.yaml> <deliverable id>` gives the files that the land of one
+deliverable changed on the local default branch, and each deliverable in flight, in any
+plan, whose task record plans to change one of them. Each land is one `merge --ff-only`,
+so the reflog of the default branch holds it.
+
 Dispatched to by `clerk` when invoked as `clerk story`, and runnable on its own.
 """
 
@@ -33,8 +38,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from clerk_lib import Parser, die, emit  # noqa: E402
-from clerk_story import (breakdown_files, checkout, compare_ref, move_to_archive, plans_named,  # noqa: E402
-                         remove_folder, stories, stories_of)
+from clerk_story import (breakdown_files, checkout, compare_ref, land_of, move_to_archive,  # noqa: E402
+                         plans_named, remove_folder, stories, stories_of)
 
 
 def pr_label(d, pr_error):
@@ -123,12 +128,30 @@ def archive(argv):
     })
 
 
+def landed(argv):
+    ap = Parser()
+    ap.add_argument("--no-fetch", action="store_true", help="compare against origin as it was last fetched")
+    ap.add_argument("plan", nargs="?")
+    ap.add_argument("deliverable", nargs="?")
+    args = ap.parse_args(argv)
+    if args.help:
+        print("clerk story landed — the files that the land of one deliverable changed, and each"
+              "\ndeliverable in flight, in any plan, whose task record plans to change one of them"
+              "\n\nUSAGE\n  clerk story landed <plan.yaml> <deliverable id> [--no-fetch]")
+        return 0
+    if not args.deliverable:
+        die("name a plan and one of its deliverables: clerk story landed <plan.yaml> <deliverable id>")
+    emit(land_of(args.plan, args.deliverable, args.no_fetch))
+
+
 def main(argv):
     if argv and argv[0] == "stack":
         from clerk_stack import main as stack_main
         return stack_main(argv[1:])
     if argv and argv[0] == "archive":
         return archive(argv[1:])
+    if argv and argv[0] == "landed":
+        return landed(argv[1:])
     ap = Parser()
     ap.add_argument("--table", action="store_true", help="a table for a human instead of JSON")
     ap.add_argument("--no-fetch", action="store_true", help="compare against origin as it was last fetched")
@@ -141,7 +164,8 @@ def main(argv):
         print("\nUSAGE\n  clerk story [<plan.yaml> | <breakdown.md>] [--table] [--no-fetch] [--breakdowns] [--archived]"
               "\n  clerk story stack [<plan.yaml>] [--json]          print the stack"
               "\n  clerk story stack create [<plan.yaml>] [--json]   open and retarget the PRs"
-              "\n  clerk story archive [<plan.yaml>] [--force]       move the story to tasks/completed/")
+              "\n  clerk story archive [<plan.yaml>] [--force]       move the story to tasks/completed/"
+              "\n  clerk story landed <plan.yaml> <deliverable id>   what a land changed, and who else plans to change it")
         return 0
 
     found = stories(args.plan, args.breakdowns, args.archived, args.no_fetch)

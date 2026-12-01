@@ -15,6 +15,8 @@ import os
 import re
 from pathlib import Path
 
+from clerk_mutants import MUTATED_FILE_RE, TEST_PATH_RE, line_ranges
+
 CALLER_PATTERNS = "~/.config/ai/guidelines/testing/caller-patterns.md"
 COMMENTS_GUIDE = "~/.config/ai/guidelines/comments.md"
 NAMING_GUIDE = "~/.config/ai/guidelines/naming.md"
@@ -77,12 +79,6 @@ LANG_ALIASES = {
 MIN_REMIT = 3
 
 TEST_FILE_RE = re.compile(r"(^|[/_.-])(test|tests|spec|_test\.|\.test\.|\.spec\.)", re.I)
-# Used to decide whether a quality claim can be settled by reading, or needs a tree to
-# break something in. Proving a test vacuous means breaking what it names and watching it
-# pass anyway; a convention claim cites a rule and a line.
-TEST_PATH_RE = re.compile(r"(_test\.go|\.test\.[jt]sx?|\.spec\.[jt]sx?|_test\.exs|(^|/)test/.+\.ex|(^|/)test_[^/]*\.py|_test\.py|(^|/)conftest\.py)$")
-# mutants has an adapter for these languages.
-MUTATED_FILE_RE = re.compile(r"\.(go|py|ex)$")
 
 READ_ONLY = ("Nothing here is executed, so you are reading the tree the audit reports on. Do not modify "
              "it: a claim settled by naming a rule and a line needs no experiment, and a tree left dirty "
@@ -129,18 +125,6 @@ def fill(text, values):
     return text
 
 
-def line_ranges(lines):
-    out, start, prev = [], None, None
-    for n in sorted(lines or []):
-        if start is not None and n == prev + 1:
-            prev = n
-            continue
-        if start is not None:
-            out.append(f"{start}-{prev}" if prev != start else f"{start}")
-        start = prev = n
-    if start is not None:
-        out.append(f"{start}-{prev}" if prev != start else f"{start}")
-    return ",".join(out)
 
 
 def mutated_files(scope):

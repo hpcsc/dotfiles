@@ -11,7 +11,6 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
-from clerk_audit_panel import MUTATED_FILE_RE, TEST_PATH_RE, line_ranges
 from clerk_repo import repo_root, resolve_mutants_env
 
 INSTALL = "mise install github:hpcsc/mutants"
@@ -38,6 +37,24 @@ MUTANTS_DIFF = ("-c", "core.quotePath=false", "diff", "--unified=0", "--inter-hu
                 "--no-ext-diff", "--no-textconv", "--no-relative", "--src-prefix=a/", "--dst-prefix=b/")
 IDENTITY = {"GIT_AUTHOR_NAME": "clerk", "GIT_AUTHOR_EMAIL": "clerk@localhost",
             "GIT_COMMITTER_NAME": "clerk", "GIT_COMMITTER_EMAIL": "clerk@localhost"}
+
+TEST_PATH_RE = re.compile(r"(_test\.go|\.test\.[jt]sx?|\.spec\.[jt]sx?|_test\.exs|(^|/)test/.+\.ex|(^|/)test_[^/]*\.py|_test\.py|(^|/)conftest\.py)$")
+# mutants has an adapter for these languages.
+MUTATED_FILE_RE = re.compile(r"\.(go|py|ex)$")
+
+
+def line_ranges(lines):
+    out, start, prev = [], None, None
+    for n in sorted(lines or []):
+        if start is not None and n == prev + 1:
+            prev = n
+            continue
+        if start is not None:
+            out.append(f"{start}-{prev}" if prev != start else f"{start}")
+        start = prev = n
+    if start is not None:
+        out.append(f"{start}-{prev}" if prev != start else f"{start}")
+    return ",".join(out)
 
 
 def find_binary():

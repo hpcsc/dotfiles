@@ -1,8 +1,8 @@
 """Spawning a coding harness from a program rather than from a model.
 
-Two commands drive a model without one driving them — `clerk audit run` walks the audit's
-phases, `clerk run` walks the step table — and both need the same thing: start `claude -p`
-or `opencode run`, hand it a prompt, and read what comes back. That difference is the
+`clerk audit run` drives a model without one driving it: it walks the audit's phases, and
+for each agent it starts `claude -p` or `opencode run`, hands it a prompt, and reads what
+comes back. That difference is the
 whole of what the two harnesses cost this design, and it is deliberately small: the
 invocation constants, `_argv` and `_envelope` below are the entire per-harness surface.
 Everything above them — which agent to spawn, when, with what, and what to do with the

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """clerk watch — a run's progress, redrawn as it arrives.
 
-`clerk run` and `clerk audit run` both write what they are doing to `progress.log` in the
-run's ledger, and both are launched into the background because they outlive a tool call.
+`clerk audit run` writes what it is doing to `progress.log` in the run's ledger, and it
+runs in the background because it outlives a tool call.
 That leaves the file as the only way to see where one is up to, and `tail -f` shows it as
 a scroll: a phase's agents interleave, a lens that finished scrolls away, and the totals
 are wherever they last appeared.

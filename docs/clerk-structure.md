@@ -166,7 +166,7 @@ flowchart LR
   step -->|the step text it printed| sh
   step -->|appends, at the verify-run row| vl
   audit["clerk audit"]:::clerk --> aj
-  run["clerk run · clerk audit run"]:::clerk --> pl
+  run["clerk audit run"]:::clerk --> pl
   model["the model"]:::you -->|ticks criteria| bd
   model -->|clerk learn| lp
   classDef clerk fill:#D8E6E0,stroke:#2F5D50,stroke-width:1.5px,color:#132520
@@ -236,7 +236,6 @@ flowchart LR
   subgraph P["commands: clerk-&lt;name&gt;"]
     step["clerk-step"]
     audit["clerk-audit<br/>Runner"]
-    runp["clerk-run<br/>Runner"]
     mech["prepare · status · finish · receipt<br/>isolate · verify · land"]
     others["stats · lint · guidelines · learn<br/>fixup · story · watch"]
   end
@@ -282,15 +281,14 @@ flowchart LR
   audit --> render
   audit --> st
   audit --> steps
-  runp --> harness
-  runp --> render
+  audit --> harness
   others --> lib
   others -.->|"facts(), in-process"| repo
   classDef clerk fill:#D8E6E0,stroke:#2F5D50,stroke-width:1.5px,color:#132520
   classDef you fill:#F2DFD3,stroke:#A8501E,stroke-width:1.5px,color:#3A1A08
   classDef plain fill:#EEF0EC,stroke:#5C645F,stroke-width:1px,color:#1B1F1D
   classDef file fill:#FFFFFF,stroke:#9AA39D,stroke-width:1px,color:#1B1F1D
-  class core,step,audit,runp,mech,others clerk
+  class core,step,audit,mech,others clerk
 ```
 
 **Where it lives:** link/common/dot-local/bin/ · clerk_lib.py for what every command does the same way
@@ -354,10 +352,10 @@ classDiagram
         what one call resolved
     }
     class Runner {
-        the process driving a walk
-        +walk()
-        +enter(path)
-        +charge(reply)
+        the process driving a round
+        +phase_started(phase)
+        +agent_landed(job, reply)
+        +incident(kind)
     }
     class Out {
         what a watcher sees
@@ -401,7 +399,7 @@ classDiagram
 
 **`Ctx`** (clerk_ledger) is what one call resolved: the facts from `prepare`, and the run this tree belongs to. `clerk step` passes it to the rows, so each row gets its answers and does not fetch them.
 
-**`Runner`** is the process that drives a walk. There are two. The one in `clerk-run` walks a story's step table. The one in `clerk-audit` walks a round's phases. They share a word on purpose, because they do the same job. Each writes its own record as it goes, so a run that starts again knows what finished before.
+**`Runner`** (clerk-audit) is the process that walks the phases of one audit round. It writes its own record as it goes, so a round that starts again knows what finished before.
 
 **`Out`** and **`Progress`** (clerk_render) are the two halves of how clerk shows a run. `Progress` is one thing that happened, and it holds its numbers as numbers. `Out` draws the line and writes the record. Three readers need this: the person who watches, the status line, and `clerk watch`. Only the first needs the line.
 
@@ -413,7 +411,7 @@ classDiagram
 
 **Progress travels as a record and not as a line.** A later reader needs a cost, a duration, and the name of the agent. Each of those is a field on `Progress`. Never match one back out of the drawn text. clerk rounds that text to the cent, so a turn that costs less than one cent adds nothing to the total. An error message that holds a `$` also reads as a cost.
 
-**Where it lives:** clerk_repo.py: Repo · clerk_ledger.py: Run, Ctx · clerk_claim.py: Claim · clerk_audit.py: Audit · clerk_survivors.py: Survivors · clerk_planned_design.py: PlannedDesign · clerk-run, clerk-audit: Runner · clerk_render.py: Out, Progress
+**Where it lives:** clerk_repo.py: Repo · clerk_ledger.py: Run, Ctx · clerk_claim.py: Claim · clerk_audit.py: Audit · clerk_survivors.py: Survivors · clerk_planned_design.py: PlannedDesign · clerk-audit: Runner · clerk_render.py: Out, Progress
 
 **When to change it:** Record a new claim with `Run.record_claim`, and judge it with `Claim.holds_at`. Do not compare a code tree by hand. Add a new fact about the checkout as a `Repo` member. Do not add a plain function that runs git, because `Repo` must be the only thing here that asks git about the repository. Add a new `Progress` kind for anything a walk must report. `clerk watch` then reads it and needs no new prefix.
 
@@ -523,7 +521,7 @@ flowchart LR
 
 ## Contributing a change
 
-- **Run the suites.** `env -u CLAUDECODE tests/clerk-test.sh`, `tests/clerk-step-test.sh`, and `tests/clerk-run-test.sh`. They build throwaway repositories and assert on JSON. The step suite takes a few minutes. Inside a Claude Code session you must unset the variable, or six worktree cases fail for a reason that is not yours.
+- **Run the suites.** `env -u CLAUDECODE tests/clerk-test.sh`, and `tests/clerk-step-test.sh`. They build throwaway repositories and assert on JSON. The step suite takes a few minutes. Inside a Claude Code session you must unset the variable, or six worktree cases fail for a reason that is not yours.
 - **Regenerate the prose.** Run `task common:gen` after you change anything under method/ that a SKILL.md is built from. `task common:gen:skills:check` tells you whether you need to.
 - **Mind the links.** ~/.local/bin/clerk-* are stow symlinks into this working tree. Every other session on the machine runs your saved edit next, so keep each edit and test cycle short.
 - **Keep the split.** A change that makes the model remember an order, or derive a fact again, belongs in a command or a row. A change that asks a program to judge whether code is right belongs with the model.

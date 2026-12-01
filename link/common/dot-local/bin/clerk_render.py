@@ -1,8 +1,7 @@
 """Showing a program-driven run as it happens.
 
-`clerk run` walks a story and `clerk audit run` walks a round, and both spend most of
-their wall clock inside a headless agent. Without this they are a wait with a number at
-the end, which is the one thing a session gives for free and a program does not.
+`clerk audit run` walks a round, and it spends most of its wall clock inside a headless
+agent. Without this it is a wait with a number at the end, which is the one thing a session gives for free and a program does not.
 
 The event vocabulary is `clerk_harness._reduce`'s — a tool call, a line of text, the
 turn's result — so this file and that function have to agree, and they live one import

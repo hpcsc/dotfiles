@@ -1,5 +1,17 @@
 -- Enabled only when NVIM_OPENCODE=1 is set in the environment.
 -- snacks.nvim is already pulled in by claudecode.nvim; reused here.
+local ai_float = require("ai_float")
+
+local opencode_cmd = "opencode"
+local terminal_opts = { win = vim.tbl_extend("force", ai_float.win, { enter = false }) }
+
+local function focus_float()
+	local terminal, created = Snacks.terminal.focus(opencode_cmd, terminal_opts)
+	if created then
+		terminal:focus()
+	end
+end
+
 return {
 	"NickvanDyke/opencode.nvim",
 	enabled = function()
@@ -7,7 +19,13 @@ return {
 	end,
 	dependencies = { "folke/snacks.nvim" },
 	config = function()
-		vim.g.opencode_opts = {}
+		vim.g.opencode_opts = {
+			server = {
+				start = function()
+					Snacks.terminal.open(opencode_cmd, terminal_opts)
+				end,
+			},
+		}
 		-- opencode writes to disk; let Neovim pick up external changes
 		vim.o.autoread = true
 
@@ -23,16 +41,21 @@ return {
 				})
 			end,
 		})
+
+		vim.api.nvim_create_autocmd("User", {
+			pattern = "OpencodeEvent:session.execution.started",
+			callback = function()
+				local terminal = Snacks.terminal.get(opencode_cmd, { create = false })
+				if terminal then
+					terminal:show()
+				end
+			end,
+		})
 	end,
 	keys = {
 		{ "<leader>a", nil, desc = "AI" },
-		{
-			"<leader>ao",
-			function()
-				require("opencode").start()
-			end,
-			desc = "Start OpenCode server",
-		},
+		{ ai_float.toggle_key, focus_float, mode = { "n", "x" }, desc = "Show AI float" },
+		{ "<leader>ao", focus_float, desc = "Toggle AI panel" },
 		{
 			"<leader>aa",
 			function()

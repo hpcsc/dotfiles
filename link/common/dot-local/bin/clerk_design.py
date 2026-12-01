@@ -22,7 +22,6 @@ from itertools import combinations
 from pathlib import Path
 
 from clerk_lib import gitout
-from clerk_planned_design import PlannedDesign, absent_types, planned_dirs, qualified, unplanned_types
 
 HERE = Path(__file__).resolve().parent
 READER_SRC = HERE.parent / "share" / "clerk" / "design-go"
@@ -450,6 +449,11 @@ def visibility(name):
     return "+" if exported(name) else "-"
 
 
+def qualified(name):
+    """An Elixir module name, which holds its namespace: `CustomerPortal.Sessions`."""
+    return "." in name
+
+
 
 
 
@@ -636,20 +640,18 @@ def changes_table(notes):
     return "\n".join(out) + "\n"
 
 
-def render_changes(design, planned_design, title="Design changes"):
+def render_changes(design, unplanned, absent, notes, words, title="Design changes"):
     """The built design against the planned one: what the plan did not name, what the
     code does not have, and the reason the run gave for each change."""
-    planned, notes = planned_design.planned, planned_design.notes
     styles, extra = {}, []
-    if planned and planned["design"] in ("planned", "none") and not design.get("not_checked"):
-        for u in unplanned_types(planned, design, []):
-            styles[node_id(u["package"], u["name"])] = UNPLANNED_FILL
-        for ty in absent_types(planned, design, []):
-            label, members = planned_box(ty)
-            extra.append((node_id(ty["package"] or "planned", ty["name"]), label, members, ABSENT_FILL))
+    for u in unplanned:
+        styles[node_id(u["package"], u["name"])] = UNPLANNED_FILL
+    for ty in absent:
+        label, members = planned_box(ty)
+        extra.append((node_id(ty["package"] or "planned", ty["name"]), label, members, ABSENT_FILL))
     sections = [("Design changes", changes_table(notes))]
-    if planned_design.words:
-        sections.append(("Words", planned_design.words))
+    if words:
+        sections.append(("Words", words))
     legend = "Orange: a type the planned design does not name. Dashed: a planned type the code does not have."
     return render_built(design, title=title, styles=styles, sections=sections, extra=extra, legend=legend)
 
@@ -672,24 +674,6 @@ def run_base(run_dir, cwd):
 # The refusals at `clerk finish`
 # --------------------------------------------------------------------------------
 
-def finish_findings(r, side, n):
-    """(findings, why the design was not judged) for `clerk finish n` in checkout `r`."""
-    ld = r.ledger_dir
-    if not ld or Path(ld).name != r.current_branch:
-        return [], "no run is open on this branch"
-    planned_design = PlannedDesign(ld)
-    planned = planned_design.planned
-    if not planned:
-        return [], "no planned design is bound to the run"
-    tasks = json.loads(Path(side).read_text()).get("tasks") or []
-    still_open = [t for t in tasks if t.get("done") is not True]
-    last = len(still_open) == 1 and still_open[0].get("n") == n
-    base = run_base(ld, r.work_tree) or gitout("merge-base", "HEAD", r.default_branch or "HEAD", cwd=r.work_tree)
-    extra = planned_dirs(planned, r.work_tree) if last else ()
-    design = built(r.work_tree, base, None, with_uses=last, extra_dirs=extra)
-    if design.get("not_checked"):
-        return [], design["not_checked"]
-    return planned_design.findings(design, last), None
 
 
 def audit_signal(cwd, base, head):

@@ -187,9 +187,9 @@ def cmd_finish(n, files, tasks_override=None):
     # is cheapest while the code is still in front of it.
     # A judgment that cannot run is reported and does not block, as the lint's is: exit 1
     # is this command's refusal, and a crash must not read as one.
-    import clerk_design
+    import clerk_planned_design
     try:
-        design_findings, design_state = clerk_design.finish_findings(repo, side, n)
+        design_findings, design_state = clerk_planned_design.finish_findings(repo, side, n)
     except Exception as e:  # noqa: BLE001
         design_findings, design_state = [], f"could not run: {type(e).__name__}: {e}"
     if design_findings:

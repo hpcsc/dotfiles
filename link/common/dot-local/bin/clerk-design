@@ -107,7 +107,9 @@ def show_changes(r, out):
         design = clerk_design.built(r.work_tree, base, None, with_uses=True, extra_dirs=extra)
     except RuntimeError as e:
         die(str(e), 1)
-    view = clerk_design.render_changes(design, planned_design, title=f"Design changes: {Path(ld).name}")
+    unplanned, absent = planned_design.compare(design)
+    view = clerk_design.render_changes(design, unplanned, absent, planned_design.notes, planned_design.words,
+                                       title=f"Design changes: {Path(ld).name}")
     if not planned:
         view += "\nThe run bound no planned design, so nothing above is compared with one.\n"
     write_view(view, out)

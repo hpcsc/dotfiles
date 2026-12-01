@@ -266,7 +266,7 @@ flowchart LR
   repo --> claim
   steps --> auditm --> claim
   tasks --> surv --> mutm
-  tasks --> designm --> planm
+  tasks --> planm --> designm
   steps --> planm
   audit --> surv
   steps --> method
@@ -395,7 +395,7 @@ classDiagram
 
 **`Survivors`** (clerk_survivors) is the record of the mutants of one run that no test kills: mutants.json, the accepts in mutants-accepted.jsonl, and how each row closed in mutants-closures.jsonl. It merges each run of the mutants tool into the record, and it answers which rows stay open in a set of files. `clerk finish` asks it with `check_finish`, and the audit acceptance asks it with `open_in`. clerk_mutants only runs the tool and reads the changed lines, and it does not know the record.
 
-**`PlannedDesign`** (clerk_planned_design) is the design that a run binds before the build, and the notes that change it: design.json. A note gets a reason when the run records it, and a confirmation when a design check judges it. The design rules are functions beside it, because they hold no state: a type that the plan does not name, a planned type that no task built, and an export that nothing uses. clerk_design reads the built design from the code, compares two built designs, and draws them. It does not know the record.
+**`PlannedDesign`** (clerk_planned_design) is the design that a run binds before the build, and the notes that change it: design.json. A note gets a reason when the run records it, and a confirmation when a design check judges it. The design rules are functions beside it, because they hold no state: a type that the plan does not name, a planned type that no task built, and an export that nothing uses. The design check at `clerk finish` lives beside it, and it asks clerk_design for the built design. clerk_design reads the built design from the code, compares two built designs, and draws them. It does not know the record.
 
 **`Ctx`** (clerk_ledger) is what one call resolved: the facts from `prepare`, and the run this tree belongs to. `clerk step` passes it to the rows, so each row gets its answers and does not fetch them.
 

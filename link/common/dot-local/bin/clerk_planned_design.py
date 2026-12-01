@@ -4,12 +4,10 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import clerk_design
+from clerk_design import qualified
+from clerk_lib import gitout
 from clerk_repo import ledger_read
-
-
-def qualified(name):
-    """An Elixir module name, which holds its namespace: `CustomerPortal.Sessions`."""
-    return "." in name
 
 
 PLANNED_KEYS = ("design", "reason", "types", "functions", "words", "dependencies")
@@ -186,6 +184,25 @@ def design_findings(planned, design, notes, last):
     return out
 
 
+def finish_findings(r, side, n):
+    """(findings, why the design was not judged) for `clerk finish n` in checkout `r`."""
+    ld = r.ledger_dir
+    if not ld or Path(ld).name != r.current_branch:
+        return [], "no run is open on this branch"
+    planned_design = PlannedDesign(ld)
+    planned = planned_design.planned
+    if not planned:
+        return [], "no planned design is bound to the run"
+    tasks = json.loads(Path(side).read_text()).get("tasks") or []
+    still_open = [t for t in tasks if t.get("done") is not True]
+    last = len(still_open) == 1 and still_open[0].get("n") == n
+    base = clerk_design.run_base(ld, r.work_tree) or gitout("merge-base", "HEAD", r.default_branch or "HEAD", cwd=r.work_tree)
+    extra = planned_dirs(planned, r.work_tree) if last else ()
+    design = clerk_design.built(r.work_tree, base, None, with_uses=last, extra_dirs=extra)
+    if design.get("not_checked"):
+        return [], design["not_checked"]
+    return planned_design.findings(design, last), None
+
 
 class PlannedDesign:
     def __init__(self, run_dir):
@@ -242,3 +259,10 @@ class PlannedDesign:
 
     def findings(self, design, last):
         return design_findings(self.planned, design, self.notes, last)
+
+    def compare(self, design):
+        """(unplanned types, absent types) of a built design, for the drawing of the changes."""
+        planned = self.planned
+        if not planned or planned["design"] not in ("planned", "none") or design.get("not_checked"):
+            return [], []
+        return unplanned_types(planned, design, []), absent_types(planned, design, [])

@@ -22,7 +22,7 @@ The plan lives at `tasks/<story-slug>/plan.yaml`. Planning happens **exactly onc
 
 ### Check for an existing plan
 
-Take `--unattended` out of `$ARGUMENTS` before you resolve the plan. It turns on *Unattended mode* (below). Then resolve the plan the run will deliver, in this order:
+Take the flags out of `$ARGUMENTS` before you resolve the plan: `--unattended`, `--gears`, and `--delivery` and `--wave-size` with their values. `--unattended` turns on *Unattended mode* (below), and the driver takes the other flags in Phase 2. In the four rules below, `$ARGUMENTS` is the request without these flags. Resolve the plan the run will deliver in this order:
 
 1. **`$ARGUMENTS` names an existing `plan.yaml`** (or a `tasks/<slug>/` directory that contains one) → **adopt it.**
 2. **`$ARGUMENTS` is a story description and a plan for it already exists** → **adopt it.** Don't rely on re-deriving the slug the agent chose; scan `tasks/**/plan.yaml` and match on the `story`/`story_slug` field. Do NOT silently re-plan and clobber a plan you may already be mid-delivery on. If the user clearly wants a fresh cut, confirm first, then re-plan.

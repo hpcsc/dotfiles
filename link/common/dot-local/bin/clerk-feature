@@ -20,15 +20,13 @@ done. So a story there that no plan and no ticket accounts for reads as merged.
     clerk feature archive <proposal.md | stories.md> [--no-fetch]
 """
 
-import argparse
-import json
 import re
 import shutil
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import git_ok, gitout, usage_if_asked  # noqa: E402
+from clerk_lib import Parser, die, emit, git_ok, gitout, usage_if_asked  # noqa: E402
 from clerk_repo import repo  # noqa: E402
 from clerk_story import stories  # noqa: E402
 
@@ -55,21 +53,6 @@ DEFAULT_LIMIT = 2
 
 class Refused(Exception):
     pass
-
-
-class Parser(argparse.ArgumentParser):
-    def error(self, message):
-        die(message)
-
-
-def die(msg, code=2):
-    print(f"feature: {msg}", file=sys.stderr)
-    sys.exit(code)
-
-
-def emit(obj):
-    print(json.dumps(obj, indent=2))
-    sys.exit(0)
 
 
 def rel(path, root):
@@ -699,7 +682,7 @@ def archive(f, root, feature):
 
 def main(argv):
     usage_if_asked(argv, __doc__)
-    ap = Parser(prog="clerk feature", add_help=False)
+    ap = Parser()
     ap.add_argument("words", nargs="*")
     for flag in ("--table", "--graph", "--archived", "--no-fetch"):
         ap.add_argument(flag, action="store_true")

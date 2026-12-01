@@ -2,7 +2,7 @@
 
 Audit a pull request for bugs, and check every finding before you report it: $ARGUMENTS
 
-The deliverable is a ranked list of findings in the chat. Each finding carries four labels, and each label answers one question that a reviewer asks before a merge. This skill posts nothing to GitHub and changes no file.
+The deliverable is a ranked list of findings in the chat. Each finding carries four labels, and each label answers one question that a reviewer asks before a merge. Each `blocking` finding also carries the strongest proof that the review can give, up to a failing test. This skill posts nothing to GitHub and changes nothing in the checkout: Phase 6 runs its tests in a temporary worktree.
 
 ---
 
@@ -64,7 +64,7 @@ gh pr diff <n>
 git fetch origin <headRefOid> <baseRefOid>
 ```
 
-The checkout can be on another branch, and it must stay as it is. Do not check out the PR. Read each file at the head with `git show <headRefOid>:<path>`, and search the head with `git grep <pattern> <headRefOid>`. Read the base in the same way when you need the code from before the change. A language server or `ast-grep` reads only the checkout, so use them only when the checkout is at the head commit.
+The checkout can be on another branch, and it must stay as it is. Do not check out the PR in it. Read each file at the head with `git show <headRefOid>:<path>`, and search the head with `git grep <pattern> <headRefOid>`. Read the base in the same way when you need the code from before the change. A language server or `ast-grep` reads only the checkout, so use them only when the checkout is at the head commit.
 
 For the current branch, run `git diff origin/HEAD...HEAD`. If it fails or prints nothing, run `git diff <default-branch>...HEAD`. When there are uncommitted changes, also run `git diff HEAD` and include them. There is no description, so Phase 1 reads the commit messages only.
 
@@ -124,6 +124,26 @@ Check each candidate. Try to prove it wrong before you try to prove it right.
 
 Then set the origin, the residue and the action, in that order, with the rules in **Labels**.
 
+## Phase 6 — Reproduce (blocking findings only)
+
+Give each `blocking` finding the strongest proof on this ladder that it can reach. Start at the top, and go down one rung when a rung costs too much or cannot work.
+
+1. **A failing test.** Use it when the test suite already has the setup that the test needs: the fixtures, the fakes and the helpers.
+2. **Another reproduction.** Use it when a test costs too much: a call in the console of the language against the worktree, a short script, or a crafted input file.
+3. **Not run.** Use it when the trigger is a fault that the code gives no way to inject, a race, or a fact outside the code. Give the reason. The `file:line` trace from Phase 5 is then the proof.
+
+Do not build new test infrastructure in a review: a new fake, a way to inject a fault, a generator for fixture files, or a service that the tests need. When a rung needs one, go down to the next rung, and name what is missing. That gap is useful to the author too.
+
+To run a test or a reproduction:
+
+1. Make a worktree at the head in a temporary directory: `git worktree add --detach <dir> <headRefOid>`. For the current branch, the head is `HEAD`, and `git diff HEAD | git -C <dir> apply` adds the uncommitted changes.
+2. Prepare it with the setup that the repository uses for its tests, for example the command that fetches the dependencies. Do not start or install a service, and do not copy a file that holds secrets. When the test needs one of these, give the test and its command, and mark the proof "Written, not run" with the reason.
+3. Write the smallest test that fails, in the style of the repository, next to the tests of the changed module.
+4. Run only that test. It must fail on an assertion of the harm, for example "the recall case is open", and not only on "an error is returned". When it fails for another reason, correct the test or go down one rung.
+5. Remove the worktree: `git worktree remove --force <dir>`.
+
+The rung does not change the action. A `blocking` finding with the proof "Not run" still blocks. The rung only tells the reader how the finding was proved.
+
 ## Output
 
 Print the findings in the chat, most severe first: `blocking`, then `non-blocking`, then `nit`. Inside each group, put `permanent` before `recoverable` before `reversible`, and `new` before `pre-existing`. Keep at most 15 findings. When you must cut, cut from the bottom.
@@ -139,6 +159,8 @@ Use this shape:
    <The problem as a user of the code sees it. Where it happens and what sets it off. Fix: the change to make.>
    Scenario: <inputs or state → wrong result>
    Evidence: `<path>:<line>`, `<path>:<line>`
+   Proof: <Failing test | Reproduced | Written, not run | Not run> — <the command that runs it, or the reason it did not run>
+   <the test or the reproduction, in a fenced code block, when there is one>
 
 ### Non-blocking
 
@@ -156,6 +178,7 @@ Dropped after verify: <count>.
 ```
 
 - Show only the label values that differ from the defaults. The defaults are `new`, `confirmed` and `reversible`. The action always shows.
+- Give the **Proof** line only to a `blocking` finding. When the proof is a failing test, show the output of the run that names the failed assertion.
 - Add "The PR description lists this limit." to a finding that matches a known limit.
 - Leave out an empty group. Leave out **Checks before merge** when no finding is `plausible`.
 - When a finding is `permanent`, or the diff has a migration, an outbound message, a payment or a change to a contract, end with this line: "For the reversibility of the whole change, run `/assess-merge-risk <ref>`." This skill grades what each bug leaves behind, and that skill grades the change.

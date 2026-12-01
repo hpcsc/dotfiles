@@ -23,8 +23,8 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import die, emit, git, git_ok, parse  # noqa: E402
-from clerk_audit import Audit, Refusal, earns_another, tally  # noqa: E402
+from clerk_lib import Refusal, call_main, die, emit, git, git_ok, parse  # noqa: E402
+from clerk_audit import Audit, earns_another, tally  # noqa: E402
 import clerk_audit_panel as panel  # noqa: E402
 from clerk_ledger import (Run, age_seconds, build_ctx, now, receipt_state, runner_alive,  # noqa: E402
                           runner_view)
@@ -1366,8 +1366,8 @@ AUDIT = {"round": audit_round, "accept": audit_accept, "decide": audit_decide,
          "record": audit_record, "run": audit_run, "wait": audit_wait, "stop": audit_stop}
 
 
-def main_audit(argv):
-    """As main_step: every branch ends in emit()."""
+def main(argv):
+    """As in clerk-step: every branch ends in emit()."""
     if not argv or any(a in ("-h", "--help") for a in argv):
         print("USAGE\n  clerk audit run [--rounds <n>] [--base <ref>] [--brief <s>] [--request <s>]\n      [--fixed-file <p>]... [--precedent <path[:start-end]>]...\n      [--recheck <json>] [--lens <l>]... [--restart] [--another <why>]\n      [--model <m>] [--dry-run] [--quiet | --raw] [--no-detach]\n  clerk audit wait      wait for the round a runner is driving; end on its summary\n  clerk audit stop      end that round; `run` resumes it\n  clerk audit round --report <json|-> [--replan <n>]\n  clerk audit accept [--early <why>] | status\n  clerk audit decide --finding <id> --plan <what the plan chose> --chosen <what the code does now>\n\n`run` drives the round in a process of its own and relays it, so stopping the command\nstops the wait, not the round. --no-detach drives it in this process instead.")
         sys.exit(0)
@@ -1413,8 +1413,8 @@ def reply(handler, ctx, audit, o):
     try:
         return handler(ctx, audit, o)
     except Refusal as refusal:
-        emit(refusal.reply, 3)
+        emit(refusal.reply, refusal.code)
 
 
 if __name__ == "__main__":
-    main_audit(sys.argv[1:])
+    call_main(main)

@@ -1,12 +1,7 @@
 import copy
 
 from clerk_claim import Claim
-
-
-class Refusal(Exception):
-    def __init__(self, reply):
-        super().__init__(reply.get("reason"))
-        self.reply = reply
+from clerk_lib import Refusal
 
 
 def earns_another(rows, declined_ids=()):

@@ -16,12 +16,13 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import die, emit, parse, usage_if_asked  # noqa: E402
+from clerk_lib import call_main, die, emit, parse, usage_if_asked  # noqa: E402
 from clerk_land import land  # noqa: E402
 
-if __name__ == "__main__":
-    usage_if_asked(sys.argv[1:], __doc__)
-    o, rest = parse(sys.argv[1:], {"--integrate": "bool", "--no-integrate": "bool", "--audit-accepted": "bool",
+
+def main(argv):
+    usage_if_asked(argv, __doc__)
+    o, rest = parse(argv, {"--integrate": "bool", "--no-integrate": "bool", "--audit-accepted": "bool",
                                    "--feature-name": "value", "--tasks-file": "value", "--check": "bool"})
     if rest:
         die(f"unknown argument '{rest[0]}'")
@@ -29,3 +30,7 @@ if __name__ == "__main__":
     # a caller who typed --no-integrate.
     integrate = True if o["--integrate"] else (False if o["--no-integrate"] else None)
     emit(land(integrate, o["--audit-accepted"], o["--feature-name"], o["--tasks-file"], o["--check"]))
+
+
+if __name__ == "__main__":
+    call_main(main)

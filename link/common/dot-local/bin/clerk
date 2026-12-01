@@ -30,7 +30,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from clerk_lib import VERSION, plugin_bin  # noqa: E402
+from clerk_lib import VERSION, call_main, plugin_bin  # noqa: E402
 
 # Commands whose running is evidence `clerk step` reads. Listed rather than "all of
 # them": the reads — step itself, status, prepare, audit, stack, story, feature — run many times a
@@ -158,4 +158,4 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    call_main(main)

@@ -54,7 +54,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import Parser, die, gitout  # noqa: E402
+from clerk_lib import Parser, call_main, die, gitout  # noqa: E402
 from clerk_ledger import Run  # noqa: E402
 from clerk_repo import repo, task_record_for  # noqa: E402
 from clerk_tasks import next_task  # noqa: E402
@@ -222,6 +222,6 @@ def print_accepts(survivors, result, still_open):
 
 if __name__ == "__main__":
     try:
-        sys.exit(main(sys.argv[1:]))
+        call_main(main)
     except Exception as e:  # noqa: BLE001
         die(f"internal error: {type(e).__name__}: {e}")

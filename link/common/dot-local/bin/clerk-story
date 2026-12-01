@@ -37,7 +37,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import Parser, die, emit  # noqa: E402
+from clerk_lib import Parser, call_main, die, emit  # noqa: E402
 from clerk_story import (breakdown_files, checkout, compare_ref, land_of, move_to_archive,  # noqa: E402
                          plans_named, remove_folder, stories, stories_of)
 
@@ -177,4 +177,4 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    call_main(main)

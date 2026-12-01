@@ -36,6 +36,37 @@ def emit(obj, code=0):
     sys.exit(code)
 
 
+class ClerkError(Exception):
+    """The command cannot go on. call_main() prints the message as die() does."""
+
+    def __init__(self, message, code=2):
+        super().__init__(message)
+        self.code = code
+
+
+class Refusal(Exception):
+    """The command refuses, with a reply that says why. call_main() prints the reply as
+    emit() does."""
+
+    def __init__(self, reply, code=3):
+        super().__init__(reply.get("reason"))
+        self.reply = reply
+        self.code = code
+
+
+def call_main(main):
+    """Run a command. main gets the arguments and returns the exit code. A ClerkError or a
+    Refusal from any code under it ends the command here, so a module never ends the
+    process itself."""
+    try:
+        code = main(sys.argv[1:])
+    except ClerkError as e:
+        die(str(e), e.code)
+    except Refusal as e:
+        emit(e.reply, e.code)
+    sys.exit(code)
+
+
 class Parser(argparse.ArgumentParser):
     """argparse, speaking as `clerk <name>`. Its own errors go through die(), so an
     unknown flag is refused the way every other plugin error is: on stderr, exit 2,

@@ -36,7 +36,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import Parser, die, emit, git, take_verb  # noqa: E402
+from clerk_lib import Parser, call_main, die, emit, git, take_verb  # noqa: E402
 from clerk_repo import facts  # noqa: E402
 
 TYPES = ["convention", "recurring-finding", "constraint", "pattern"]
@@ -128,8 +128,8 @@ def matching(rows, terms):
     return [r for _, _, r in sorted(scored, key=lambda s: s[:2])]
 
 
-def main():
-    verb, rest = take_verb(sys.argv[1:], VERBS, VALUE_FLAGS)
+def main(argv):
+    verb, rest = take_verb(argv, VERBS, VALUE_FLAGS)
     ap = Parser()
     ap.add_argument("--type", choices=TYPES)
     ap.add_argument("--title")
@@ -276,4 +276,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    call_main(main)

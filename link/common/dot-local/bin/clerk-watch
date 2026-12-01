@@ -27,7 +27,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import die, emit  # noqa: E402
+from clerk_lib import call_main, die, emit  # noqa: E402
 from clerk_repo import repo  # noqa: E402
 
 GROUP = re.compile(r"^(?! )(?P<title>.+?)\s*$")
@@ -254,6 +254,6 @@ def main(argv):
 
 if __name__ == "__main__":
     try:
-        main(sys.argv[1:])
+        call_main(main)
     except KeyboardInterrupt:
         sys.stdout.write("\n")

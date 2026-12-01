@@ -26,7 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import clerk_lint  # noqa: E402
-from clerk_lib import Parser, die  # noqa: E402
+from clerk_lib import Parser, call_main, die  # noqa: E402
 from clerk_repo import repo  # noqa: E402
 from clerk_tasks import check_certainty  # noqa: E402
 
@@ -79,7 +79,7 @@ def main(argv):
 
 if __name__ == "__main__":
     try:
-        sys.exit(main(sys.argv[1:]))
+        call_main(main)
     except clerk_lint.LintError as e:
         die(str(e))
     except Exception as e:  # noqa: BLE001

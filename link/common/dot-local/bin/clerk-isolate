@@ -17,15 +17,20 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import die, emit, parse, usage_if_asked  # noqa: E402
+from clerk_lib import call_main, die, emit, parse, usage_if_asked  # noqa: E402
 from clerk_land import isolate  # noqa: E402
 
-if __name__ == "__main__":
-    usage_if_asked(sys.argv[1:], __doc__)
-    o, rest = parse(sys.argv[1:], {"--worktree": "bool", "--in-place": "bool", "--base": "value"})
+
+def main(argv):
+    usage_if_asked(argv, __doc__)
+    o, rest = parse(argv, {"--worktree": "bool", "--in-place": "bool", "--base": "value"})
     if len(rest) > 1:
         die(f"one name, not two ('{rest[0]}' and '{rest[1]}')")
     if o["--worktree"] and o["--in-place"]:
         die("--worktree and --in-place ask for different things; pass one")
     mode = True if o["--in-place"] else (False if o["--worktree"] else None)
     emit(isolate(rest[0] if rest else None, mode, o["--base"]))
+
+
+if __name__ == "__main__":
+    call_main(main)

@@ -31,9 +31,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import take_verb, Parser, die, emit, gitout  # noqa: E402
 from clerk_repo import repo  # noqa: E402
-from clerk_lib import git  # noqa: E402
+from clerk_lib import Parser, call_main, die, emit, git, gitout, take_verb  # noqa: E402
 
 FIXUP_SUBJECT_REJECTED = "clerk.fixupSubjectRejected"
 
@@ -274,8 +273,8 @@ def cmd_replay(args):
 VERBS = ("mark", "replay")
 
 
-def main():
-    verb, rest = take_verb(sys.argv[1:], VERBS, {"--base": "value", "--onto": "value"})
+def main(argv):
+    verb, rest = take_verb(argv, VERBS, {"--base": "value", "--onto": "value"})
     ap = Parser()
     ap.add_argument("--base")
     ap.add_argument("--onto", help="name the target commit yourself when several are plausible")
@@ -306,4 +305,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    call_main(main)

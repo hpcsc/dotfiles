@@ -79,7 +79,7 @@ sequenceDiagram
   end
 ```
 
-**Where it lives:** link/common/dot-local/bin/clerk-step (main_step, cmd_step) · clerk_ledger.py (build_ctx) · clerk_steps.py (evaluate, present) · method/implement/body.md, section "The loop"
+**Where it lives:** link/common/dot-local/bin/clerk-step (main, cmd_step) · clerk_ledger.py (build_ctx) · clerk_steps.py (evaluate, present) · method/implement/body.md, section "The loop"
 
 **When to change it:** To add a field to every reply, change `present` in clerk_steps.py. To change what a fresh call resolves first, change `build_ctx`.
 

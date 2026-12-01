@@ -26,7 +26,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import Parser, die, emit, git_ok, gitout, usage_if_asked  # noqa: E402
+from clerk_lib import Parser, call_main, die, emit, git_ok, gitout, usage_if_asked  # noqa: E402
 from clerk_repo import repo  # noqa: E402
 from clerk_story import stories  # noqa: E402
 
@@ -743,4 +743,4 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    call_main(main)

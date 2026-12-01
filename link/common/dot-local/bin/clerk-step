@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import copy_untracked_build_files, die, emit, git, gitout, parse, take_verb  # noqa: E402
+from clerk_lib import call_main, copy_untracked_build_files, die, emit, git, gitout, parse, take_verb  # noqa: E402
 from clerk_ledger import (CALLERS, Run, build_ctx, detect_harness, now, open_run_summaries,  # noqa: E402
                           run_summary, runs_root, session_id)
 from clerk_repo import Repo, clear_archive_record, prepare, resolve_tasks_arg  # noqa: E402
@@ -247,7 +247,7 @@ USAGE
   text; [--harness <name>] overrides harness detection."""
 
 
-def main_step(argv):
+def main(argv):
     """Every branch ends in emit(), which prints and exits; nothing falls through."""
     verb, rest_argv = take_verb(argv, VERBS, STEP_SPEC)
 
@@ -289,4 +289,4 @@ def main_step(argv):
 
 
 if __name__ == "__main__":
-    main_step(sys.argv[1:])
+    call_main(main)

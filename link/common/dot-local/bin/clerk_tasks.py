@@ -342,3 +342,122 @@ def _earlier_receipt(path, command):
     d = r.get("durations")
     packages = (d if isinstance(d, dict) else durations(r.get("output_tail") or "")).get("packages")
     return {"sha": r.get("sha"), "at": r.get("at"), "packages": packages} if packages else None
+
+
+# ---------------------------------------------------------------------------
+# certainty-unevidenced — a plan's assessment with nothing behind it.
+#
+# The convention rules of clerk-lint read code. This one reads the breakdown's task record,
+# before any code exists, because that is where the mistake it catches is made and where fixing it costs a
+# line rather than a run.
+#
+# `certainty` steers how hard a run drives itself, and it is assessed by the party with
+# every incentive to say `high`: a plan whose tasks are all routine is a tidy plan. The
+# guard is that `high` and `medium` both require a named precedent — so the field is only
+# as honest as that requirement is enforced, and a requirement stated in prose for an agent
+# to self-check is enforced exactly as often as the agent remembers it.
+#
+# Two things decide here without judgment, and nothing else does. Whether the variation a
+# `medium` claims is really uncovered by the precedent is a judgment, so it stays a
+# quality standard the agent weighs; whether a precedent was named at all, and whether the
+# file it names is really there, are lookups.
+# ---------------------------------------------------------------------------
+
+NEEDS_PRECEDENT = ("high", "medium")
+LINE_RANGE = re.compile(r":\d+(?:-\d+)?$")
+
+
+def task_record_tasks(root, path):
+    """The task array, if this file is a breakdown task record. Shape rather than location:
+    `tasks/` is conventional but a repo may hold breakdowns elsewhere, and a rule that
+    silently checks nothing because a path did not match is worse than one that is off."""
+    if not path.endswith(".json"):
+        return None
+    try:
+        doc = json.loads((Path(root) / path).read_text())
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+        return None
+    if not isinstance(doc, dict):
+        return None
+    tasks = doc.get("tasks")
+    if not isinstance(tasks, list) or not tasks:
+        return None
+    if not all(isinstance(t, dict) and "n" in t for t in tasks):
+        return None
+    return tasks
+
+
+def certainty_lines(root, path):
+    """Line number per task number, so a finding points at the assessment rather than at
+    the top of the file. Falls back to line 1 for a task whose key is not on its own line."""
+    at, cur, out = {}, None, {}
+    try:
+        text = (Path(root) / path).read_text()
+    except OSError:
+        return {}
+    for i, line in enumerate(text.splitlines(), 1):
+        m = re.search(r'"n"\s*:\s*(\d+)', line)
+        if m:
+            cur = int(m.group(1))
+            at.setdefault(cur, i)
+        if cur is not None and '"certainty"' in line:
+            out.setdefault(cur, i)
+    return {n: out.get(n, at.get(n, 1)) for n in at}
+
+
+def check_certainty(root, path):
+    tasks = task_record_tasks(root, path)
+    if tasks is None:
+        return []
+    lines = certainty_lines(root, path)
+    out = []
+    for t in tasks:
+        n = t["n"]
+        line = lines.get(n, 1)
+        certainty = t.get("certainty")
+        if certainty is None:
+            # Planned before the field existed. Reported by `clerk status` as unassessed,
+            # which is the honest thing to say about it; inventing a finding here would
+            # make every legacy breakdown fail a check it could not have passed.
+            continue
+        refs = t.get("patterns_to_follow")
+        refs = refs if isinstance(refs, list) else []
+        if certainty in NEEDS_PRECEDENT and not refs:
+            out.append((path, line, "certainty-unevidenced",
+                        f"task {n} is certainty '{certainty}' with an empty patterns_to_follow — "
+                        f"name the precedent by file and line, or the task is 'low'"))
+            continue
+        for ref in refs:
+            if not isinstance(ref, str) or not ref.strip():
+                out.append((path, line, "certainty-unevidenced",
+                            f"task {n} has an empty entry in patterns_to_follow"))
+                continue
+            ref = ref.strip()
+            # A precedent an earlier task in this breakdown creates cannot exist yet, so it
+            # is named as a task instead of a path. Anything else must resolve on disk: a
+            # plausible path that is not there is an invented precedent, which is exactly
+            # what the requirement to name one exists to prevent.
+            if re.fullmatch(r"task:\d+", ref):
+                if int(ref.split(":")[1]) not in {x["n"] for x in tasks}:
+                    out.append((path, line, "certainty-unevidenced",
+                                f"task {n} cites {ref}, which is not a task in this breakdown"))
+                continue
+            target = LINE_RANGE.sub("", ref)
+            if not (Path(root) / target).exists():
+                out.append((path, line, "certainty-unevidenced",
+                            f"task {n} cites '{ref}' as a precedent, and {target} does not exist — "
+                            f"a precedent that cannot be opened was not found, it was written"))
+    return out
+
+
+def assessment_findings(side_path, cwd=None):
+    """The findings of the assessment rule for one task record, in the shape `clerk lint --json` prints."""
+    r = Repo(cwd)
+    root = r.work_tree or r.repo_root
+    path = Path(side_path)
+    try:
+        rel = str(path.resolve().relative_to(Path(root).resolve()))
+    except (ValueError, OSError):
+        rel = str(path)
+    found = sorted(check_certainty(root, rel), key=lambda x: (x[0], x[1]))
+    return [{"file": f, "line": n, "rule": rule, "message": m} for f, n, rule, m in found]

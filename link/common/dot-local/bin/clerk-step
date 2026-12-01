@@ -22,9 +22,8 @@ from clerk_lib import copy_untracked_build_files, die, emit, git, gitout, parse,
 from clerk_ledger import (CALLERS, Run, build_ctx, detect_harness, now, open_run_summaries,  # noqa: E402
                           run_summary, runs_root, session_id)
 from clerk_repo import Repo, clear_archive_record, prepare, resolve_tasks_arg  # noqa: E402
-from clerk_steps import (ROWS, active_rows, facts_for, file_hash, instructions_for,  # noqa: E402
-                         lint_task_record, next_step)
-from clerk_tasks import status_of  # noqa: E402
+from clerk_steps import ROWS, active_rows, facts_for, file_hash, instructions_for, next_step  # noqa: E402
+from clerk_tasks import assessment_findings, status_of  # noqa: E402
 from clerk_planned_design import PlannedDesign, load_planned  # noqa: E402
 
 
@@ -82,7 +81,7 @@ def done_decompose(ctx, argv):
     side = tf.with_suffix(".json")
     if not side.exists():
         emit({"bound": False, "reason": f"no task record beside {tf} — a breakdown is bound with its tasks/<story>.json; decompose again, or write one by hand from the task sections"}, 1)
-    findings = lint_task_record(side, ctx.cwd)
+    findings = assessment_findings(side, ctx.cwd)
     if findings:
         emit({"bound": False, "reason": "lint certainty-unevidenced reports findings — correct the assessment, do not delete the reference",
               "findings": findings}, 1)

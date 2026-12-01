@@ -18,11 +18,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from clerk_audit import Audit
-from clerk_lib import CLERK, clerk, die, gitout, worktree_for
+from clerk_lib import CLERK, gitout, worktree_for
 from clerk_method import Renderer
 from clerk_planned_design import PlannedDesign
 from clerk_repo import archive_record, breakdown_side, find_archived
-from clerk_tasks import load_task_record, next_task
+from clerk_tasks import assessment_findings, load_task_record, next_task
 from clerk_verify import verify
 from clerk_ledger import (age_seconds, fixup_ambiguities, gear, guidelines_read, is_ancestor,
                           learn_written, now, receipt_state, ref_exists, runner_view, session_id,
@@ -210,13 +210,6 @@ def row_isolate(ctx):
                done_by=f"clerk isolate {slug}; enter the path it reports; then clerk step")
 
 
-def lint_task_record(side_path, cwd):
-    rc, data, err = clerk("lint", "--rule", "certainty-unevidenced", "--json", str(side_path), cwd=cwd)
-    if rc not in (0, 1):
-        die(f"clerk lint failed: {err}")
-    return data or []
-
-
 def file_hash(path):
     return hashlib.sha1(Path(path).read_bytes()).hexdigest()
 
@@ -237,7 +230,7 @@ def row_decompose(ctx):
                    why_not_done=f"no task record at {side} — a breakdown is bound with its tasks/<story>.json",
                    done_by=f"decompose again, or write the task record by hand from the task sections; then clerk step done decompose --tasks-file {bd['tasks_file']}")
     if file_hash(side) != bd.get("lint_hash"):
-        findings = lint_task_record(side, ctx.cwd)
+        findings = assessment_findings(side, ctx.cwd)
         if findings:
             return row("decompose", False, tasks_file=bd["tasks_file"], findings=findings,
                        why_not_done="the task record changed and `lint certainty-unevidenced` now reports findings",

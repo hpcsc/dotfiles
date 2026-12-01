@@ -36,8 +36,8 @@ write-user-story claude   $ROOT/link/common/claude/.claude/skills/write-user-sto
 write-user-story opencode $ROOT/link/common/dot-config/.config/opencode/skills/write-user-story/SKILL.md
 write-pr claude   $ROOT/link/common/claude/.claude/skills/write-pr/SKILL.md
 write-pr opencode $ROOT/link/common/dot-config/.config/opencode/skills/write-pr/SKILL.md
-review-pr claude   $ROOT/link/common/claude/.claude/skills/review-pr/SKILL.md
-review-pr opencode $ROOT/link/common/dot-config/.config/opencode/skills/review-pr/SKILL.md
+read-pr claude   $ROOT/link/common/claude/.claude/skills/read-pr/SKILL.md
+read-pr opencode $ROOT/link/common/dot-config/.config/opencode/skills/read-pr/SKILL.md
 agents/decompose-to-tasks claude   $ROOT/link/common/claude/.claude/agents/decompose-to-tasks.md
 agents/decompose-to-tasks opencode $ROOT/link/common/dot-config/.config/opencode/agents/decompose-to-tasks.md
 agents/commit claude   $ROOT/link/common/claude/.claude/agents/commit.md

@@ -27,29 +27,20 @@ all; `mark_fixup` says how that one check is stepped around, and why the rest ar
 Dispatched to by `clerk` when invoked as `clerk fixup`, and runnable on its own.
 """
 
-import os
-import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from clerk_lib import take_verb, Parser, die, emit, gitout  # noqa: E402
 from clerk_repo import repo  # noqa: E402
-from clerk_lib import git as git_raw  # noqa: E402
+from clerk_lib import git  # noqa: E402
 
 FIXUP_SUBJECT_REJECTED = "clerk.fixupSubjectRejected"
 
 
-def git(*args, check=True):
-    r = git_raw(*args)
-    if check and r.returncode != 0:
-        die(f"git {' '.join(args)}: {r.stderr.strip()}")
-    return r
-
-
 def resolve_base(explicit):
     if explicit:
-        r = git("rev-parse", "--verify", f"{explicit}^{{commit}}", check=False)
+        r = git("rev-parse", "--verify", f"{explicit}^{{commit}}")
         if r.returncode != 0:
             die(f"--base {explicit} is not a commit")
         return r.stdout.strip()
@@ -63,9 +54,9 @@ def resolve_base(explicit):
     # Standing on the default branch there is no other branch to fork from, which is the
     # ordinary shape of an --in-place run: the work is a run of local commits that have
     # not been pushed. Their base is where the branch and its upstream last agreed.
-    up = git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}", check=False)
+    up = git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}")
     if up.returncode == 0:
-        mb = git("merge-base", "HEAD", up.stdout.strip(), check=False)
+        mb = git("merge-base", "HEAD", up.stdout.strip())
         if mb.returncode == 0 and mb.stdout.strip():
             return mb.stdout.strip()
     die("could not resolve a base: this branch has no other branch to fork from and no "
@@ -93,36 +84,35 @@ def mark_fixup(target, subject):
     about the fix still stops it. Only the amend that installs the marker is --no-verify,
     and it changes the message alone.
     """
-    known_rejected = git("config", "--bool", "--get", FIXUP_SUBJECT_REJECTED,
-                         check=False).stdout.strip() == "true"
+    known_rejected = git("config", "--bool", "--get", FIXUP_SUBJECT_REJECTED).stdout.strip() == "true"
     first = None
     if not known_rejected:
-        first = git("commit", f"--fixup={target}", check=False)
+        first = git("commit", f"--fixup={target}")
         if first.returncode == 0:
             confirm_marker(subject)
             return False
 
-    reuse = git("commit", f"--reuse-message={target}", check=False)
+    reuse = git("commit", f"--reuse-message={target}")
     if reuse.returncode != 0:
         die(f"git commit --fixup failed (files are staged): {git_err(first or reuse)}")
 
-    amend = git("commit", "--amend", "--no-verify", "-m", f"fixup! {subject}", check=False)
+    amend = git("commit", "--amend", "--no-verify", "-m", f"fixup! {subject}")
     if amend.returncode != 0:
-        git("reset", "--soft", "HEAD~1", check=False)
+        git("reset", "--soft", "HEAD~1")
         die(f"git commit --fixup failed (files are staged): {git_err(first or amend)}")
 
     if not known_rejected:
-        git("config", "--bool", FIXUP_SUBJECT_REJECTED, "true", check=False)
+        git("config", "--bool", FIXUP_SUBJECT_REJECTED, "true")
     confirm_marker(subject)
     return True
 
 
 def confirm_marker(subject):
     """`replay` finds fixups by subject, so a subject that is not one folds nothing."""
-    head = git("log", "-1", "--format=%s").stdout.strip()
+    head = git("log", "-1", "--format=%s", check=True).stdout.strip()
     if head.startswith(f"fixup! {subject}"):
         return
-    git("reset", "--soft", "HEAD~1", check=False)
+    git("reset", "--soft", "HEAD~1")
     emit({"ok": False, "reason": "subject-rewritten", "subject": head,
           "detail": f"the commit was made but its subject is {head!r} rather than 'fixup! "
                     f"{subject}' — a prepare-commit-msg hook rewrote it. `replay` finds fixups "
@@ -132,7 +122,7 @@ def confirm_marker(subject):
 
 
 def commits_touching(base, path):
-    r = git("log", "--format=%H\t%s", f"{base}..HEAD", "--", path, check=False)
+    r = git("log", "--format=%H\t%s", f"{base}..HEAD", "--", path)
     rows = []
     for line in r.stdout.splitlines():
         if "\t" in line:
@@ -157,7 +147,7 @@ def cmd_apply(args):
                         f"wants its own commit with a message saying why"}, 3)
 
     if args.onto:
-        r = git("rev-parse", "--verify", f"{args.onto}^{{commit}}", check=False)
+        r = git("rev-parse", "--verify", f"{args.onto}^{{commit}}")
         if r.returncode != 0:
             die(f"--onto {args.onto} is not a commit")
         target = r.stdout.strip()
@@ -195,12 +185,12 @@ def cmd_apply(args):
         if newer:
             later[f] = [f"{c['sha']} {c['subject']}" for c in newer]
 
-    subject = git("log", "-1", "--format=%s", target).stdout.strip()
+    subject = git("log", "-1", "--format=%s", target, check=True).stdout.strip()
     if args.dry_run:
         emit({"ok": True, "dry_run": True, "target": target[:12], "subject": subject,
               "files": files, **({"also_touched_later": later} if later else {})})
 
-    git("add", "--", *files)
+    git("add", "--", *files, check=True)
     # Staged but not committed is the tail `clerk verify` reports; if the commit fails
     # the caller needs to know the index was already touched.
     bypassed = mark_fixup(target, subject)
@@ -233,13 +223,13 @@ def cmd_replay(args):
     # loose work aside and puts it back. Opt-in, because if the replay touches a file
     # the working tree also modifies, restoring it can conflict and the caller is the
     # one who knows whether that is likely.
-    if git("status", "--porcelain").stdout.strip() and not args.autostash:
+    if git("status", "--porcelain", check=True).stdout.strip() and not args.autostash:
         emit({"ok": False, "reason": "dirty-tree",
               "detail": "the tree is dirty; a rebase needs it clean. Commit or stash the loose "
                         "work, or pass --autostash to set it aside and put it back around the "
                         "replay"}, 3)
 
-    pending = [l for l in git("log", "--format=%s", f"{base}..HEAD").stdout.splitlines()
+    pending = [l for l in git("log", "--format=%s", f"{base}..HEAD", check=True).stdout.splitlines()
                if l.startswith("fixup!") or l.startswith("squash!")]
     if not pending:
         emit({"ok": True, "folded": 0, "note": "nothing marked for fixup; nothing to replay"})
@@ -247,11 +237,10 @@ def cmd_replay(args):
     # Rewriting a published commit rewrites history someone else may have. The skill
     # says keep the fix as its own commit in that case; this refuses rather than
     # discovering it after the force-push.
-    upstream = git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}",
-                   check=False)
+    upstream = git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}")
     if upstream.returncode == 0 and not args.force:
         u = upstream.stdout.strip()
-        published = git("rev-list", "--count", f"{base}..{u}", check=False).stdout.strip()
+        published = git("rev-list", "--count", f"{base}..{u}").stdout.strip()
         if published.isdigit() and int(published) > 0:
             emit({"ok": False, "reason": "published", "upstream": u, "commits": int(published),
                   "detail": f"{published} commit(s) in this range are already on {u}; folding "
@@ -259,19 +248,16 @@ def cmd_replay(args):
                             f"own commit and say why in the message, or pass --force if this "
                             f"branch is yours alone"}, 3)
 
-    before = git("rev-parse", "HEAD").stdout.strip()
+    before = git("rev-parse", "HEAD", check=True).stdout.strip()
     # Both editors, because --autosquash opens the sequence editor and a fixup commit
     # being folded can still reach the message editor on some configurations.
-    rebase = ["git", "rebase", "--autosquash"] + (["--autostash"] if args.autostash else []) + [base]
-    r = subprocess.run(rebase, capture_output=True,
-                       text=True,
-                       env={**os.environ, "GIT_SEQUENCE_EDITOR": "true", "GIT_EDITOR": "true"})
+    rebase = ["rebase", "--autosquash"] + (["--autostash"] if args.autostash else []) + [base]
+    r = git(*rebase, env={"GIT_SEQUENCE_EDITOR": "true", "GIT_EDITOR": "true"})
     if r.returncode != 0:
         # Read the conflict before aborting throws it away: which paths failed is the
         # whole of what tells you how to regroup.
-        conflicted = [l for l in git("diff", "--name-only", "--diff-filter=U",
-                                     check=False).stdout.splitlines() if l]
-        git("rebase", "--abort", check=False)
+        conflicted = [l for l in git("diff", "--name-only", "--diff-filter=U").stdout.splitlines() if l]
+        git("rebase", "--abort")
         emit({"ok": False, "reason": "conflicted", "conflicted": conflicted,
               "git": r.stderr.strip().splitlines()[-1] if r.stderr.strip() else "conflict",
               "detail": "the replay conflicted and was aborted; the branch is exactly as it was. "
@@ -280,7 +266,7 @@ def cmd_replay(args):
 
     return {"ok": True, "folded": len(pending), "autostashed": args.autostash,
             "was": before[:12],
-            "now": git("rev-parse", "HEAD").stdout.strip()[:12],
+            "now": git("rev-parse", "HEAD", check=True).stdout.strip()[:12],
             "note": "every SHA from the earliest target onward is new; any receipt taken "
                     "before this describes commits that no longer exist"}
 
@@ -306,7 +292,7 @@ def main():
               "\n  clerk fixup replay [--base <ref>] [--force] [--autostash]")
         return 0
 
-    if git("rev-parse", "--git-dir", check=False).returncode != 0:
+    if git("rev-parse", "--git-dir").returncode != 0:
         die("not a git repository")
 
     # --force is asserted, not inferred: only the caller knows whether the branch is

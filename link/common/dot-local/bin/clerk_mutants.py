@@ -11,6 +11,7 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
+from clerk_lib import git, gitout
 from clerk_repo import repo_root, resolve_mutants_env
 
 INSTALL = "mise install github:hpcsc/mutants"
@@ -397,29 +398,18 @@ def source_file(path):
     return bool(MUTATED_FILE_RE.search(path)) and not TEST_PATH_RE.search(path)
 
 
-def _git(cwd, *args):
-    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
-    return r.stdout if r.returncode == 0 else None
-
-
-def _git_with(cwd, args, env=None, stdin=None):
-    data = stdin.encode() if isinstance(stdin, str) else stdin
-    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, input=data, env={**os.environ, **(env or {})})
-    return r.stdout.decode(errors="replace") if r.returncode == 0 else None
-
-
 def changed_sources(cwd, base):
     # mutants compares the work tree with the merge base, and reads the untracked files too
-    diff = _git(cwd, "diff", "--name-only", "--no-renames", "--diff-filter=d", "--merge-base", base) or ""
-    untracked = _git(cwd, "ls-files", "--others", "--exclude-standard") or ""
-    return sorted({p for p in (diff + untracked).splitlines() if p and source_file(p)})
+    diff = gitout("diff", "--name-only", "--no-renames", "--diff-filter=d", "--merge-base", base, cwd=cwd) or ""
+    untracked = gitout("ls-files", "--others", "--exclude-standard", cwd=cwd) or ""
+    return sorted({p for p in diff.splitlines() + untracked.splitlines() if p and source_file(p)})
 
 
 def sources_changed_since(cwd, commit):
     """Unlike changed_sources, no merge base: a fold after the commit rewrites the history and keeps the content."""
-    diff = _git(cwd, "diff", "--name-only", "--no-renames", "--diff-filter=d", commit) or ""
-    untracked = _git(cwd, "ls-files", "--others", "--exclude-standard") or ""
-    return sorted({p for p in (diff + untracked).splitlines() if p and source_file(p)})
+    diff = gitout("diff", "--name-only", "--no-renames", "--diff-filter=d", commit, cwd=cwd) or ""
+    untracked = gitout("ls-files", "--others", "--exclude-standard", cwd=cwd) or ""
+    return sorted({p for p in diff.splitlines() + untracked.splitlines() if p and source_file(p)})
 
 
 
@@ -435,17 +425,17 @@ def lines_to_test(cwd, base, files, read, rows, no_tests):
     A file gets no entry, so a run makes mutants in each changed line of it, when it is untracked, a rename,
     a file whose content of read is not in the object store, or a file with mutants that no test runs."""
     without_tests = {f for g in no_tests or [] for f in g.get("by_file") or {}}
-    untracked = set((_git(cwd, "ls-files", "--others", "--exclude-standard") or "").splitlines())
+    untracked = set((gitout("ls-files", "--others", "--exclude-standard", cwd=cwd) or "").splitlines())
     skipped = untracked | without_tests | _renamed(cwd, base)
     candidates = [f for f in files if f not in skipped and read.get(f) and (Path(cwd) / f).is_file()
-                  and _git(cwd, "cat-file", "-e", read[f]) is not None]
+                  and gitout("cat-file", "-e", read[f], cwd=cwd) is not None]
     current = store_contents(cwd, candidates)
     plan = {}
     for f in candidates:
         space = [] if f.endswith(INDENTATION_MATTERS) else ["--ignore-space-change"]
-        since = _git(cwd, "diff", "--unified=0", "--no-color", "--no-ext-diff", "--no-textconv", *space,
-                     read[f], current[f]) if f in current else None
-        branch = _git(cwd, *MUTANTS_DIFF, "--merge-base", base, *space, "--", f)
+        since = gitout("diff", "--unified=0", "--no-color", "--no-ext-diff", "--no-textconv", *space,
+                       read[f], current[f], cwd=cwd) if f in current else None
+        branch = gitout(*MUTANTS_DIFF, "--merge-base", base, *space, "--", f, cwd=cwd)
         if since is None or branch is None:
             continue
         hunks, changed = _hunks(since), _added(_hunks(branch))
@@ -456,8 +446,8 @@ def lines_to_test(cwd, base, files, read, rows, no_tests):
 
 
 def _renamed(cwd, base):
-    out = _git(cwd, "diff", "--merge-base", base, "--name-status", "-M", "--no-relative", "-z",
-               "--diff-filter=R") or ""
+    out = gitout("diff", "--merge-base", base, "--name-status", "-M", "--no-relative", "-z",
+                 "--diff-filter=R", cwd=cwd) or ""
     fields = [f for f in out.split("\0") if f]
     return set(fields[2::3])
 
@@ -496,9 +486,9 @@ def _base_of_lines(cwd, base, plan):
     lines that git then gives as changed; a file that it leaves out gets each changed line."""
     wanted = {f: set(p["lines"]) for f, p in plan.items() if p["lines"]}
     empty = {f: [] for f, p in plan.items() if not p["lines"]}
-    merge_base = (_git(cwd, "merge-base", base, "HEAD") or "").strip()
+    merge_base = (gitout("merge-base", base, "HEAD", cwd=cwd) or "").strip()
     # GIT_REPLACE_REF_BASE hides the replace refs of the user, so their history then differs.
-    if not wanted or not merge_base or _git(cwd, "for-each-ref", "--count=1", "refs/replace/"):
+    if not wanted or not merge_base or gitout("for-each-ref", "--count=1", "refs/replace/", cwd=cwd):
         yield None, empty
         return
     _remove_stale_refs(cwd)
@@ -510,7 +500,7 @@ def _base_of_lines(cwd, base, plan):
             done = {}
         yield (env if done else None), {**empty, **{f: sorted(changed) for f, (_, changed) in done.items()}}
     finally:
-        _git(cwd, "update-ref", "-d", ref)
+        git("update-ref", "-d", ref, cwd=cwd)
 
 
 def _marks(cwd, base, merge_base, ref, env, wanted):
@@ -540,15 +530,15 @@ def _replace(cwd, merge_base, ref, shown):
     with tempfile.TemporaryDirectory(prefix="clerk-mutants-") as tmp:
         index = {"GIT_INDEX_FILE": str(Path(tmp) / "index")}
         entries = "".join(f"{_mode(cwd, merge_base, f)} {blob}\t{f}\n" for f, blob in blobs.items())
-        tree = (_git_with(cwd, ["read-tree", merge_base], env=index) is not None
-                and _git_with(cwd, ["update-index", "--index-info"], env=index, stdin=entries) is not None
-                and _git_with(cwd, ["write-tree"], env=index))
+        tree = (gitout("read-tree", merge_base, cwd=cwd, env=index) is not None
+                and gitout("update-index", "--index-info", cwd=cwd, env=index, input=entries) is not None
+                and gitout("write-tree", cwd=cwd, env=index))
     if not tree:
         return False
-    parents = [a for p in (_git(cwd, "rev-parse", f"{merge_base}^@") or "").split() for a in ("-p", p)]
-    commit = _git_with(cwd, ["commit-tree", "--no-gpg-sign", tree.strip(), *parents, "-m", "clerk mutants"],
-                       env=IDENTITY)
-    return bool(commit) and _git(cwd, "update-ref", ref, commit.strip()) is not None
+    parents = [a for p in (gitout("rev-parse", f"{merge_base}^@", cwd=cwd) or "").split() for a in ("-p", p)]
+    commit = gitout("commit-tree", "--no-gpg-sign", tree.strip(), *parents, "-m", "clerk mutants", cwd=cwd,
+                    env=IDENTITY)
+    return bool(commit) and gitout("update-ref", ref, commit.strip(), cwd=cwd) is not None
 
 
 def _marked(cwd, path, lines):
@@ -559,26 +549,26 @@ def _marked(cwd, path, lines):
         if 1 <= n <= len(rows):
             row = rows[n - 1]
             rows[n - 1] = f"clerk-mutants {token} {n}".encode() + row[len(row.rstrip(b"\r\n")):]
-    blob = _git_with(cwd, ["hash-object", "-w", "--stdin"], stdin=b"".join(rows))
-    return blob.strip() if blob else None
+    r = git("hash-object", "-w", "--stdin", cwd=cwd, input=b"".join(rows), text=False)
+    return r.stdout.decode().strip() or None if r.returncode == 0 else None
 
 
 def _mode(cwd, commit, path):
-    entry = (_git(cwd, "ls-tree", commit, "--", path) or "").split()
+    entry = (gitout("ls-tree", commit, "--", path, cwd=cwd) or "").split()
     return entry[0] if entry else "100644"
 
 
 def _changed(cwd, base, path, space, env):
-    diff = _git_with(cwd, [*MUTANTS_DIFF, "--merge-base", base, *space, "--", path], env=env)
+    diff = gitout(*MUTANTS_DIFF, "--merge-base", base, *space, "--", path, cwd=cwd, env=env)
     return None if diff is None else _added(_hunks(diff))
 
 
 def _remove_stale_refs(cwd):
     """A run that a signal stopped leaves its replace ref, which names the process."""
-    for ref in (_git(cwd, "for-each-ref", "--format=%(refname)", REPLACE_REFS) or "").split():
+    for ref in (gitout("for-each-ref", "--format=%(refname)", REPLACE_REFS, cwd=cwd) or "").split():
         pid = ref[len(REPLACE_REFS):].split("-", 1)[0]
         if pid.isdigit() and not _alive(int(pid)):
-            _git(cwd, "update-ref", "-d", ref)
+            git("update-ref", "-d", ref, cwd=cwd)
 
 
 def _alive(pid):
@@ -645,5 +635,5 @@ def _hashes(cwd, paths, *flags):
     paths = [p for p in paths if (Path(cwd) / p).is_file()]
     if not paths:
         return {}
-    out = _git(cwd, "hash-object", *flags, "--", *paths)
+    out = gitout("hash-object", *flags, "--", *paths, cwd=cwd)
     return dict(zip(paths, out.split())) if out else {}

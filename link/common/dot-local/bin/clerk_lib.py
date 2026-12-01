@@ -9,6 +9,7 @@ what it stopped being is the only copy of these.
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -65,19 +66,26 @@ def usage_if_asked(argv, doc, usage=None):
     sys.exit(0)
 
 
-def git(*args, cwd=None):
-    """The CompletedProcess, for callers that read the exit code and the output both."""
-    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+def git(*args, cwd=None, env=None, input=None, timeout=None, check=False, text=True):
+    """The CompletedProcess, for callers that read the exit code and the output both.
+    `env` adds to the environment, and `input` goes to stdin. With `text=False`, stdin
+    and stdout are bytes, for content that is not UTF-8. With `check`, a failure ends
+    the command with git's error."""
+    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, input=input, text=text,
+                       timeout=timeout, env={**os.environ, **env} if env else None)
+    if check and r.returncode != 0:
+        die(f"git {' '.join(args)}: {r.stderr.strip()}")
+    return r
 
 
-def gitout(*args, cwd=None):
+def gitout(*args, **options):
     """stdout stripped, or None when git said no."""
-    r = git(*args, cwd=cwd)
+    r = git(*args, **options)
     return r.stdout.strip() if r.returncode == 0 else None
 
 
-def git_ok(*args, cwd=None):
-    return git(*args, cwd=cwd).returncode == 0
+def git_ok(*args, **options):
+    return git(*args, **options).returncode == 0
 
 
 # The files that git ignores and that the tests of a project need, by the file that marks

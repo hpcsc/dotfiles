@@ -21,7 +21,7 @@ import tempfile
 from itertools import combinations
 from pathlib import Path
 
-from clerk_lib import gitout
+from clerk_lib import git, gitout
 
 HERE = Path(__file__).resolve().parent
 READER_SRC = HERE.parent / "share" / "clerk" / "design-go"
@@ -168,7 +168,7 @@ def read_side(language, exe, cwd, ref, dirs):
     if not present:
         return []
     with tempfile.TemporaryDirectory(prefix="clerk-design-") as tmp:
-        archive = subprocess.run(["git", "archive", ref, "--", *present], cwd=cwd, capture_output=True)
+        archive = git("archive", ref, "--", *present, cwd=cwd, text=False)
         if archive.returncode != 0:
             raise RuntimeError(f"git archive {ref} failed: {archive.stderr.decode(errors='replace').strip()}")
         untar = subprocess.run(["tar", "-x", "-C", tmp], input=archive.stdout, capture_output=True)

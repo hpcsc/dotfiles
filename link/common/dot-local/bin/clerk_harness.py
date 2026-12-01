@@ -430,22 +430,23 @@ def _make_worktree(repo):
     """Every verifier that mutates gets a checkout of its own. Sharing one, agents read
     each other's experiments — measured at 22 interference reports over six runs, once
     refuting a claim on a probe file that was not the verifier's."""
+    from clerk_lib import copy_untracked_build_files, git_ok, gitout
+    head = gitout("rev-parse", "HEAD", cwd=repo)
+    if not head:
+        return None
     try:
-        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True,
-                              text=True, check=True).stdout.strip()
         path = tempfile.mkdtemp(prefix="clerk-audit-")
-        subprocess.run(["git", "worktree", "add", "--detach", path, head], cwd=repo,
-                       capture_output=True, text=True, check=True)
-        from clerk_lib import copy_untracked_build_files
+        if not git_ok("worktree", "add", "--detach", path, head, cwd=repo):
+            return None
         copy_untracked_build_files(repo, path)
         return path
-    except (subprocess.CalledProcessError, OSError):
+    except OSError:
         return None
 
 
 def _remove_worktree(repo, path):
-    subprocess.run(["git", "worktree", "remove", "--force", path], cwd=repo,
-                   capture_output=True, text=True)
+    from clerk_lib import git
+    git("worktree", "remove", "--force", path, cwd=repo)
     shutil.rmtree(path, ignore_errors=True)
 
 

@@ -16,7 +16,6 @@ import json
 import os
 import re
 import signal
-import subprocess
 import sys
 import tempfile
 import threading
@@ -24,7 +23,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import die, emit, git_ok, parse  # noqa: E402
+from clerk_lib import die, emit, git, git_ok, parse  # noqa: E402
 from clerk_audit import Audit, Refusal, earns_another, tally  # noqa: E402
 import clerk_audit_panel as panel  # noqa: E402
 from clerk_ledger import (Run, age_seconds, build_ctx, now, receipt_state, runner_alive,  # noqa: E402
@@ -328,8 +327,7 @@ def record_precedents(record):
 def precedents_at_base(precedents, scope, cwd):
     def lines_at_base(path):
         # bytes, not text: a precedent that is not UTF-8 fails to decode and stops the round.
-        r = subprocess.run(["git", "cat-file", "-p", f"{scope.get('base')}:{path}"],
-                           cwd=cwd, capture_output=True)
+        r = git("cat-file", "-p", f"{scope.get('base')}:{path}", cwd=cwd, text=False)
         return r.stdout.count(b"\n") if r.returncode == 0 else None
     return panel.select_precedents(precedents, lines_at_base)
 

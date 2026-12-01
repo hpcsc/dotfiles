@@ -1,5 +1,4 @@
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -8,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 
-from clerk_lib import die, git_ok, gitout, worktree_for
+from clerk_lib import die, git, git_ok, gitout, worktree_for
 from clerk_repo import archive_path, breakdown_paths, find_archived, repo, resolve_tasks_arg, run_section
 
 GITHUB_REMOTE = re.compile(r"github\.com[:/](?P<owner>[^/]+)/(?P<name>[^/]+?)(?:\.git)?/?$")
@@ -20,15 +19,9 @@ REVIEWS = {"APPROVED": "approved", "CHANGES_REQUESTED": "changes-requested", "RE
 CHECKS = {"SUCCESS": "pass", "FAILURE": "fail", "ERROR": "fail", "PENDING": "pending", "EXPECTED": "pending"}
 
 
-def git(*args):
-    """stdout, stripped. A failing git call answers with the empty string: every caller
-    here is asking a question whose 'no' is an empty answer, not an error."""
-    return gitout(*args) or ""
-
-
 @lru_cache(maxsize=None)
 def commit_of(ref):
-    return git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}") or None
+    return gitout("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}") or None
 
 
 def fetch(default_branch):
@@ -36,18 +29,14 @@ def fetch(default_branch):
     if not git_ok("remote", "get-url", "origin"):
         return True
     try:
-        p = subprocess.run(
-            ["git", "fetch", "--quiet", "origin", default_branch],
-            capture_output=True, text=True, timeout=30,
-            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
-        )
+        p = git("fetch", "--quiet", "origin", default_branch, timeout=30, env={"GIT_TERMINAL_PROMPT": "0"})
     except subprocess.TimeoutExpired:
         return False
     return p.returncode == 0
 
 
 def local_branches():
-    return [ref.removeprefix("refs/heads/") for ref in git("for-each-ref", "--format=%(refname)", "refs/heads").splitlines()]
+    return [ref.removeprefix("refs/heads/") for ref in (gitout("for-each-ref", "--format=%(refname)", "refs/heads") or "").splitlines()]
 
 
 def find_plans(tasks_home, archived=False):
@@ -189,7 +178,7 @@ def unmerged_count(ref, branch):
     SHAs. `git cherry` compares patch ids and marks `+` only what has no counterpart
     upstream, so no `+` lines means everything here already landed, however it got there.
     A squash of more than one commit has a patch id of its own, so only its PR can say."""
-    out = git("cherry", ref, branch)
+    out = gitout("cherry", ref, branch) or ""
     return sum(1 for line in out.splitlines() if line.startswith("+"))
 
 
@@ -251,7 +240,7 @@ def pull_requests(branches):
     """({branch: its PR}, the error when GitHub could not say). One query for every branch,
     because a list of the repo's PRs takes longer than ten seconds on a large repo. An open
     PR wins over a merged one, and a merged one over a closed one."""
-    m = GITHUB_REMOTE.search(git("remote", "get-url", "origin"))
+    m = GITHUB_REMOTE.search(gitout("remote", "get-url", "origin") or "")
     if not branches or not m:
         return {}, None
     aliases = " ".join(
@@ -322,7 +311,7 @@ def describe(deliverable, tasks_home, ref, checkout, branches, prefix):
     ahead = unmerged = 0
     worktree = None
     if exists:
-        ahead = int(git("rev-list", "--count", f"{ref}..{effective}") or 0)
+        ahead = int(gitout("rev-list", "--count", f"{ref}..{effective}") or 0)
         unmerged = unmerged_count(ref, effective)
         worktree = worktree_for(effective, checkout.worktrees)
     linked = worktree if worktree and worktree != checkout.repo_root else None
@@ -528,7 +517,7 @@ def stories(plan_arg=None, breakdowns=False, archived=False, no_fetch=False, war
 
 def fast_forward_of(branch, default):
     """(before, after): the tips of the default branch around the `merge --ff-only` of the branch."""
-    log = git("log", "-g", "--format=%H %gs", f"refs/heads/{default}")
+    log = gitout("log", "-g", "--format=%H %gs", f"refs/heads/{default}") or ""
     entries = [line.split(" ", 1) for line in log.splitlines() if " " in line]
     for i, (after, subject) in enumerate(entries[:-1]):
         if subject == f"merge {branch}: Fast-forward":
@@ -550,7 +539,7 @@ def land_of(plan_path, deliverable_id, no_fetch=False):
     span = fast_forward_of(mine["branch"], default)
     if span is None:
         die(f"the reflog of {default} has no fast-forward of {mine['branch']}, so {deliverable_id} did not land in this clone")
-    files = sorted(git("diff", "--name-only", *span).splitlines())
+    files = sorted((gitout("diff", "--name-only", *span) or "").splitlines())
     affected = []
     for p in plans:
         for d in p["deliverables"]:

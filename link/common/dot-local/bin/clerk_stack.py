@@ -25,14 +25,14 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import Parser, die, take_verb  # noqa: E402
+from clerk_lib import Parser, die, git, git_ok, gitout, take_verb  # noqa: E402
 from clerk_repo import find_archived, repo  # noqa: E402
 from clerk_story import stories  # noqa: E402
 
 
-def run(*args, cwd=None):
+def gh(*args, cwd=None):
     try:
-        p = subprocess.run(args, capture_output=True, text=True, cwd=cwd, check=False)
+        p = subprocess.run(["gh", *args], capture_output=True, text=True, cwd=cwd, check=False)
     except OSError as e:
         return 1, "", str(e)
     return p.returncode, p.stdout.strip(), p.stderr.strip()
@@ -116,7 +116,6 @@ def design_section(repo_root, base, branch):
     recorded, so a reviewer sees the types and names before the diff. None when the
     deliverable changes no type or function in Go or Elixir, or the design could not be read."""
     import clerk_design
-    from clerk_lib import gitout
     from clerk_planned_design import PlannedDesign
     start = gitout("merge-base", base, branch, cwd=repo_root)
     if not start:
@@ -139,15 +138,15 @@ def pr_description(row, repo_root):
 
 
 def has_origin(repo_root):
-    return run("git", "-C", repo_root, "remote", "get-url", "origin")[0] == 0
+    return git_ok("remote", "get-url", "origin", cwd=repo_root)
 
 
 def existing_pr(branch, cwd):
     """(the open PR for `branch` or None, the error when gh could not say). A gh failure
     must not read as "no PR": every row would then be marked for creation — on top of a
     PR that exists, or while gh is not even signed in."""
-    code, out, err = run(
-        "gh", "pr", "list", "--head", branch, "--state", "open",
+    code, out, err = gh(
+        "pr", "list", "--head", branch, "--state", "open",
         "--json", "number,baseRefName,url,isDraft", cwd=cwd,
     )
     if code != 0:
@@ -214,15 +213,15 @@ def apply(rows, repo_root):
             print(f"  gh could not list PRs for {r['branch']}: {r['error']}", file=sys.stderr)
             r["action"] = "failed"
         elif r["action"] == "create":
-            code, _, err = run("git", "-C", repo_root, "push", "-u", "origin", r["branch"])
-            if code != 0:
-                print(f"  push failed for {r['branch']}: {err}", file=sys.stderr)
+            push = git("push", "-u", "origin", r["branch"], cwd=repo_root)
+            if push.returncode != 0:
+                print(f"  push failed for {r['branch']}: {push.stderr.strip()}", file=sys.stderr)
                 r["action"] = "failed"
                 continue
             body = pr_description(r, repo_root)
-            code, out, err = run("gh", "pr", "create", "--draft", "--base", r["base"],
-                                 "--head", r["branch"], "--title", r["title"], "--body", body,
-                                 cwd=repo_root)
+            code, out, err = gh("pr", "create", "--draft", "--base", r["base"],
+                                "--head", r["branch"], "--title", r["title"], "--body", body,
+                                cwd=repo_root)
             if code != 0:
                 print(f"  gh pr create failed for {r['branch']}: {err}", file=sys.stderr)
                 r["action"] = "failed"
@@ -230,7 +229,7 @@ def apply(rows, repo_root):
             r["url"] = out.splitlines()[-1] if out else ""
             print(f"  opened  {r['id']:<28} {r['url']}")
         elif r["action"] == "retarget":
-            code, _, err = run("gh", "pr", "edit", str(r["pr"]), "--base", r["base"], cwd=repo_root)
+            code, _, err = gh("pr", "edit", str(r["pr"]), "--base", r["base"], cwd=repo_root)
             if code != 0:
                 print(f"  gh pr edit failed for #{r['pr']}: {err}", file=sys.stderr)
                 r["action"] = "failed"
@@ -297,7 +296,7 @@ def main(argv):
         die(f"{len(stories)} plans found; name the one to open with `clerk stack <plan.yaml>`:\n"
             + "\n".join(f"  {s['plan']}" for s in stories))
 
-    if create and run("gh", "--version")[0] != 0:
+    if create and gh("--version")[0] != 0:
         die("gh is not installed, and every PR here is opened through it")
 
     origin = has_origin(repo_root)

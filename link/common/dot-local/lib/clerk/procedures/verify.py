@@ -11,6 +11,7 @@ import json
 import re
 from pathlib import Path
 
+from clerk.domain.receipt import Receipt
 from clerk.procedures.durations import slow_findings
 from clerk.base.lib import gitout
 from clerk.base.repo import Repo, run_records_dir
@@ -96,15 +97,13 @@ def verify(tasks_override=None, cwd=None):
 
     # 2. unproven-suite — judged from the recorded receipt, because the receipt is what
     #    land trusts and it is what must not be hollow.
-    rs = repo.receipt_state(state, head)
+    found = Receipt.at(state)
+    rs = found.state(repo, head)
     receipt = {}
     if not rs["fresh"]:
         findings.append({"check": "unproven-suite", "severity": "block", "detail": rs["why"]})
     else:
-        try:
-            receipt = json.loads((Path(state) / "receipt.json").read_text())
-        except (OSError, json.JSONDecodeError):
-            pass
+        receipt = found.record or {}
         tail = receipt.get("output_tail") or ""
         vac = vacuity(tail) if tail else None
         if vac:

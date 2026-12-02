@@ -11,6 +11,7 @@ import json
 import re
 from pathlib import Path
 
+from clerk.domain.receipt import Receipt
 from clerk.domain.breakdown import Assessment, Breakdown
 from clerk.procedures import lint
 from clerk.procedures.durations import durations
@@ -237,24 +238,19 @@ def record_receipt(command, passed, output_file):
     rec = {"sha": sha, "command": command, "passed": passed, "at": now(), "output_tail": tail,
            "output_file": str(p), "output_bytes": len(data), "exit_code": rc,
            "durations": durations(data.decode("utf-8", errors="replace"))}
-    earlier = _earlier_receipt(Path(state) / "receipt.json", command)
+    earlier = _earlier_durations(Receipt.at(state).earlier_passing(command))
     if earlier:
         rec["earlier_receipt"] = earlier
-    try:
-        (Path(state) / "receipt.json").write_text(json.dumps(rec) + "\n")
-    except OSError:
-        raise ClerkError(f"cannot write {state}/receipt.json")
+    Receipt(Path(state) / "receipt.json", rec).save()
     # Everything but the tail and the durations. `clerk verify` reads those from the file;
     # echoing them back spends a thousand tokens replaying output the caller just watched run.
     return {k: v for k, v in rec.items() if k not in ("output_tail", "durations", "earlier_receipt")}
 
 
-def _earlier_receipt(path, command):
-    try:
-        r = json.loads(path.read_text())
-    except (OSError, json.JSONDecodeError):
-        return None
-    if not isinstance(r, dict) or r.get("passed") is not True or r.get("command") != command:
+def _earlier_durations(r):
+    """The package durations of an earlier passing run of the same command, which a slow
+    package is measured against."""
+    if not r:
         return None
     d = r.get("durations")
     packages = (d if isinstance(d, dict) else durations(r.get("output_tail") or "")).get("packages")

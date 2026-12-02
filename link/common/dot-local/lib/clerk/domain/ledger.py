@@ -178,14 +178,6 @@ def age_seconds(at):
     return (datetime.now(timezone.utc) - then).total_seconds()
 
 
-def receipt_state(situation):
-    """(fresh, receipt, why) as `clerk prepare` judged it — fresh when the receipt passed
-    and describes HEAD's code tree. The same judgment land and verify make."""
-    rs = situation.facts.get("receipt") or {}
-    rec = rs if rs.get("recorded") else None
-    return bool(rs.get("fresh")), rec, rs.get("why")
-
-
 # --------------------------------------------------------------------------------
 # The live audit round's runner
 # --------------------------------------------------------------------------------

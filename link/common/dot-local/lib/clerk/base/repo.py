@@ -14,7 +14,6 @@ from datetime import datetime, timezone
 from functools import cached_property
 from pathlib import Path
 
-from clerk.base.claim import Claim
 from clerk.base.lib import ClerkError, git, gitout
 
 def now():
@@ -217,29 +216,6 @@ class Repo:
         if lb:
             return lb, 0
         return None, rc
-
-    def receipt_state(self, state, head):
-        """The recorded suite receipt, and whether it still describes HEAD: it passed, and the
-        code it ran against is the code at HEAD by code tree."""
-        rec = Path(state) / "receipt.json" if state else None
-        if not rec or not rec.is_file():
-            return {"recorded": False, "fresh": False, "passed": False, "sha": None, "command": None,
-                    "at": None, "why": "no suite receipt recorded"}
-        try:
-            r = json.loads(rec.read_text())
-        except (OSError, json.JSONDecodeError):
-            r = {}
-        sha, passed = r.get("sha") or "", r.get("passed") is True
-        fresh, why = False, None
-        if not passed:
-            why = f"the recorded receipt failed: {r.get('command') or ''}"
-        elif sha != head and not Claim(self.code_tree(sha)).holds_at(self.code_tree(head)):
-            why = (f"the receipt describes {sha[:8]}, HEAD is {(head or '')[:8]} — the tree changed after "
-                   f"the suite ran, and the code changed with it, not only tasks/; re-run it")
-        else:
-            fresh = True
-        return {"recorded": True, "fresh": fresh, "passed": passed, "sha": sha, "command": r.get("command") or "",
-                "at": r.get("at") or "", "why": why}
 
 
 # --------------------------------------------------------------------------------

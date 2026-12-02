@@ -16,7 +16,7 @@ from pathlib import Path
 
 import clerk.procedures.audit_panel as panel
 from clerk.domain.audit import SEVERITY_RANK, Audit, Round, content_words, earns_another
-from clerk.domain.ledger import Run, age_seconds, now, receipt_state
+from clerk.domain.ledger import Run, age_seconds, now
 from clerk.base.lib import ClerkError, Refusal, git, git_ok
 from clerk.procedures.stats import finding_rows, span, unwrap_report
 from clerk.domain.breakdown import Breakdown
@@ -176,7 +176,7 @@ def begin_round(situation, audit, target=None, base=None, brief=None, request=No
 
 def close_round(situation, audit, report, replan=None):
     """Record the round that `report` ends."""
-    fresh, _, why = receipt_state(situation)
+    fresh, _, why = situation.receipt()
     earlier = [content_words(g) for r in audit.rounds for g in r.get("gaps_text", [])]
     entry = audit.close_round(lambda: report_summary(report),
                               None if report == "-" else str(Path(report).resolve()),

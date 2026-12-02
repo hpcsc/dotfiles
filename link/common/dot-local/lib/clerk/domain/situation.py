@@ -6,6 +6,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from clerk.domain.receipt import Receipt
 from clerk.base.lib import ClerkError, Refusal, gitout, worktree_for
 from clerk.base.repo import Repo, archive_record, breakdown_paths, commit_skill_for, find_tasks_file
 from clerk.base.settings import (detect_languages, request_learnings_path, resolve_delivery,
@@ -91,7 +92,7 @@ def prepare(cwd=None, request=None, repo=None):
         "code_tree": r.code_tree("HEAD"),
         "run": Path(ld).name if ld else None,
         "runs_open": r.open_runs,
-        "receipt": r.receipt_state(r.state_dir, r.head_sha),
+        "receipt": Receipt.at(r.state_dir).state(r, r.head_sha),
         "clean": r.tree_is_clean,
         "languages": detect_languages(root),
         "test_commands": resolve_test_commands(root),
@@ -191,6 +192,12 @@ class Situation:
             gd = gitout("rev-parse", "--absolute-git-dir", cwd=b["worktree"])
             return bool(gd) and bool(archive_record(Path(gd) / "clerk", bd["tasks_file"]))
         return False
+
+    def receipt(self):
+        """(fresh, receipt, why) as the facts judged it: fresh when the receipt passed and
+        describes HEAD's code tree. Land and verify make the same judgment."""
+        rs = self.facts.get("receipt") or {}
+        return bool(rs.get("fresh")), (rs if rs.get("recorded") else None), rs.get("why")
 
     def resolve_run(self, explicit, pick=False):
         """Which ledger this call belongs to: `--run`, else the one `clerk prepare` resolved

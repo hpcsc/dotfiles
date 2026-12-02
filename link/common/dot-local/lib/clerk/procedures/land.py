@@ -13,6 +13,7 @@ import os
 import shutil
 from pathlib import Path
 
+from clerk.domain.receipt import Receipt
 from clerk.domain.breakdown import Breakdown
 from clerk.base.lib import ClerkError, Refusal, copy_untracked_build_files, git, gitout
 from clerk.domain.ledger import Run
@@ -201,7 +202,7 @@ def land_checks(audit_accepted=False, tasks_override=None):
     checks.append({"name": "tree-clean", "ok": not dirty,
                    "detail": "working tree clean" if not dirty else f"uncommitted changes: {';'.join(dirty[:5])}"})
 
-    rs = repo.receipt_state(state, head)
+    rs = Receipt.at(state).state(repo, head)
     if rs["fresh"]:
         ok, detail = True, f"green at {(head or '')[:8]}: {rs['command']}"
     else:

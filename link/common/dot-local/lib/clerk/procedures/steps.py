@@ -18,7 +18,7 @@ from pathlib import Path
 
 from clerk.domain.audit import Audit
 from clerk.domain.evidence import fixup_ambiguities, gear, guidelines_read, learn_written, task_signals
-from clerk.domain.ledger import age_seconds, is_ancestor, now, receipt_state, session_id
+from clerk.domain.ledger import age_seconds, is_ancestor, now, session_id
 from clerk.base.lib import CLERK, gitout
 from clerk.procedures.method import Renderer
 from clerk.domain.planned_design import PlannedDesign
@@ -239,7 +239,7 @@ def row_build(situation):
 
 
 def row_suite(situation):
-    fresh, rec, why = receipt_state(situation)
+    fresh, rec, why = situation.receipt()
     if fresh:
         return row("suite", True, receipt={"sha": rec["sha"], "command": rec["command"], "at": rec.get("at")})
     cmd = situation.facts.get("test_command")

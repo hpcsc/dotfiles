@@ -37,7 +37,7 @@ eq "a module outside the folder of a layer is named" "layer" "$(rules "$D")"
 D=$(copy); append "$D/lib/clerk/base/repo.py" $'\n\ndef later():\n    import clerk.procedures.steps\n    return clerk'
 eq "an import of a higher layer is named, also inside a function" "import-up" "$(rules "$D")"
 
-D=$(copy); printf 'import clerk.base.repo\n' | cat - "$D/lib/clerk/base/claim.py" > "$D/claim.tmp" && mv -f "$D/claim.tmp" "$D/lib/clerk/base/claim.py"
+D=$(copy); printf 'import clerk.base.repo\n' | cat - "$D/lib/clerk/base/lib.py" > "$D/lib.tmp" && mv -f "$D/lib.tmp" "$D/lib/clerk/base/lib.py"
 eq "a cycle of top-level imports in one layer is named" "cycle" "$(rules "$D")"
 
 D=$(copy); append "$D/lib/clerk/procedures/tasks.py" $'\n\ndef stop():\n    die("no")'

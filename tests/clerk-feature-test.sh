@@ -409,6 +409,20 @@ eq "--table gives one row for each feature" \
    "ready          stories 0/2    goals 0/2   docs/proposals/phases.md  Two phases" "$(run "$T" list --table --no-fetch)"
 
 # --------------------------------------------------------------------------------
+printf '\ntickets that /deliver-feature writes into one stories file\n'
+
+K=$(new_repo)
+mkdir -p "$K/.scratches/deliver-feature"
+{ printf '# AGE-101, AGE-102\n\n'; story AGE-101 AGE-101 "" "Retry webhooks"; story AGE-102 AGE-102 "AGE-101" "Show the export date"; } \
+  > "$K/.scratches/deliver-feature/age-101-age-102.md"
+eq "list names a stories file under .scratches/deliver-feature as a feature, with its tickets" \
+   ".scratches/deliver-feature/age-101-age-102.md|AGE-101,AGE-102" \
+   "$(run "$K" list --no-fetch | jq -r '.[] | "\(.feature)|\(.story_tickets | join(","))"')"
+eq "a story whose ID is its ticket depends on another story by the ID of its ticket" \
+   "ready,blocked|age-101-age-102/AGE-101" \
+   "$(run "$K" .scratches/deliver-feature/age-101-age-102.md --no-fetch | jq -r '"\([.stories[].state] | join(","))|\(.stories[1].blocked_by | join(","))"')"
+
+# --------------------------------------------------------------------------------
 printf '\narchive\n'
 
 A=$(new_repo)

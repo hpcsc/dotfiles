@@ -12,7 +12,7 @@ from clerk.domain.delivery import (Feature, FeatureError, files_of_unmerged_deli
 from clerk.procedures.story import stories
 
 PROPOSAL_DIRS = ("docs/proposals", ".scratches/propose-feature")
-STORIES_DIRS = ("user-stories", ".scratches/write-user-story")
+STORIES_DIRS = ("user-stories", ".scratches/write-user-story", ".scratches/deliver-feature")
 TITLE = re.compile(r"^#\s+(.+?)\s*$")
 STORY_HEADING = re.compile(r"^###\s+([A-Z][A-Z0-9]*-\d+):\s*(.+?)\s*$")
 SECTION_END = re.compile(r"^#{1,3}\s")

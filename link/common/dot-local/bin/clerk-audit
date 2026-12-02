@@ -12,18 +12,16 @@ the ledger entries the step table reads; `status` says whether a round is in fli
 whether its runner is still alive.
 """
 
-import argparse
 import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import ClerkError, Parser, Refusal, call_main, die, emit  # noqa: E402
-from clerk_audit import Audit, earns_another  # noqa: E402
+from clerk_lib import Parser, Refusal, call_main, die, emit  # noqa: E402
 import clerk_audit_panel as panel  # noqa: E402
-from clerk_audit_round import (accept, adhoc_ledger, audit_summary, begin_round, close_round, decide,  # noqa: E402
-                               next_phase, record_phase, round_summary)
-from clerk_audit_runner import drive, launch, progress_path, runner_state, stop, wait, write_exit_record  # noqa: E402
+from clerk_audit_round import (accept, begin_round, close_round, decide, next_phase, open_audit,  # noqa: E402
+                               record_phase)
+from clerk_audit_runner import drive, exit_recorded, launch, status, stop, wait  # noqa: E402
 from clerk_ledger import build_ctx  # noqa: E402
 from clerk_steps import next_step  # noqa: E402
 
@@ -32,14 +30,11 @@ def audit_decide(ctx, audit, o):
     fid, plan, chosen = o.finding, (o.plan or "").strip(), (o.chosen or "").strip()
     if not fid or not plan or not chosen:
         die('decide needs --finding <id> --plan "<what the plan chose>" --chosen "<what the code does now>"')
-    entry = decide(ctx, audit, fid, plan, chosen)
-    return {"decided": True, "decision": entry, "plan_decisions": len(audit.decisions)}
+    return decide(ctx, audit, fid, plan, chosen)
 
 
 def audit_status(ctx, audit, o):
-    p = progress_path(ctx)
-    runner = runner_state(audit)
-    return {**audit.data, "runner": runner, "progress": p, "watch": f"clerk watch {p}"}
+    return status(ctx, audit)
 
 
 def audit_round(ctx, audit, o):
@@ -47,25 +42,11 @@ def audit_round(ctx, audit, o):
         die("round needs --report <findings.json> (or - for stdin)")
     if o.replan and not o.replan.isdigit():
         die("--replan needs a number")
-    entry, again = close_round(ctx, audit, o.report, int(o.replan) if o.replan else None)
-    earning = earns_another(entry.get("findings_list"))
-    out = {"recorded": True, "round": entry, "rounds_planned": audit.rounds_planned,
-           "another_round": {"earned": bool(earning), "by": [f.get("id") for f in earning]},
-           "summary": round_summary(entry, again)}
-    # Surfaced on the round that repeats it, not left for a reader to notice across three
-    # JSON blobs. This is the one signal that says a further round will not reach it.
-    if again:
-        out["gaps_repeated"] = again
-    return out
+    return close_round(ctx, audit, o.report, int(o.replan) if o.replan else None)
 
 
 def audit_accept(ctx, audit, o):
-    claim = accept(ctx, audit, o.early)
-    summary = audit_summary(audit, claim.at)
-    if o.early:
-        summary += f"\nreason: {o.early}"
-    return {"accepted": True, "rounds": len(audit.rounds), "early": o.early, "summary": summary,
-            "next": next_step(ctx)}
+    return {**accept(ctx, audit, o.early), "next": next_step(ctx)}
 
 
 def parse_recheck(raw):
@@ -102,17 +83,20 @@ def option_precedents(given):
     return [(text, None) for text in given]
 
 
-def audit_begin(ctx, audit, o):
+def round_options(o):
+    """What a new round is told, from the flags of `begin` and `run`."""
     recheck = parse_recheck(o.recheck)
     precedents = option_precedents(o.precedent or [])
     if o.rounds and not o.rounds.isdigit():
         die("--rounds needs a number")
-    return begin_round(ctx, audit, target=o.target, base=o.base, brief=o.brief,
-                       request=o.request, depth=o.depth, fixed_files=o.fixed_file,
-                       lenses=o.lens, recheck=recheck, another=o.another,
-                       test_commands=json.loads(o.test_commands) if o.test_commands else None,
-                       precedents=precedents, restart=bool(o.restart),
-                       rounds=int(o.rounds) if o.rounds else None)
+    return {"target": o.target, "base": o.base, "brief": o.brief, "request": o.request, "depth": o.depth,
+            "fixed_files": o.fixed_file, "lenses": o.lens, "recheck": recheck, "another": o.another,
+            "test_commands": json.loads(o.test_commands) if o.test_commands else None,
+            "precedents": precedents, "rounds": int(o.rounds) if o.rounds else None}
+
+
+def audit_begin(ctx, audit, o):
+    return begin_round(ctx, audit, restart=bool(o.restart), **round_options(o))
 
 
 def audit_next(ctx, audit, o):
@@ -128,7 +112,7 @@ def audit_run(ctx, audit, o):
         die("--quiet and --raw ask for different things; pass one")
     drive(ctx, audit, "raw" if o.raw else ("quiet" if o.quiet else "default"),
           dry_run=o.dry_run, harness_cmd=o.harness_cmd, model=o.model, restart=o.restart,
-          begin=lambda a: audit_begin(ctx, a, argparse.Namespace(**{**vars(o), "restart": True})))
+          round_options=round_options(o))
 
 
 def audit_launch(ctx, audit, argv):
@@ -200,27 +184,15 @@ def main(argv):
         die(f"unknown argument '{rest[0]}' — `clerk audit {verb}` takes only flags; "
             f"`clerk audit -h` lists them")
     ctx = build_ctx(o.run)
-    if ctx.run is None:
-        if verb not in ADHOC_VERBS:
-            die(f"`clerk audit {verb}` records evidence against a run, and none is open "
-                f"here — `clerk step start` first", 3)
-        ctx.run = adhoc_ledger(ctx)
-        ctx.adhoc = True
-    audit = Audit(ctx.run)
+    if ctx.run is None and verb not in ADHOC_VERBS:
+        die(f"`clerk audit {verb}` records evidence against a run, and none is open "
+            f"here — `clerk step start` first", 3)
+    audit = open_audit(ctx)
     if verb == "run" and not o.dry_run:
         if not o.no_detach:
             audit_launch(ctx, audit, argv)
-        try:
+        with exit_recorded(ctx):
             emit(reply(handler, ctx, audit, o))
-        except SystemExit as e:
-            write_exit_record(ctx, e.code)
-            raise
-        except (ClerkError, Refusal) as e:
-            write_exit_record(ctx, e.code)
-            raise
-        except BaseException:
-            write_exit_record(ctx, 1)
-            raise
     emit(reply(handler, ctx, audit, o))
 
 

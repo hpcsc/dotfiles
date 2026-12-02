@@ -1,10 +1,12 @@
-"""The process that drives an audit round, and the commands that start, wait for and stop it.
+"""The process that drives an audit round, and the commands that start it, wait for it, stop
+it and report its status.
 
 No model reads the phase table or walks it: `drive` is the loop, and it calls a model only
 where a judgment is wanted. The loop runs in a process of its own, which no command owns,
 and the command that starts it only relays what it prints.
 """
 
+import contextlib
 import json
 import os
 import signal
@@ -16,7 +18,7 @@ from pathlib import Path
 
 import clerk_audit_panel as panel
 from clerk_audit import Audit
-from clerk_audit_round import next_phase, record_phase
+from clerk_audit_round import begin_round, next_phase, record_phase
 from clerk_ledger import age_seconds, now, runner_alive, runner_view
 from clerk_lib import ClerkError, Refusal, process_alive
 from clerk_render import Out
@@ -33,6 +35,12 @@ def note_runner_dead(audit):
     if entry:
         audit.save()
     return entry
+
+
+def status(ctx, audit):
+    p = progress_path(ctx)
+    runner = runner_state(audit)
+    return {**audit.data, "runner": runner, "progress": p, "watch": f"clerk watch {p}"}
 
 
 def runner_state(audit):
@@ -163,14 +171,14 @@ def _verdict(r):
     return "ok"
 
 
-def drive(ctx, audit, mode, dry_run=False, harness_cmd=None, model=None, restart=False, begin=None):
+def drive(ctx, audit, mode, dry_run=False, harness_cmd=None, model=None, restart=False, round_options=None):
     """Drive a whole round from here: no model reads the phase table, walks it, or decides
     what to spawn. The loop is this function; the model is called only where a judgment is
     actually wanted, and `clerk audit next` still describes each phase for a reader or for
     a harness that would rather drive it by hand.
 
-    `begin` opens a new round when there is none, or with `restart`: the command gives it,
-    because what a round is told comes from its arguments."""
+    `round_options` are what a new round is told. A new round opens when there is none, or
+    with `restart`."""
     import clerk_harness as ex
     out = Out(mode, log_path=None if dry_run else progress_path(ctx),
               beat=None if dry_run else {"dir": ctx.cwd, "slug": f"audit {ctx.run.slug}"})
@@ -185,7 +193,7 @@ def drive(ctx, audit, mode, dry_run=False, harness_cmd=None, model=None, restart
                          f"enforced for it, so the runner cannot validate what comes back")
 
     if not audit.live or restart:
-        begin(audit)
+        begin_round(ctx, audit, restart=True, **(round_options or {}))
         audit = Audit(ctx.run)
 
     runner = Runner(ctx, out)
@@ -370,6 +378,22 @@ def write_exit_record(ctx, code):
         ctx.run.write("runner-exit.json", {"pid": os.getpid(), "code": code, "at": now()})
     except OSError:
         pass
+
+
+@contextlib.contextmanager
+def exit_recorded(ctx):
+    """In the runner's own process: however it ends, the exit record says how."""
+    try:
+        yield
+    except SystemExit as e:
+        write_exit_record(ctx, e.code)
+        raise
+    except (ClerkError, Refusal) as e:
+        write_exit_record(ctx, e.code)
+        raise
+    except BaseException:
+        write_exit_record(ctx, 1)
+        raise
 
 
 def exit_code(ctx, pid):

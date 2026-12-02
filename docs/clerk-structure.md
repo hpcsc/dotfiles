@@ -502,7 +502,7 @@ stateDiagram-v2
   end note
 ```
 
-**Where it lives:** clerk_audit.py: Audit, tally, earns_another · clerk_audit_round.py: begin_round, next_phase, record_phase, close_round · clerk_audit_runner.py: Runner, drive, launch, relay, wait, stop · clerk_audit_panel.py: LANG, remit_for, build_panel, refute_jobs · clerk_harness.py: run_job, run_batch · method/audit-implement/prompts/ and schemas.json
+**Where it lives:** clerk_audit.py: Audit, tally, earns_another · clerk_audit_round.py: open_audit, begin_round, next_phase, record_phase, close_round · clerk_audit_runner.py: Runner, drive, launch, relay, wait, stop, status · clerk_audit_panel.py: LANG, remit_for, build_panel, refute_jobs · clerk_harness.py: run_job, run_batch · method/audit-implement/prompts/ and schemas.json
 
 **When to change it:** Change a rule of the rounds, the decisions or the acceptance in `Audit`, and the refute rule in `tally`. Change what a lens gets, or how many refuters a claim gets, in clerk_audit_panel.py. That change reaches both harnesses at once. Change how clerk starts an agent in `_argv` and `_envelope` in clerk_harness.py, and nowhere else.
 

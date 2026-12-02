@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 
 import clerk_audit_panel as panel
-from clerk_audit import earns_another, tally
+from clerk_audit import Audit, earns_another, tally
 from clerk_ledger import Run, age_seconds, now, receipt_state
 from clerk_lib import ClerkError, Refusal, git, git_ok
 from clerk_stats import finding_rows, span, unwrap_report
@@ -157,6 +157,14 @@ def adhoc_ledger(ctx):
     return Run(Path(ctx.common) / "clerk" / "audits" / name)
 
 
+def open_audit(ctx):
+    """The audit of the run, or of an ad hoc ledger when no run is open here."""
+    if ctx.run is None:
+        ctx.run = adhoc_ledger(ctx)
+        ctx.adhoc = True
+    return Audit(ctx.run)
+
+
 def begin_round(ctx, audit, target=None, base=None, brief=None, request=None, depth=None, fixed_files=None,
                 lenses=None, recheck=(), another=None, test_commands=None, precedents=(), restart=False,
                 rounds=None):
@@ -185,8 +193,7 @@ def begin_round(ctx, audit, target=None, base=None, brief=None, request=None, de
 
 
 def close_round(ctx, audit, report, replan=None):
-    """Record the round that `report` ends. Returns the round, and the gaps of it that an
-    earlier round already reported."""
+    """Record the round that `report` ends."""
     fresh, _, why = receipt_state(ctx)
     earlier = [gap_key(g) for r in audit.rounds for g in r.get("gaps_text", [])]
     entry = audit.close_round(lambda: report_summary(report),
@@ -194,20 +201,32 @@ def close_round(ctx, audit, report, replan=None):
                               ctx.head_ct, ctx.head, now(), fresh, why, bool(ctx.prepare.get("clean")),
                               replan=replan)
     audit.save()
-    return entry, repeated_gaps(entry["gaps_text"], earlier)
+    again = repeated_gaps(entry["gaps_text"], earlier)
+    earning = earns_another(entry.get("findings_list"))
+    out = {"recorded": True, "round": entry, "rounds_planned": audit.rounds_planned,
+           "another_round": {"earned": bool(earning), "by": [f.get("id") for f in earning]},
+           "summary": round_summary(entry, again)}
+    # Surfaced on the round that repeats it, not left for a reader to notice across three
+    # JSON blobs. This is the one signal that says a further round will not reach it.
+    if again:
+        out["gaps_repeated"] = again
+    return out
 
 
 def accept(ctx, audit, early=None):
     claim = audit.accept(ctx.head_ct, ctx.head, now(), early=early,
                          survivors_after=lambda last: mutants_after_last_round(ctx, last))
     audit.save()
-    return claim
+    summary = audit_summary(audit, claim.at)
+    if early:
+        summary += f"\nreason: {early}"
+    return {"accepted": True, "rounds": len(audit.rounds), "early": early, "summary": summary}
 
 
 def decide(ctx, audit, finding, plan, chosen):
     entry = audit.decide(finding, plan, chosen, ctx.head_ct, now())
     audit.save()
-    return entry
+    return {"decided": True, "decision": entry, "plan_decisions": len(audit.decisions)}
 
 
 def mutants_after_last_round(ctx, last):

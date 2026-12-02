@@ -22,7 +22,6 @@ import signal
 import subprocess
 import tempfile
 import threading
-import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 # Claude Code resolves user-defined agents only in a full session: `--bare` skips the
@@ -32,14 +31,6 @@ CLAUDE = ["claude", "-p"]
 OPENCODE = ["opencode", "run"]
 
 DEFAULT_PERMISSION_MODE = "acceptEdits"
-
-# Claude Code takes a session id the caller chose; opencode names its own and hands it
-# back, so the first turn of a conversation there cannot be told what to call it.
-NAMES_OWN_SESSIONS = {"opencode"}
-
-
-def names_own_sessions(harness):
-    return harness in NAMES_OWN_SESSIONS
 
 # What the machine can actually run at once. A literal count is wrong in both directions
 # — too many on a laptop, far too few on a build box — so it is derived the way Claude
@@ -102,13 +93,6 @@ def stop_all():
 # A runner that ends without going through its signal handler — an unhandled error, a
 # plain return — must not leave agents behind either.
 atexit.register(stop_all)
-
-
-def new_session_id():
-    """Claude Code takes a session id only as a UUID; opencode names its own and hands it
-    back. Minted here so a caller that wants several turns in one session can decide the
-    id before the first of them runs."""
-    return str(uuid.uuid4())
 
 
 def harness_cmd():

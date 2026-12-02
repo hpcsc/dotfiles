@@ -401,6 +401,18 @@ eq "after a run reads it, a row left open in such a file holds it, by its key" "
 mut_k accept 'f.go:F:BRANCH_IF#1' 'the branch only logs' >/dev/null
 eq "and with the row closed, the audit is accepted" "true" \
    "$(CLERK_MUTANTS_BIN="$MK/mutants" run "$WT" audit accept --early "a small fix" | field .accepted)"
+# Runs in worktrees land one after another, so a run rebases onto a default branch that the
+# land of another run moved. The files of that land are not changes of this run.
+WTHEAD=$(git -C "$WT" rev-parse HEAD)
+printf 'package g\n' > "$R/g.go"; git -C "$R" add g.go && git -C "$R" commit -qm "Another run lands g.go"
+git -C "$WT" rebase -q main
+receipt_ok "$WT" "go test ./..." >/dev/null
+A=$(CLERK_MUTANTS_BIN="$MK/mutants" run "$WT" audit accept --early "a rebase")
+eq "a Go file that came from the default branch through a rebase does not hold the acceptance" "true|" \
+   "$(printf '%s' "$A" | jq -r '[(.accepted|tostring), ([.mutants_findings[]?.file] | join(","))] | join("|")')"
+git -C "$WT" reset -q --hard "$WTHEAD"; git -C "$R" reset -q --hard HEAD~1
+receipt_ok "$WT" "go test ./..." >/dev/null
+CLERK_MUTANTS_BIN="$MK/mutants" run "$WT" audit accept --early "a small fix" >/dev/null
 rm -rf "$MK"
 
 # --------------------------------------------------------------------------------

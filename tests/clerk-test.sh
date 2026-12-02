@@ -3242,8 +3242,8 @@ F=$(finf 4 -- README.md); FRC=$?
 eq "a task with no Go, Python or Elixir source is not checked" "0|true" \
    "$FRC|$(printf '%s' "$F" | jq -r '.mutants | startswith("not checked") | tostring')"
 git -C "$RF" commit -qm "Task 4"
-eq "after a commit, a run against HEAD runs no mutant, and names the commit that the run started at" "3|true" \
-   "$(stub 0 "$MS/empty.json"; mutf >/dev/null 2>&1; printf '%s|' $?; printf '%s' "$(mutf)" | grep -qF "this run started at $(jq -r '.start_commit[:10]' "$LF/run.json")" && echo true || echo false)"
+eq "after a commit, a run against HEAD runs no mutant, and names the commit that the changes of the run start at" "3|true" \
+   "$(stub 0 "$MS/empty.json"; mutf >/dev/null 2>&1; printf '%s|' $?; printf '%s' "$(mutf)" | grep -qF "the changes of this run start at $(jq -r '.start_commit[:10]' "$LF/run.json")" && echo true || echo false)"
 printf 'package d\n' > "$RF/d.go"; stub 0 "$MS/empty.json"; mutf >/dev/null 2>&1; rm "$RF/d.go"
 mkdir -p "$RF/lib" "$RF/test/support"
 printf 'defmodule A do\n  def f, do: 1\nend\n' > "$RF/lib/a.ex"

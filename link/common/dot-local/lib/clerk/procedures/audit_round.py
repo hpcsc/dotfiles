@@ -215,16 +215,21 @@ def decide(situation, audit, finding, plan, chosen):
 def mutants_after_last_round(situation, last):
     """No audit round reads a fix made after the last one, so the last `clerk mutants` must."""
     from clerk.adapters import mutants
+    from clerk.adapters.design_reader import run_base
     sha = last.get("sha")
     if not sha or not git_ok("cat-file", "-e", f"{sha}^{{commit}}", cwd=situation.cwd):
         return None
+    base = run_base(situation.run.dir, situation.cwd)
     sources = mutants.sources_changed_since(situation.cwd, sha)
+    if base:
+        own = set(mutants.changed_sources(situation.cwd, base))
+        sources = [p for p in sources if p in own]
     if not sources:
         return None
     findings, kind, _ = situation.run.survivors.open_in(situation.cwd, sources)
     if not kind:
         return None
-    start = (situation.run.meta.get("start_commit") or "")[:10] or "<the base of the run>"
+    start = (base or "")[:10] or "<the base of the run>"
     reason = {
         "tests_fail": "the tests of the last clerk mutants fail with the real code: make them pass, "
                       f"run clerk mutants --base {start} --since-last-run again, then accept again",

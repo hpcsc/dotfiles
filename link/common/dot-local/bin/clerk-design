@@ -38,13 +38,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import clerk_design  # noqa: E402
-from clerk_design_changes import (built, changes_view, corrections, default_base, design_check_prompt,  # noqa: E402
-                                  planned_view, run_dir)
-from clerk_tasks import open_task  # noqa: E402
-from clerk_planned_design import PlannedDesign  # noqa: E402
+from clerk_design_changes import (built, built_view, changes_view, corrections, design_check_prompt,  # noqa: E402
+                                  note_design_change, planned_view, record_words)
 from clerk_lib import Parser, call_main, die, emit, take_verb, usage_if_asked  # noqa: E402
-from clerk_repo import now, repo  # noqa: E402
+from clerk_repo import repo  # noqa: E402
 
 VERBS = ("show", "note", "words", "prompt", "corrections")
 # The flags of every verb that take a value, so that a value is never read as the verb.
@@ -80,14 +77,9 @@ def cmd_show(argv):
         die(f"unexpected argument '{rest[0]}'")
     if o.changes:
         write_view(changes_view(r), o.out)
-    base = o.base or default_base(r)
-    head = o.head
-    design = built(r, base, head, with_uses=head is None)
     if o.json:
-        emit(design)
-    title = f"Built design: {head or r.current_branch or 'working tree'}"
-    view = clerk_design.render_built(design, title=title)
-    write_view(view, o.out)
+        emit(built(r, o.base, o.head))
+    write_view(built_view(r, o.base, o.head), o.out)
 
 
 def cmd_note(argv):
@@ -98,20 +90,13 @@ def cmd_note(argv):
     rest = o.rest
     if len(rest) != 2 or not rest[1].strip():
         die('clerk design note <name> "<reason>" — the reason is the point of the note')
-    r = repo()
-    ld = run_dir(r)
-    if not ld:
-        die("no run is open on this branch — a design change is recorded against a run")
     affects = []
     for part in (o.affects or "").split(","):
         if part.strip():
             if not part.strip().isdigit():
                 die(f"--affects takes task numbers, not '{part.strip()}'")
             affects.append(int(part))
-    planned_design = PlannedDesign(ld)
-    note = planned_design.note(rest[0], rest[1].strip(), open_task(r), affects, now())
-    planned_design.save()
-    return {"recorded": note["id"], "note": note}
+    return note_design_change(repo(), rest[0], rest[1].strip(), affects)
 
 
 def cmd_words(argv):
@@ -125,14 +110,7 @@ def cmd_words(argv):
     text = Path(o.file).read_text() if Path(o.file).is_file() else None
     if not text or not text.strip():
         die(f"no words table in {o.file}", 1)
-    r = repo()
-    ld = run_dir(r)
-    if not ld:
-        die("no run is open on this branch — the words table belongs to a run's design view")
-    planned_design = PlannedDesign(ld)
-    planned_design.record_words(text.strip() + "\n")
-    planned_design.save()
-    return {"recorded": "words", "lines": len(text.strip().splitlines())}
+    return record_words(repo(), text)
 
 
 def cmd_prompt(argv):

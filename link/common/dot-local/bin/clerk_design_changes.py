@@ -1,13 +1,14 @@
 """The design changes of a run: the base that its code is read from, the built design drawn
-against the planned design that the run bound, the prompt of a design check, and the
-corrections made after the run finished."""
+against the planned design that the run bound, the notes and the words table that the run
+records, the prompt of a design check, and the corrections made after the run finished."""
 
 from pathlib import Path
 
 import clerk_design
 from clerk_lib import ClerkError, Refusal, git_ok, gitout
 from clerk_planned_design import PlannedDesign, load_planned, planned_dirs
-from clerk_repo import ledger_read
+from clerk_repo import ledger_read, now
+from clerk_tasks import open_task
 
 
 def run_dir(r):
@@ -30,13 +31,41 @@ def default_base(r):
     return base
 
 
-def built(r, base, head, **options):
-    """The built design of the code between base and head. A reader that fails ends the
-    command with exit 1."""
+def built(r, base=None, head=None, **options):
+    """The built design of the code between base and head. The base is the run's base by
+    default, and the uses are read for the working tree only, unless options say otherwise.
+    A reader that fails ends the command with exit 1."""
     try:
-        return clerk_design.built(r.work_tree, base, head, **options)
+        return clerk_design.built(r.work_tree, base or default_base(r), head,
+                                  **{"with_uses": head is None, **options})
     except RuntimeError as e:
         raise ClerkError(str(e), 1)
+
+
+def built_view(r, base=None, head=None):
+    title = f"Built design: {head or r.current_branch or 'working tree'}"
+    return clerk_design.render_built(built(r, base, head), title=title)
+
+
+def note_design_change(r, name, reason, affects):
+    """Record a design change against the open run, with the task in flight."""
+    ld = run_dir(r)
+    if not ld:
+        raise ClerkError("no run is open on this branch — a design change is recorded against a run")
+    planned_design = PlannedDesign(ld)
+    note = planned_design.note(name, reason, open_task(r), affects, now())
+    planned_design.save()
+    return {"recorded": note["id"], "note": note}
+
+
+def record_words(r, text):
+    ld = run_dir(r)
+    if not ld:
+        raise ClerkError("no run is open on this branch — the words table belongs to a run's design view")
+    planned_design = PlannedDesign(ld)
+    planned_design.record_words(text.strip() + "\n")
+    planned_design.save()
+    return {"recorded": "words", "lines": len(text.strip().splitlines())}
 
 
 def planned_view(r, path=None):

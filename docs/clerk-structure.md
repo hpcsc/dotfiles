@@ -262,7 +262,7 @@ flowchart LR
     featm["clerk_feature<br/>a feature: its goals and stories"]
     others_m["clerk_learn · clerk_fixup · clerk_guidelines<br/>clerk_progress"]
     planm["clerk_planned_design<br/>PlannedDesign: the design a run binds, its notes; the design rules"]
-    dchm["clerk_design_changes<br/>the built design against the planned one"]
+    dchm["clerk_design_changes<br/>the built design against the planned one,<br/>the notes of a run"]
     designm["clerk_design<br/>reads the built design, compares, draws"]
     steps["clerk_steps<br/>the row table, instructions, the status of a run"]
     runm["clerk_run<br/>start a run, bind its breakdown,<br/>record the judged steps, remove it"]

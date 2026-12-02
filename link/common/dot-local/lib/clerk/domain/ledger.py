@@ -128,6 +128,12 @@ class Run:
         return self.section("done", {})
 
     @property
+    def integrated(self):
+        """Whether the run has landed on the default branch."""
+        land = self.section("land") or {}
+        return bool(land.get("integrate") and land.get("landed"))
+
+    @property
     def audit(self):
         """The audit of the run, as audit.json holds it now."""
         return Audit(self)

@@ -706,6 +706,11 @@ eq "and its land record says it landed, at the time of the fast-forward" \
    "true|$(TZ=UTC git -C "$RL" reflog show --date=iso-strict-local --format=%gd%x09%gs refs/heads/main | awk -F'\t' '$2 == "merge lz: Fast-forward" {print $1; exit}' | sed -E 's/.*@\{(.*)\}/\1/; s/\+00:00$/Z/')" \
    "$(jq -r '.land | "\(.landed)|\(.at)"' "$RL/.git/clerk/runs/lz/run.json")"
 eq "whose learnings path is reported" "$RL/tasks/learnings.md" "$(run "$RL" step | field .learnings_path)"
+LL=$(run "$RL" learn add --type convention --title "Land from the main checkout" --learning "A fact." \
+     --apply-when "Always." --feature lz)
+eq "a run that landed on the default branch commits its learning there, as a commit of that file" \
+   "true|Record the learning \"Land from the main checkout\"|tasks/learnings.md|" \
+   "$(printf '%s' "$LL" | jq -r '.committed != null')|$(git -C "$RL" log -1 --format=%s main)|$(git -C "$RL" show --name-only --format= HEAD)|$(git -C "$RL" status --porcelain)"
 
 # The request typed to `clerk step start` outranks the repo's files for every flag, so a
 # bare land reads it from the ledger, as step and isolate do.

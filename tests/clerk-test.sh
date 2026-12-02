@@ -2394,6 +2394,8 @@ L=$(run "$RL" learn add --type convention --title "Handlers own their decoding" 
       --apply-when "Adding a handler that takes a request body." --task 3 --feature "sso")
 eq "written to the path clerk resolves" "$RL/tasks/learnings.md" "$(printf '%s' "$L" | jq -r '.path')"
 eq "and counted" "1" "$(printf '%s' "$L" | jq -r '.entries')"
+eq "outside a run that landed on the default branch, it stays uncommitted for the caller to decide" "null|?? tasks/" \
+   "$(printf '%s' "$L" | jq -r '.committed')|$(git -C "$RL" status --porcelain)"
 eq "the block carries every field" "4" \
    "$(grep -cE '^- (Type|Observed|Learning|Apply when):' "$RL/tasks/learnings.md")"
 eq "the heading is the title" "## Handlers own their decoding" \

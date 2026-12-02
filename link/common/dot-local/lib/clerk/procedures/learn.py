@@ -8,7 +8,9 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
-from clerk.base.lib import ClerkError, Refusal, git
+from clerk.base.lib import ClerkError, Refusal, git, gitout
+from clerk.base.repo import Repo
+from clerk.domain.ledger import Run
 from clerk.domain.situation import prepare
 
 TYPES = ["convention", "recurring-finding", "constraint", "pattern"]
@@ -39,6 +41,27 @@ def in_repo_history(path):
     except ValueError:
         return False
     return git("check-ignore", "-q", str(path), cwd=root).returncode != 0
+
+
+def commit_learning(path, title):
+    """(commit, why not). A run that integrated has landed on the default branch, where
+    nobody reviews a branch for it, and the next land needs a clean checkout: so its learning
+    is committed there, as a commit of that one file. Any other learning stays uncommitted,
+    and (None, None) says that nothing was tried."""
+    ld = Repo().ledger_dir
+    if not ld or not Run(ld).integrated:
+        return None, None
+    if not in_repo_history(path):
+        return None, "git does not keep the learnings file"
+    root = gitout("rev-parse", "--show-toplevel", cwd=path.parent)
+    branch, default = gitout("branch", "--show-current", cwd=root), Repo(root).default_branch
+    if not branch or branch != default:
+        return None, f"the checkout of the learnings file is on {branch or 'a detached HEAD'}, not {default}"
+    for args in (("add", "--", str(path)), ("commit", "-q", "-m", f'Record the learning "{title}"', "--", str(path))):
+        r = git(*args, cwd=root)
+        if r.returncode != 0:
+            return None, (r.stderr or r.stdout).strip() or f"git {args[0]} failed"
+    return gitout("rev-parse", "--short", "HEAD", cwd=root), None
 
 
 def existing_titles(path):

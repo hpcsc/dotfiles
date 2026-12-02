@@ -19,6 +19,9 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+from clerk_ledger import Run, all_run_summaries, runs_root
+from clerk_lib import ClerkError, Refusal
+
 STEPS = ["ground", "decompose", "build", "suite", "audit", "match-request",
          "verify-run", "land", "learn"]
 PHASES = ["scope", "propose", "review", "dedupe", "refute", "report"]
@@ -591,6 +594,31 @@ def mutants_text(m):
                          f"{settled['tried']} claims: {settled['stood']} stood, {settled['refuted']} refuted"
                          + (f", {left} to agents" if left else ""))
     return out
+
+
+def run_stats(ctx, session=None, pick=False):
+    """The stats of the run of `ctx`. With no run, or with `pick`, a person at a terminal
+    picks one; a caller with no terminal gets the list and must name one, so that a model
+    never waits on a prompt."""
+    if ctx.run is None or pick:
+        runs = all_run_summaries(ctx)
+        if not runs:
+            raise ClerkError("no runs in this repository", 3)
+        slug = pick_run(runs) if interactive() else None
+        if not slug:
+            raise Refusal({"run": None, "reason": "name a run with --run <slug>", "runs": runs}, 3)
+        ctx.run = Run(runs_root(ctx.common) / slug)
+    cwd = ctx.run.meta.get("launch_cwd") or ctx.cwd
+    cands = []
+    if not session and not ctx.run.meta.get("session_id") \
+            and not (ctx.run.read("shown.json") or {}).get("session"):
+        cands = candidates(ctx.run, [cwd, ctx.cwd, ctx.build_tree])
+        if cands and interactive():
+            session = pick_session(cands)
+    stats = collect(ctx.run, cwd, session=session)
+    if stats["session"] is None and cands:
+        stats["candidates"] = cands
+    return stats
 
 
 def render(st):

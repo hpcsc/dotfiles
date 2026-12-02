@@ -43,7 +43,7 @@ LAYERS = {
     "clerk_audit_panel": PROCEDURES, "clerk_stats": PROCEDURES, "clerk_progress": PROCEDURES,
     "clerk_method": PROCEDURES, "clerk_render": PROCEDURES, "clerk_durations": PROCEDURES,
     "clerk_ledger": DOMAIN, "clerk_audit": DOMAIN, "clerk_survivors": DOMAIN,
-    "clerk_planned_design": DOMAIN,
+    "clerk_planned_design": DOMAIN, "clerk_evidence": DOMAIN,
     "clerk_design": ADAPTERS, "clerk_mutants": ADAPTERS, "clerk_harness": ADAPTERS,
     "clerk_repo": BASE, "clerk_lib": BASE, "clerk_claim": BASE, "clerk_settings": BASE,
 }

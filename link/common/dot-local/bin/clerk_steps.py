@@ -25,9 +25,9 @@ from clerk_repo import (Repo, archive_record, breakdown_side, clear_archive_reco
                         resolve_tasks_arg)
 from clerk_tasks import assessment_findings, load_task_record, next_task, status_of
 from clerk_verify import verify
-from clerk_ledger import (Run, age_seconds, build_ctx, detect_harness, fixup_ambiguities, gear, guidelines_read,
-                          is_ancestor, learn_written, now, open_run_summaries, receipt_state, ref_exists,
-                          run_summary, runner_view, runs_root, session_id, task_signals)
+from clerk_evidence import fixup_ambiguities, gear, guidelines_read, learn_written, task_signals
+from clerk_ledger import (Run, age_seconds, build_ctx, detect_harness, is_ancestor, now, open_run_summaries,
+                          receipt_state, ref_exists, run_summary, runner_view, runs_root, session_id)
 
 MATCH_QUESTIONS = [
     "What does the request ask for that this branch does not do?",

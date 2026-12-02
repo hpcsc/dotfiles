@@ -218,7 +218,7 @@ Two steps accept either source. The ground step finishes when a `clerk guideline
 
 The audit keeps its own file because it needs both halves at once. Its list of finished rounds only grows. clerk rewrites a round still in progress each time a review agent returns. Several threads do this at the same time. If each of those writes also rewrote the run's identity, two threads can lose one another's updates.
 
-**Where it lives:** clerk: LOGGED · clerk_repo.py: ledger_log · clerk_ledger.py: events, guidelines_read, task_signals, gear, learn_written, fixup_ambiguities · method/clerk-step.md, section "The event log"
+**Where it lives:** clerk: LOGGED · clerk_repo.py: ledger_log · clerk_evidence.py: events, guidelines_read, task_signals, gear, learn_written, fixup_ambiguities · method/clerk-step.md, section "The event log"
 
 **When to change it:** Derive a fact that a clerk command already produces. Do not assert it. Add a reader beside `guidelines_read` instead of a `step done` handler. Assert only what no command can see. A new command in `LOGGED` costs one set entry. Removal of a command from `LOGGED` silently breaks every reader that folds it.
 

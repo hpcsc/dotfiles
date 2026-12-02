@@ -66,6 +66,7 @@ tasks:
     cmds:
       - "{{.SCRIPT_DIR}}/lint-python.sh"
       - "{{.SCRIPT_DIR}}/lint-clerk-layers.py"
+      - "{{.SCRIPT_DIR}}/draw-clerk-layers.py --check"
 
   test:
     desc: Run every test suite

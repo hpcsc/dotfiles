@@ -31,43 +31,18 @@ The split is the rule for every change: clerk decides what a program can check, 
 
 Every file is in one layer. A file imports only from its own layer and from the layers below it.
 
-```mermaid
-flowchart TB
-  subgraph E["Entry · bin/clerk"]
-    clerk["clerk<br/>finds and runs clerk-&lt;name&gt;, logs the evidence"]
-  end
-  subgraph C["Commands · bin/clerk-&lt;name&gt;"]
-    cmds["step · audit · finish · receipt · land · isolate · verify · prepare · status<br/>guidelines · lint · learn · fixup · design · mutants · story · feature · stats · watch"]
-  end
-  subgraph P["Procedures · lib/clerk/procedures/"]
-    p1["steps · run · tasks · land · verify · lint · learn · fixup · guidelines"]
-    p2["audit_round · audit_runner · audit_panel · mutation · design_changes"]
-    p3["story · stack · feature · stats · progress · method · render · durations"]
-  end
-  subgraph D["Domain · lib/clerk/domain/"]
-    d["situation: Situation · ledger: Run · breakdown: Breakdown, Task<br/>audit: Audit, Round, Finding · panel: Panel · receipt: Receipt<br/>evidence: EvidenceLog · survivors · planned_design · delivery: Feature, Deliverable"]
-  end
-  subgraph A["Adapters · lib/clerk/adapters/"]
-    a["design_reader · mutants · harness"]
-  end
-  subgraph B["Base · lib/clerk/base/"]
-    b["lib: git, Parser, ClerkError · repo: Repo · claim: Claim · settings"]
-  end
-  E --> C --> P --> D --> A --> B
-  classDef clerk fill:#D8E6E0,stroke:#2F5D50,stroke-width:1.5px,color:#132520
-  class clerk,cmds,p1,p2,p3,d,a,b clerk
-```
+![The layers of clerk: the dispatcher, the commands, the procedures, the domain, the adapters and the base, with one chip for each file](clerk-layers.svg)
 
 | Layer | Holds | Rule |
 | --- | --- | --- |
 | Entry | The dispatcher | Runs `clerk-<name>`, writes `events.jsonl` for the commands in `LOGGED`, and adds the next step to four replies |
 | Commands | One file for each command | Reads its arguments and prints its reply. Each verb calls one procedure function. It imports only `Situation` from the domain, and writes no ledger |
 | Procedures | The work of each command, and the step table | Raises `ClerkError` or `Refusal`, and never ends the process |
-| Domain | A record, and the rules over it | `Run`, `Audit`, `Survivors`, `PlannedDesign`, and the readers of the event log |
+| Domain | Each record of a run, and the rules over it | Objects that call each other: `Situation`, and `Run` with its `Breakdown`, `Audit`, `Receipt` and `EvidenceLog`; the `Panel` and the delivery classes |
 | Adapters | Outside tools | The design reader, the mutants tool, and the harness that starts an agent |
 | Base | What every layer uses | Git, arguments, replies, settings, and `Claim` |
 
-`scripts/lint-clerk-layers.py` checks these rules in CI. It reads the layer of a module from its folder.
+`scripts/lint-clerk-layers.py` checks these rules in CI. It reads the layer of a module from its folder. `scripts/draw-clerk-layers.py` draws the picture above from the same folders.
 
 ## The steps of a run
 
@@ -123,5 +98,5 @@ The paths are under `link/common/dot-local/` for `bin/` and `lib/`, and under `l
 
 1. Run the suites: `env -u CLAUDECODE tests/run-clerk-tests.sh`. Inside a Claude Code session, the variable must be unset, or the worktree cases fail.
 2. Run the lints: `task common:test:python`. It runs pyflakes and the layer lint.
-3. After a change under `method/`, run `task common:gen`.
+3. After a change under `method/`, run `task common:gen`. After you add, move or rename a module, run `scripts/draw-clerk-layers.py`.
 4. Mind the links: `~/.local/bin/clerk*` point into this working tree, so every session on the machine runs your saved edit at once. Make each change in a worktree.

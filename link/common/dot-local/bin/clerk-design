@@ -39,10 +39,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import clerk_design  # noqa: E402
-from clerk_planned_design import PlannedDesign, load_planned, planned_dirs  # noqa: E402
-from clerk_lib import call_main, die, emit, git_ok, gitout, parse, take_verb, usage_if_asked  # noqa: E402
-from clerk_repo import breakdown_side, ledger_read, now, repo, run_section  # noqa: E402
-from clerk_tasks import load_task_record, next_task  # noqa: E402
+from clerk_design_changes import (built, changes_view, corrections, default_base, design_check_prompt,  # noqa: E402
+                                  open_task, planned_view, run_dir)
+from clerk_planned_design import PlannedDesign  # noqa: E402
+from clerk_lib import call_main, die, emit, parse, take_verb, usage_if_asked  # noqa: E402
+from clerk_repo import now, repo  # noqa: E402
 
 VERBS = ("show", "note", "words", "prompt", "corrections")
 SHOW_SPEC = {"--built": "bool", "--planned": "bool", "--changes": "bool", "--base": "value",
@@ -50,26 +51,6 @@ SHOW_SPEC = {"--built": "bool", "--planned": "bool", "--changes": "bool", "--bas
 NOTE_SPEC = {"--affects": "value"}
 WORDS_SPEC = {"--file": "value"}
 CORRECTIONS_SPEC = {"--run": "value", "--head": "value"}
-
-
-def run_dir(r):
-    """The open run's ledger, when this checkout is on the run's branch."""
-    ld = r.ledger_dir
-    return ld if ld and Path(ld).name == r.current_branch else None
-
-
-def default_base(r):
-    ld = run_dir(r)
-    if ld:
-        start = clerk_design.run_base(ld, r.work_tree)
-        if start:
-            return start
-    if not r.default_branch:
-        die("no default branch to compare with — pass --base <ref>")
-    base = gitout("merge-base", "HEAD", r.default_branch, cwd=r.work_tree)
-    if not base:
-        die(f"no merge-base between HEAD and {r.default_branch} — pass --base <ref>")
-    return base
 
 
 def write_view(view, out):
@@ -80,73 +61,25 @@ def write_view(view, out):
     sys.exit(0)
 
 
-def show_planned(r, rest, out):
-    if rest:
-        planned, errors = load_planned(rest[0])
-        if errors:
-            emit({"read": False, "errors": errors}, 1)
-        title = f"Planned design: {Path(rest[0]).name}"
-    else:
-        ld = run_dir(r)
-        planned = PlannedDesign(ld).planned if ld else None
-        if not planned:
-            die("no planned design is bound to a run here — name the file: clerk design show --planned <design.yaml>")
-        title = f"Planned design: {Path(ld).name}"
-    write_view(clerk_design.render_planned(planned, title=title), out)
-
-
-def show_changes(r, out):
-    ld = run_dir(r)
-    if not ld:
-        die("no run is open on this branch — --changes compares the code with the planned design a run bound")
-    planned_design = PlannedDesign(ld)
-    planned = planned_design.planned
-    base = default_base(r)
-    extra = planned_dirs(planned, r.work_tree) if planned else ()
-    try:
-        design = clerk_design.built(r.work_tree, base, None, with_uses=True, extra_dirs=extra)
-    except RuntimeError as e:
-        die(str(e), 1)
-    unplanned, absent = planned_design.compare(design)
-    view = clerk_design.render_changes(design, unplanned, absent, planned_design.notes, planned_design.words,
-                                       title=f"Design changes: {Path(ld).name}")
-    if not planned:
-        view += "\nThe run bound no planned design, so nothing above is compared with one.\n"
-    write_view(view, out)
-
-
 def cmd_show(argv):
     o, rest = parse(argv, SHOW_SPEC)
     r = repo()
     if not r.work_tree:
         die("not a git repository")
     if o["--planned"]:
-        show_planned(r, rest, o["--out"])
+        write_view(planned_view(r, rest[0] if rest else None), o["--out"])
     if rest:
         die(f"unexpected argument '{rest[0]}'")
     if o["--changes"]:
-        show_changes(r, o["--out"])
+        write_view(changes_view(r), o["--out"])
     base = o["--base"] or default_base(r)
     head = o["--head"]
-    try:
-        design = clerk_design.built(r.work_tree, base, head, with_uses=head is None)
-    except RuntimeError as e:
-        die(str(e), 1)
+    design = built(r, base, head, with_uses=head is None)
     if o["--json"]:
         emit(design)
     title = f"Built design: {head or r.current_branch or 'working tree'}"
     view = clerk_design.render_built(design, title=title)
     write_view(view, o["--out"])
-
-
-def open_task(ld):
-    """The task the run has in flight: the first unblocked one not done, or None."""
-    bd = run_section(ld, "breakdown")
-    side = breakdown_side(bd)
-    if not side or not Path(side).is_file():
-        return None
-    task = next_task(load_task_record(side).get("tasks") or []).get("task")
-    return task["n"] if task else None
 
 
 def cmd_note(argv):
@@ -190,21 +123,7 @@ def cmd_prompt(argv):
     _, rest = parse(argv, {})
     if len(rest) != 1:
         die("clerk design prompt <id>")
-    r = repo()
-    ld = run_dir(r)
-    if not ld:
-        die("no run is open on this branch")
-    change = PlannedDesign(ld).find_note(rest[0])
-    if change is None:
-        die(f"no design change {rest[0]} in this run", 1)
-    import clerk_audit_panel as panel
-    from clerk_repo import detect_languages
-    prompts = panel.load_prompts()
-    if "lens-design" not in prompts:
-        die(f"no lens-design prompt under {panel.prompts_dir()} — set CLERK_AUDIT_PROMPTS or CLERK_METHOD_DIR", 1)
-    langs = [panel.canonical_lang(l) for l in detect_languages(r.work_tree)]
-    lang = next((l for l in langs if l in panel.NAMING_PATTERNS), "Generic")
-    sys.stdout.write(panel.design_check_prompt(prompts, change, r.head_sha, lang) + "\n")
+    sys.stdout.write(design_check_prompt(repo(), rest[0]) + "\n")
     sys.exit(0)
 
 
@@ -212,33 +131,7 @@ def cmd_corrections(argv):
     o, rest = parse(argv, CORRECTIONS_SPEC)
     if rest:
         die(f"unexpected argument '{rest[0]}'")
-    r = repo()
-    if o["--run"]:
-        ld = str(r.runs_dir / o["--run"]) if r.runs_dir else None
-        if not ld or not (Path(ld) / "run.json").is_file():
-            die(f"no run '{o['--run']}'")
-    else:
-        ld = r.ledger_dir
-        if not ld:
-            die("no run belongs to this branch — name it with --run <slug>")
-    slug = Path(ld).name
-    finished = (ledger_read(Path(ld) / "run.json", {}) or {}).get("finished_commit")
-    if not finished:
-        die(f"run '{slug}' has no finished commit: it has not finished, or it finished before clerk recorded one", 1)
-    head = o["--head"] or (slug if git_ok("show-ref", "--verify", "--quiet", f"refs/heads/{slug}", cwd=r.work_tree) else "HEAD")
-    head_sha = gitout("rev-parse", head, cwd=r.work_tree)
-    if not head_sha:
-        die(f"'{head}' does not resolve")
-    try:
-        design = clerk_design.built(r.work_tree, finished, head_sha)
-    except RuntimeError as e:
-        die(str(e), 1)
-    design.pop("names", None)
-    planned_design = PlannedDesign(ld)
-    return {"run": slug, "finished_commit": finished, "head": head, "head_commit": head_sha,
-            "commits": (gitout("log", "--format=%h %s", f"{finished}..{head_sha}", cwd=r.work_tree) or "").splitlines(),
-            "files": (gitout("diff", "--name-only", finished, head_sha, cwd=r.work_tree) or "").splitlines(),
-            "design": design, "planned": planned_design.planned, "notes": planned_design.notes}
+    return corrections(repo(), o["--run"], o["--head"])
 
 
 def main(argv):

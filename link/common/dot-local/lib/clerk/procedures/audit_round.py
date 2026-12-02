@@ -9,14 +9,13 @@ audit.
 """
 
 import json
-import re
 import sys
 import tempfile
 import time
 from pathlib import Path
 
 import clerk.procedures.audit_panel as panel
-from clerk.domain.audit import Audit, earns_another, tally
+from clerk.domain.audit import SEVERITY_RANK, Audit, Finding, content_words, earns_another, tally
 from clerk.domain.ledger import Run, age_seconds, now, receipt_state
 from clerk.base.lib import ClerkError, Refusal, git, git_ok
 from clerk.procedures.stats import finding_rows, span, unwrap_report
@@ -68,11 +67,11 @@ def round_summary(entry, repeated=()):
             f"{len(agents)} agents" if agents else "no agent record",
             f"{len(entry.get('incidents') or [])} incident(s)"]
     rows = sorted(entry.get("findings_list") or [],
-                  key=lambda f: (panel.SEVERITY_RANK.get(f.get("severity"), 9), f.get("id") or ""))
+                  key=lambda f: (SEVERITY_RANK.get(f.get("severity"), 9), f.get("id") or ""))
     by_sev = {}
     for f in rows:
         by_sev[f.get("severity") or "?"] = by_sev.get(f.get("severity") or "?", 0) + 1
-    sev = ", ".join(f"{n} {k}" for k, n in sorted(by_sev.items(), key=lambda kv: panel.SEVERITY_RANK.get(kv[0], 9)))
+    sev = ", ".join(f"{n} {k}" for k, n in sorted(by_sev.items(), key=lambda kv: SEVERITY_RANK.get(kv[0], 9)))
     lines = [" · ".join(head),
              f"findings {entry.get('findings') if entry.get('findings') is not None else 0}"
              + (f" ({sev})" if sev else "")
@@ -110,22 +109,6 @@ def audit_summary(audit, accepted_at=None):
     return line
 
 
-GAP_NOISE = {
-    "a", "an", "and", "any", "are", "as", "at", "be", "been", "but", "by", "can", "could",
-    "did", "do", "does", "for", "from", "had", "has", "have", "in", "is", "it", "its",
-    "no", "not", "of", "on", "or", "so", "that", "the", "their", "them", "there", "these",
-    "they", "this", "those", "to", "was", "were", "which", "with", "would",
-}
-
-
-def gap_key(text):
-    """A gap's content words, for recognising one an earlier round already reported.
-
-    Gaps are prose an agent writes fresh every round, so the same uncovered ground comes
-    back reworded and exact matching sees two unrelated gaps."""
-    return frozenset(w for w in re.findall(r"[a-z0-9_]+", str(text).lower()) if w not in GAP_NOISE)
-
-
 def repeated_gaps(current, earlier):
     """Gaps in `current` that one of `earlier` already covers.
 
@@ -134,7 +117,7 @@ def repeated_gaps(current, earlier):
     a different gap — which is the case this exists to catch."""
     out = []
     for gap in current:
-        key = gap_key(gap)
+        key = content_words(gap)
         if len(key) < 4:
             continue
         for prior in earlier:
@@ -194,7 +177,7 @@ def begin_round(ctx, audit, target=None, base=None, brief=None, request=None, de
 def close_round(ctx, audit, report, replan=None):
     """Record the round that `report` ends."""
     fresh, _, why = receipt_state(ctx)
-    earlier = [gap_key(g) for r in audit.rounds for g in r.get("gaps_text", [])]
+    earlier = [content_words(g) for r in audit.rounds for g in r.get("gaps_text", [])]
     entry = audit.close_round(lambda: report_summary(report),
                               None if report == "-" else str(Path(report).resolve()),
                               ctx.head_ct, ctx.head, now(), fresh, why, bool(ctx.prepare.get("clean")),
@@ -265,21 +248,6 @@ def mutants_after_last_round(ctx, last):
 # only in how they spawn an agent. Before this, that judgment was JavaScript on one side
 # and prose on the other and nothing checked they agreed.
 # ---------------------------------------------------------------------------------
-
-def declined_match(finding, declined):
-    """The declined finding this one restates, or None. Lenses reuse the id verbatim
-    when they re-raise; when they reword, the claim's content words still overlap."""
-    fid = str(finding.get("id") or "").lower()
-    key = gap_key(finding.get("claim") or "")
-    for d in declined:
-        if fid and fid == str(d.get("id") or "").lower():
-            return d
-        dk = gap_key(d.get("claim") or "")
-        smaller = min(len(key), len(dk))
-        if smaller >= 4 and len(key & dk) / smaller >= 0.6:
-            return d
-    return None
-
 
 def record_precedents(record):
     if not record:
@@ -563,7 +531,7 @@ def _finding_row(c, grade):
     """One report row: the finding as its lens raised it and its refuter left it, with the
     report agent's grade on top. No grade leaves the lens's severity in place."""
     f, g = c["finding"], grade or {}
-    severity = g.get("severity") if g.get("severity") in panel.SEVERITY_RANK else f.get("severity")
+    severity = g.get("severity") if g.get("severity") in SEVERITY_RANK else f.get("severity")
     if c.get("blocked") or c.get("unverified"):
         confidence = "plausible"
     else:
@@ -611,7 +579,7 @@ def _report(lv, graded):
     rows += [_finding_row(c, None) for i, c in by_id.items() if i not in grades]
     rows += _lint_rows(lv.get("scope"))
     # Stable, so the agent's ranking holds inside each grade.
-    rows.sort(key=lambda r: panel.SEVERITY_RANK.get(r.get("severity"), 3))
+    rows.sort(key=lambda r: SEVERITY_RANK.get(r.get("severity"), 3))
     return {"findings": rows, "coverage_gaps": list(graded.get("coverage_gaps") or []),
             "summary": graded.get("summary") or ""}
 
@@ -659,7 +627,7 @@ def record_phase(ctx, audit, phase, results):
         declined = [r for r in lv["args"].get("recheck") or [] if r.get("decision") == "declined"]
         kept, suppressed = [], []
         for f in cands:
-            d = declined_match(f, declined)
+            d = Finding(f).restates(declined)
             if d:
                 suppressed.append({"id": f.get("id"), "lens": f.get("lens"), "declined": d.get("id")})
                 notes.append(f"{f.get('lens')}: re-raised the declined finding {d.get('id')} as "

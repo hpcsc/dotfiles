@@ -1,35 +1,118 @@
 import copy
+import re
 
 from clerk.base.claim import Claim
 from clerk.base.lib import Refusal
 
+SEVERITY_RANK = {"high": 0, "medium": 1, "low": 2}
+
+NOISE = {
+    "a", "an", "and", "any", "are", "as", "at", "be", "been", "but", "by", "can", "could",
+    "did", "do", "does", "for", "from", "had", "has", "have", "in", "is", "it", "its",
+    "no", "not", "of", "on", "or", "so", "that", "the", "their", "them", "there", "these",
+    "they", "this", "those", "to", "was", "were", "which", "with", "would",
+}
+
+
+def content_words(text):
+    """The content words of a claim or a gap, to recognise one that is said again in
+    other words. Agents write that prose fresh every round, so exact matching sees two
+    unrelated texts."""
+    return frozenset(w for w in re.findall(r"[a-z0-9_]+", str(text).lower()) if w not in NOISE)
+
+
+class Finding:
+    """A defect that a lens claims: the record that the lens wrote, and the rules over it."""
+
+    def __init__(self, record):
+        self.record = record
+
+    @property
+    def id(self):
+        return str(self.record.get("id") or "")
+
+    @property
+    def severity(self):
+        return self.record.get("severity")
+
+    @property
+    def runtime(self):
+        return self.record.get("nature") == "runtime"
+
+    @property
+    def serious(self):
+        return self.severity in ("high", "medium")
+
+    @property
+    def rank(self):
+        """Most severe first, and a runtime report ahead of a quality one at equal severity:
+        the copy that says the most about what the defect costs."""
+        return SEVERITY_RANK.get(self.severity, 3) * 2 + (0 if self.runtime else 1)
+
+    def earns_another(self):
+        """High, or medium and runtime: a defect that something executes. A test's strength
+        or a convention is fixed and proven by hand, and a round over it buys nothing."""
+        return self.severity == "high" or (self.severity == "medium" and self.runtime)
+
+    def restates(self, declined):
+        """The declined finding that this one raises again, or None. Lenses reuse the id
+        when they raise one again; when they reword it, the content words still overlap."""
+        mine = self.id.lower()
+        words = content_words(self.record.get("claim") or "")
+        for d in declined:
+            if mine and mine == str(d.get("id") or "").lower():
+                return d
+            theirs = content_words(d.get("claim") or "")
+            smaller = min(len(words), len(theirs))
+            if smaller >= 4 and len(words & theirs) / smaller >= 0.6:
+                return d
+        return None
+
+
+class Verdict:
+    """What a refuter says about a finding. A refuter that could not run has not refuted
+    anything: counting it as a vote would let a missing toolchain delete a real defect."""
+
+    def __init__(self, record):
+        self.record = record
+
+    @property
+    def finding_id(self):
+        return self.record.get("finding_id") or self.record.get("id")
+
+    @property
+    def usable(self):
+        return not self.record.get("blocked")
+
+    @property
+    def refutes(self):
+        return self.usable and bool(self.record.get("refuted"))
+
+    @property
+    def basis(self):
+        return self.record.get("basis")
+
 
 def earns_another(rows, declined_ids=()):
-    """The findings of a round that earn a further round: high severity, or medium and
-    runtime — a defect something executes — and not declined by the author. A test's
-    strength or a convention is fixed and proven by hand; a round over it buys nothing."""
+    """The findings of a round that earn a further round, less the ones the author declined."""
     declined = {str(i).lower() for i in declined_ids}
-    return [f for f in rows or []
-            if (f.get("severity") == "high" or (f.get("severity") == "medium" and f.get("nature") == "runtime"))
-            and str(f.get("id") or "").lower() not in declined]
+    return [f for f in rows or [] if Finding(f).earns_another() and Finding(f).id.lower() not in declined]
 
 
 def tally(live):
-    """Majority over the refuters on each claim. A refuter that could not run has not
-    refuted anything: counting it as a vote would let a missing toolchain delete a real
-    defect, silently."""
+    """Majority over the usable verdicts on each finding."""
     by_finding = {}
-    for v in live["verdicts"]:
-        by_finding.setdefault(v.get("finding_id") or v.get("id"), []).append(v)
+    for v in map(Verdict, live["verdicts"]):
+        by_finding.setdefault(v.finding_id, []).append(v)
     confirmed, refuted = [], []
     for f in live["candidates"]:
         votes = by_finding.get(f["id"], [])
-        usable = [v for v in votes if not v.get("blocked")]
+        usable = [v for v in votes if v.usable]
         blocked = bool(votes) and not usable
-        against = [v for v in usable if v.get("refuted")]
-        basis = (votes[0].get("basis") if votes else "no refuter returned a result")
+        against = [v for v in votes if v.refutes]
+        basis = votes[0].basis if votes else "no refuter returned a result"
         if usable and len(against) * 2 > len(usable):
-            refuted.append({"finding": f, "basis": (against[0].get("basis") or basis)})
+            refuted.append({"finding": f, "basis": against[0].basis or basis})
         else:
             confirmed.append({"finding": f, "basis": basis, "blocked": blocked, "unverified": not votes})
     return confirmed, refuted

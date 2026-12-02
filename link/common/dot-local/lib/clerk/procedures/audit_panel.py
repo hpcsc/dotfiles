@@ -15,6 +15,7 @@ import os
 import re
 from pathlib import Path
 
+from clerk.domain.audit import Finding
 from clerk.adapters.mutants import MUTATED_FILE_RE, TEST_PATH_RE, line_ranges
 
 CALLER_PATTERNS = "~/.config/ai/guidelines/testing/caller-patterns.md"
@@ -420,19 +421,10 @@ def scope_prompt(prompts, *, target="branch", base_ref=None, prior_scope=None):
     return P("scope-open") + "\n\n" + prior + body + "\n" + P("scope-rules")
 
 
-SEVERITY_RANK = {"high": 0, "medium": 1, "low": 2}
-
-
-def finding_rank(f):
-    """Most severe first, and a runtime report ahead of a quality one at equal severity —
-    the representative should be the copy that says the most about what it costs."""
-    return SEVERITY_RANK.get(f.get("severity"), 3) * 2 + (0 if f.get("nature") == "runtime" else 1)
-
-
 def _merged(members):
     """One finding standing for several: the most telling copy, carrying every lens that
     raised one of them and the ids it stands for."""
-    rep = dict(sorted(members, key=finding_rank)[0])
+    rep = dict(sorted(members, key=lambda f: Finding(f).rank)[0])
     if len(members) > 1:
         lenses = []
         for m in members:
@@ -491,14 +483,14 @@ def premerge(candidates):
 def refuters_for(finding, depth):
     """How many independent refuters a claim gets. `deep` puts three on anything that
     would matter and takes the majority."""
-    return 3 if depth == "deep" and finding.get("severity") in ("high", "medium") else 1
+    return 3 if depth == "deep" and Finding(finding).serious else 1
 
 
 def needs_tree(finding):
     """Whether a refuter has to mutate a checkout to settle the claim. Runtime claims
     are proved by execution; a quality claim about a test is proved by breaking what the
     test names; every other quality claim cites a rule and a line."""
-    return finding.get("nature") == "runtime" or bool(
+    return Finding(finding).runtime or bool(
         TEST_PATH_RE.search(str(finding.get("file") or "")))
 
 

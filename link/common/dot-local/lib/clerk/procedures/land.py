@@ -354,7 +354,7 @@ def land(integrate=None, audit=False, name=None, tasks_override=None, check=Fals
                        "reason": "this is a worktree; the branch is checked out here so it cannot be merged and deleted from inside it",
                        "next_step": "leave the worktree with the branch KEPT (removing it here would delete the branch about to be merged), then run the command below from anywhere",
                        "command": f"git -C {root} merge --ff-only {branch} && git -C {root} worktree remove {wt} && git -C {root} branch -d {branch}",
-                       "worktree": wt}, 3)
+                       "worktree": wt, "archived": archived}, 3)
 
     if git("switch", "-q", default).returncode != 0:
         raise ClerkError(f"could not switch to {default}")

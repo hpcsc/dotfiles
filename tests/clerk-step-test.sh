@@ -665,7 +665,10 @@ run "$WL" step done match-request --no-guard "the fixture states no behaviour" >
 receipt_ok "$WL" true >/dev/null
 run "$WL" step done verify-run >/dev/null
 eq "the worktree run reaches land" "land" "$(run "$WL" step | field .step)"
-eq "land --integrate inside a worktree stops before the fast-forward" "3" "$(rc "$WL" land --audit-accepted --integrate)"
+LW=$(run "$WL" land --audit-accepted --integrate 2>/dev/null); LWRC=$?
+eq "land --integrate inside a worktree stops before the fast-forward" "3" "$LWRC"
+eq "and its reply names the breakdown that it archived, because the archive commit is made" "tasks/completed/lz.md" \
+   "$(printf '%s' "$LW" | jq -r '.archived')"
 eq "its stamp records that integration was asked for, by the request" "true|false|request" \
    "$(jq -r '.land | [(.integrate|tostring), (.landed|tostring), .integrate_source] | join("|")' "$RL/.git/clerk/runs/lz/run.json")"
 eq "and step reads the stamp — no config says integrate — and says to finish from the main checkout" "leave|true" \

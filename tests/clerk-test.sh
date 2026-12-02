@@ -368,6 +368,28 @@ h._remove_worktree(sys.argv[1], p)' "$RX")"
 rm -rf "$RX" "$(dirname "$XH")"
 
 # --------------------------------------------------------------------------------
+printf '\nharness — the timeout ends an agent that keeps its output open\n'
+
+# The agent says one line, then waits with its output open, and so does a tool it started.
+HS=$(cd "$(mktemp -d)" && pwd -P)
+cat > "$HS/agent" <<'SH'
+#!/usr/bin/env bash
+printf '{"type":"system","subtype":"init","session_id":"s1"}\n'
+sleep 30 &
+echo $! > "$(dirname "$0")/tool"
+sleep 30
+SH
+chmod +x "$HS/agent"
+HT=$(cd "$(dirname "$CLERK")" && python3 -c 'import sys, time, clerk_harness as h
+start = time.monotonic()
+text, cost, sid, err = h._run_streamed("claude", [sys.argv[1]], "ask", sys.argv[2], None, 1)
+print(f"{err}|{sid}|{time.monotonic() - start < 10}")' "$HS/agent" "$HS")
+eq "an agent that keeps its output open ends at the timeout, with the session it started" \
+   "the agent did not finish within 1s|s1|True" "$HT"
+gone() { for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$1" 2>/dev/null || { echo gone; return; }; sleep 0.2; done; echo alive; }
+eq "and the tool it started ends with it" "gone" "$(gone "$(cat "$HS/tool")")"
+
+# --------------------------------------------------------------------------------
 printf '\nisolate — in place, a branch\n'
 
 # With in_place on there is no worktree, and the method's "create a feature branch if you

@@ -67,6 +67,16 @@ def _untrack(proc):
         _running.discard(proc)
 
 
+def _signal_group(proc, sig):
+    try:
+        os.killpg(os.getpgid(proc.pid), sig)
+    except (OSError, ProcessLookupError):
+        try:
+            proc.send_signal(sig)
+        except OSError:
+            pass
+
+
 def stop_all():
     """Ends every agent this process started and refuses to start another. A runner
     going down would otherwise leave them spending against a ledger nobody is left to
@@ -81,13 +91,7 @@ def stop_all():
     with _running_lock:
         procs = list(_running)
     for p in procs:
-        try:
-            os.killpg(os.getpgid(p.pid), signal.SIGTERM)
-        except (OSError, ProcessLookupError):
-            try:
-                p.terminate()
-            except OSError:
-                pass
+        _signal_group(p, signal.SIGTERM)
 
 
 # A runner that ends without going through its signal handler — an unhandled error, a
@@ -255,6 +259,12 @@ def _run_streamed(harness, argv, ask, cwd, on_event, timeout, env=None):
                             stderr=subprocess.DEVNULL, text=True, cwd=cwd, bufsize=1,
                             env=env, start_new_session=True)
     _track(proc)
+    # The deadline is a timer and not a wait: the read below blocks for as long as the agent,
+    # or a tool that it started, keeps the output open.
+    expired = threading.Event()
+    timer = threading.Timer(timeout, lambda: (expired.set(), _signal_group(proc, signal.SIGKILL)))
+    timer.daemon = True
+    timer.start()
     try:
         proc.stdin.write(ask)
         proc.stdin.close()
@@ -279,12 +289,12 @@ def _run_streamed(harness, argv, ask, cwd, on_event, timeout, env=None):
                     sid = e.get("session_id") or sid
                 if on_event:
                     on_event(e)
-        proc.wait(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-        return None, cost, sid, f"the agent did not finish within {timeout}s"
+        proc.wait()
     finally:
+        timer.cancel()
         _untrack(proc)
+    if expired.is_set():
+        return None, cost, sid, f"the agent did not finish within {timeout}s"
     if text is None and err is None:
         # No event this module recognised as the result. The lines are still the harness's
         # own reply, so they go through the envelope reader rather than being thrown away

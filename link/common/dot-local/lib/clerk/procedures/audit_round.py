@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 import clerk.procedures.audit_panel as panel
+from clerk.domain.panel import canonical_lang, mutated_files
 from clerk.domain.audit import SEVERITY_RANK, Round, content_words, earns_another
 from clerk.domain.ledger import Run, age_seconds, now
 from clerk.base.lib import ClerkError, Refusal, git, git_ok
@@ -292,7 +293,7 @@ def job_tools(test_commands, isolation="none", languages=()):
             if pat not in tools:
                 tools.append(pat)
     for lang in languages:
-        for pat in LANGUAGE_TOOLS.get(panel.canonical_lang(lang), []):
+        for pat in LANGUAGE_TOOLS.get(canonical_lang(lang), []):
             if pat not in tools:
                 tools.append(pat)
     if isolation == "worktree":
@@ -318,7 +319,7 @@ def add_design_signal(scope, cwd):
     if "design" in signals:
         return
     from clerk.adapters import design_reader
-    langs = [panel.canonical_lang(l) for l in scope.get("languages") or []]
+    langs = [canonical_lang(l) for l in scope.get("languages") or []]
     if not {"Go", "Elixir"} & set(langs):
         signals["design"], signals["design_reason"] = False, "clerk reads the design of Go and Elixir code only"
         return
@@ -329,7 +330,7 @@ def add_mutants(scope, cwd, ldir, prior=None, last_round=None):
     """One run of `mutants` for each round. It takes minutes, so clerk runs it and no agent waits."""
     if "mutants_ran" in scope:
         return
-    if not panel.mutated_files(scope) or scope.get("has_code") is False:
+    if not mutated_files(scope) or scope.get("has_code") is False:
         scope["mutants_ran"], scope["mutants_reason"] = False, "the diff changes no Go, Python or Elixir code outside the tests"
         return
     from clerk.adapters import mutants

@@ -15,10 +15,9 @@ import os
 import re
 from pathlib import Path
 
-from clerk.domain.audit import Finding
-from clerk.adapters.mutants import MUTATED_FILE_RE, TEST_PATH_RE, line_ranges
+from clerk.domain.panel import LANG, Panel, canonical_lang, listed, needs_tree
+from clerk.adapters.mutants import line_ranges
 
-CALLER_PATTERNS = "~/.config/ai/guidelines/testing/caller-patterns.md"
 COMMENTS_GUIDE = "~/.config/ai/guidelines/comments.md"
 NAMING_GUIDE = "~/.config/ai/guidelines/naming.md"
 OO_HEURISTICS = "~/.config/ai/guidelines/architecture/design/oo-design-heuristics.md"
@@ -35,61 +34,10 @@ DISCLOSURE = (
     "carries its own section list, so ask for more by name rather than reading the file end-to-end."
 )
 
-LANG = {
-    "Go": {
-        "semantic": "go-semantic-reviewer", "guidelines": "go-guidelines-reviewer",
-        "concurrency": "go-concurrency-reviewer", "performance": "go-performance-reviewer",
-        "tests": "go-test-reviewer",
-        "reading": [CALLER_PATTERNS, "~/.config/ai/guidelines/go/testing-patterns.md"],
-    },
-    "JavaScript/TypeScript": {
-        "semantic": "js-semantic-reviewer", "guidelines": "js-guidelines-reviewer",
-        "concurrency": "js-concurrency-reviewer", "performance": "js-performance-reviewer",
-        "tests": "js-test-reviewer",
-        "reading": [CALLER_PATTERNS, "~/.config/ai/guidelines/javascript/testing-patterns.md"],
-    },
-    "Elixir": {
-        "semantic": "elixir-semantic-reviewer", "guidelines": "elixir-guidelines-reviewer",
-        "concurrency": "elixir-concurrency-reviewer", "performance": "elixir-performance-reviewer",
-        "tests": "test-reviewer",
-        "reading": [CALLER_PATTERNS, "~/.config/ai/guidelines/elixir/testing-patterns.md"],
-    },
-    "Generic": {
-        "semantic": "semantic-reviewer", "guidelines": None,
-        "concurrency": "concurrency-reviewer", "performance": "performance-reviewer",
-        "tests": "test-reviewer",
-        "reading": [CALLER_PATTERNS],
-    },
-}
-
-# One reviewer for every language: what it judges is a path from an input to a harm, which
-# no language's conventions decide.
-SECURITY_AGENT = "security-reviewer"
-
-LANG_ALIASES = {
-    "go": "Go", "golang": "Go",
-    "js": "JavaScript/TypeScript", "ts": "JavaScript/TypeScript",
-    "javascript": "JavaScript/TypeScript", "typescript": "JavaScript/TypeScript",
-    "javascript/typescript": "JavaScript/TypeScript",
-    "elixir": "Elixir", "ex": "Elixir",
-}
-
-# A language panel costs two or three agents whatever it owns, while what it is worth
-# scales with what it owns. The primary language is never folded, however little it has:
-# the two high-severity defects in the measured corpus both came out of a two-file diff.
-MIN_REMIT = 3
-
-TEST_FILE_RE = re.compile(r"(^|[/_.-])(test|tests|spec|_test\.|\.test\.|\.spec\.)", re.I)
 
 READ_ONLY = ("Nothing here is executed, so you are reading the tree the audit reports on. Do not modify "
              "it: a claim settled by naming a rule and a line needs no experiment, and a tree left dirty "
              "stops the run.\n\n")
-
-
-def canonical_lang(l):
-    if l and l in LANG:
-        return l
-    return LANG_ALIASES.get(str(l or "").strip().lower(), "Generic")
 
 
 def prompts_dir():
@@ -126,17 +74,6 @@ def fill(text, values):
     return text
 
 
-
-
-def mutated_files(scope):
-    return [f for f in scope.get("files") or [] if MUTATED_FILE_RE.search(f) and not TEST_PATH_RE.search(f)]
-
-
-def mutant_rows(scope):
-    return bool(scope.get("mutants_ran") and (scope.get("mutants") or scope.get("mutants_no_tests")
-                                              or scope.get("caller_gaps")))
-
-
 def _one_line(text, limit=120):
     flat = " ".join(str(text or "").split())
     return flat if len(flat) <= limit else flat[:limit - 3] + "..."
@@ -144,27 +81,6 @@ def _one_line(text, limit=120):
 
 def _accepted(row):
     return f" — accepted at build: {_one_line(row['accepted'], 300)}" if row.get("accepted") else ""
-
-
-def remit_for(scope, lang):
-    """The changed files written in `lang`, or None when the scope pass filed none under
-    it — in which case the lens reviews the whole change set and cannot be excluded on
-    ownership it was never given."""
-    files = scope.get("files") or []
-    owned = []
-    for entry in scope.get("by_language") or []:
-        if canonical_lang(entry.get("language")) != lang:
-            continue
-        for f in entry.get("files") or []:
-            if f in files and f not in owned:
-                owned.append(f)
-    return owned or None
-
-
-def _listed(path, paths):
-    """Paths arrive from `clerk fixup mark` repo-relative and from the scope pass however it
-    resolved them. Compare by suffix so one form does not silently match nothing."""
-    return any(path == p or path.endswith("/" + p) or p.endswith("/" + path) for p in paths)
 
 
 MAX_PRECEDENT_LINES = 2000
@@ -241,136 +157,6 @@ def _range_text(r):
     return f"{where} ({'task' if len(tasks) == 1 else 'tasks'} {', '.join(str(t) for t in tasks)})"
 
 
-def build_panel(scope, prompts, *, fixed_files=None, lenses_override=None,
-                request="", brief="", recheck=(), test_commands=None, precedents=(), breakdown=None,
-                project_guidelines=()):
-    """(lenses, not_run) for this diff. `lenses` are dicts the caller spawns verbatim."""
-    ctxb = _PromptCtx(scope, prompts, request, brief, recheck, test_commands or {},
-                      precedents=precedents, breakdown=breakdown,
-                      project_guidelines=project_guidelines)
-    precedent_paths = [p["path"] for p in precedents or []]
-    languages = [canonical_lang(l) for l in (scope.get("languages") or ["Generic"])]
-    primary = languages[0] if languages else "Generic"
-    signals = scope.get("signals") or {}
-
-    not_run, lenses = [], []
-    for lang in languages:
-        cfg = LANG[lang]
-        remit = remit_for(scope, lang)
-        if lang != primary and remit is not None and len(remit) < MIN_REMIT:
-            # Named, not silently dropped. These files still travel to every other lens
-            # as context, so something wrong in one can still come back in a `note` — but
-            # nothing reviewed them for their own sake.
-            not_run.append(
-                f"every lens ({lang}) — {lang} owns {len(remit)} changed file(s) here "
-                f"({', '.join(remit)}), too few to earn a panel of its own; read them yourself")
-            continue
-        lenses.append({"key": f"semantic:{lang}", "agent": cfg["semantic"],
-                       "prompt": ctxb.semantic(lang, remit), "precedents": precedent_paths})
-        if cfg["guidelines"]:
-            lenses.append({"key": f"guidelines:{lang}", "agent": cfg["guidelines"],
-                           "prompt": ctxb.guidelines(lang, remit)})
-        else:
-            not_run.append(f"guidelines ({lang}) — no conventions reviewer exists for {lang}, "
-                           f"so its files got no conventions pass")
-        owns_test = remit is None or any(TEST_FILE_RE.search(f) for f in remit)
-        owns_rows = mutant_rows(scope) and (remit is None or any(f in remit for f in mutated_files(scope)))
-        if (signals.get("tests_changed") and owns_test) or owns_rows:
-            lenses.append({"key": f"tests:{lang}", "agent": cfg["tests"],
-                           "prompt": ctxb.tests(lang, remit), "precedents": precedent_paths})
-        elif signals.get("tests_changed"):
-            not_run.append(f"test integrity ({lang}) — tests changed in this diff, "
-                           f"but none of them is written in {lang}")
-
-    if signals.get("concurrency"):
-        lenses.append({"key": "concurrency", "agent": LANG[primary]["concurrency"],
-                       "prompt": ctxb.specialist("concurrency"), "precedents": precedent_paths})
-    else:
-        not_run.append("concurrency — the diff does not add or change concurrent code")
-    if signals.get("performance"):
-        lenses.append({"key": "performance", "agent": LANG[primary]["performance"],
-                       "prompt": ctxb.specialist("performance"), "precedents": precedent_paths})
-    else:
-        not_run.append("performance — the diff has no I/O, query, unbounded loop or "
-                       "hot-path allocation to measure")
-    if signals.get("security"):
-        lenses.append({"key": "security", "agent": SECURITY_AGENT,
-                       "prompt": ctxb.specialist("security"), "precedents": precedent_paths})
-    else:
-        not_run.append("security — the diff does not touch sign-in, sessions, credentials, "
-                       "permissions, signing, personal data or input from outside")
-    if not signals.get("tests_changed") and not any(l["key"].startswith("tests:") for l in lenses):
-        not_run.append("test integrity — no test file changed")
-    if signals.get("design"):
-        lenses.append({"key": "design", "agent": LANG["Generic"]["semantic"], "prompt": ctxb.design(primary)})
-    else:
-        not_run.append(f"design — {signals.get('design_reason') or 'the change adds or changes no type, function or exported name'}")
-
-    # A file no language claims has nothing a code lens can judge, and used to be left to
-    # nobody on that ground. What lands in one is still a criterion: two rounds passed over
-    # a README documenting a step nothing executed, and deleting the section left the suite
-    # green. This lens owns those files and judges only whether what the request asked for
-    # is guarded there.
-    owned = {f for e in (scope.get("by_language") or []) for f in (e.get("files") or [])}
-    unowned = [f for f in (scope.get("files") or []) if f not in owned]
-    if unowned:
-        lenses.append({"key": "deliverables", "agent": LANG["Generic"]["semantic"],
-                       "prompt": ctxb.deliverables(unowned)})
-    else:
-        not_run.append("deliverables — every changed file is owned by a language")
-
-    lenses, not_run = _narrow(lenses, not_run, scope, lenses_override, fixed_files)
-    return lenses, not_run
-
-
-def _panels(ls):
-    return [l for l in ls if re.match(r"^(?:semantic|guidelines|tests):", l["key"])]
-
-
-def _narrow(lenses, not_run, scope, lenses_override, fixed_files):
-    """Explicit narrowing first, then fix-scoped. Both refuse to narrow to nothing: the
-    panel is recomputed from THIS scope, so a lens named here can legitimately be absent
-    now, and narrowing to nothing would return a clean audit nobody performed."""
-    if lenses_override:
-        want = {k.strip() for key in lenses_override for k in str(key).split("+") if k.strip()}
-        narrowed = [l for l in lenses if l["key"] in want]
-        if narrowed:
-            for l in lenses:
-                if l not in narrowed:
-                    not_run.append(f"{l['key']} — held back: this is a narrowed re-audit of "
-                                   f"{', '.join(n['key'] for n in narrowed)}")
-            return narrowed, not_run
-        return lenses, not_run
-
-    if not fixed_files:
-        return lenses, not_run
-
-    # A regression a fix introduces is in the file the fix touched, so the lens owning
-    # that file is the one that can see it. Measured over four runs and 47 later-round
-    # findings, every one landed in a file some fix had touched.
-    def lang_touched(lang):
-        remit = remit_for(scope, lang)
-        return remit is None or any(_listed(f, fixed_files) for f in remit)
-
-    def keep(l):
-        m = re.match(r"^(?:semantic|guidelines|tests):(.+)$", l["key"])
-        # concurrency, performance and security read the whole diff rather than one
-        # language's remit, and are one agent each against a language panel's three.
-        return lang_touched(m.group(1)) if m else True
-
-    narrowed = [l for l in lenses if keep(l)]
-    # Counted over the language panels alone: the specialists survive every narrowing by
-    # construction, so a run whose fixes touched only a file no language owns would
-    # otherwise drop every panel and return a near-empty audit that reads like a real one.
-    if _panels(narrowed) and len(narrowed) < len(lenses):
-        for l in lenses:
-            if l not in narrowed:
-                not_run.append(f"{l['key']} — held back: nothing this round's fixes touched "
-                               f"is owned by it (fixes touched {len(fixed_files)} file(s))")
-        return narrowed, not_run
-    return lenses, not_run
-
-
 def design_reading(lang):
     return ", ".join([OO_HEURISTICS] + ([NAMING_PATTERNS[lang]] if lang in NAMING_PATTERNS else []))
 
@@ -419,84 +205,6 @@ def scope_prompt(prompts, *, target="branch", base_ref=None, prior_scope=None):
         body = (f"Target: {target}. Interpret it as a git ref range or a path filter, and say in `summary` "
                 f"how you read it.\n")
     return P("scope-open") + "\n\n" + prior + body + "\n" + P("scope-rules")
-
-
-def refuters_for(finding, depth):
-    """How many independent refuters a claim gets. `deep` puts three on anything that
-    would matter and takes the majority."""
-    return 3 if depth == "deep" and Finding(finding).serious else 1
-
-
-def needs_tree(finding):
-    """Whether a refuter has to mutate a checkout to settle the claim. Runtime claims
-    are proved by execution; a quality claim about a test is proved by breaking what the
-    test names; every other quality claim cites a rule and a line."""
-    return Finding(finding).runtime or bool(
-        TEST_PATH_RE.search(str(finding.get("file") or "")))
-
-
-# A refuter's cost is mostly the files it reads into a cold context, and a quality claim
-# settled by reading needs no checkout of its own, so claims like that share one reader.
-# Measured over three runs, 31 of 88 refuters were one each for such a claim.
-QUALITY_BATCH = 8
-
-
-def batchable(finding, depth):
-    """A quality claim not about a test, which one refuter settles by citing a rule and a
-    line, without a change to the tree."""
-    return (finding.get("nature") == "quality" and not needs_tree(finding)
-            and refuters_for(finding, depth) == 1)
-
-
-def quality_batches(findings, size=QUALITY_BATCH):
-    """Claims on one file stay together, because the file is what a reader pays to take in,
-    and no batch holds more than `size`."""
-    by_file = {}
-    for f in findings:
-        by_file.setdefault(str(f.get("file") or ""), []).append(f)
-    batches, cur = [], []
-    for group in by_file.values():
-        for i in range(0, len(group), size):
-            chunk = group[i:i + size]
-            if cur and len(cur) + len(chunk) > size:
-                batches.append(cur)
-                cur = []
-            cur += chunk
-    if cur:
-        batches.append(cur)
-    return batches
-
-
-def refute_jobs(scope, prompts, findings, depth, *, request="", brief="", test_commands=None):
-    ctxb = _PromptCtx(scope, prompts, request, brief, (), test_commands or {})
-    shared = [f for f in findings if batchable(f, depth)]
-    if len(shared) < 2:
-        shared = []
-    shared_ids = {f["id"] for f in shared}
-    jobs = []
-    for f in findings:
-        if f["id"] in shared_ids:
-            continue
-        n = refuters_for(f, depth)
-        for i in range(n):
-            jobs.append({
-                "id": f["id"] if n == 1 else f"{f['id']}#{i + 1}",
-                "finding_id": f["id"],
-                "agent": None,
-                "isolation": "worktree" if needs_tree(f) else "none",
-                "schema": "VERDICT_SCHEMA",
-                "prompt": ctxb.refute(f, i, n),
-            })
-    for k, batch in enumerate(quality_batches(shared), 1):
-        jobs.append({
-            "id": f"quality-batch-{k}",
-            "finding_ids": [f["id"] for f in batch],
-            "agent": None,
-            "isolation": "none",
-            "schema": "VERDICTS_SCHEMA",
-            "prompt": ctxb.refute_quality_batch(batch),
-        })
-    return jobs
 
 
 class _PromptCtx:
@@ -643,7 +351,7 @@ class _PromptCtx:
         rows = []
         for p in self.precedents:
             row = f"  {p['path']}: " + ", ".join(_range_text(r) for r in p["ranges"])
-            if _listed(p["path"], files):
+            if listed(p["path"], files):
                 row += f" — the diff changes this file, so read it at the base: `git show {base}:{p['path']}`"
             rows.append(row)
         where = (f"The breakdown is {self.breakdown}. Its task sections say what each task follows, and why.\n"
@@ -767,3 +475,46 @@ class _PromptCtx:
         out += self.kills()
         out += self._p("regrade") + "\n\n" + self._p("report-rules") + "\n\n" + self._p("report-tail")
         return out
+
+
+def build_panel(scope, prompts, *, fixed_files=None, lenses_override=None,
+                request="", brief="", recheck=(), test_commands=None, precedents=(), breakdown=None,
+                project_guidelines=()):
+    """(lenses, not_run) for this diff. `lenses` are dicts the caller spawns verbatim."""
+    ctxb = _PromptCtx(scope, prompts, request, brief, recheck, test_commands or {},
+                      precedents=precedents, breakdown=breakdown,
+                      project_guidelines=project_guidelines)
+    precedent_paths = [p["path"] for p in precedents or []]
+    specs, not_run = Panel(scope).lenses(fixed_files, lenses_override)
+    lenses = []
+    for s in specs:
+        lens = {"key": s["key"], "agent": s["agent"], "prompt": _lens_prompt(ctxb, s)}
+        if s.get("precedents"):
+            lens["precedents"] = precedent_paths
+        lenses.append(lens)
+    return lenses, not_run
+
+
+def _lens_prompt(ctxb, spec):
+    kind = spec["kind"]
+    if kind in ("semantic", "guidelines", "tests"):
+        return getattr(ctxb, kind)(spec["lang"], spec["remit"])
+    if kind == "specialist":
+        return ctxb.specialist(spec["name"])
+    if kind == "design":
+        return ctxb.design(spec["lang"])
+    return ctxb.deliverables(spec["files"])
+
+
+def refute_jobs(scope, prompts, findings, depth, *, request="", brief="", test_commands=None):
+    ctxb = _PromptCtx(scope, prompts, request, brief, (), test_commands or {})
+    jobs = []
+    for job in Panel(scope).refuters(findings, depth):
+        if "batch" in job:
+            batch = job.pop("batch")
+            jobs.append({**job, "prompt": ctxb.refute_quality_batch(batch)})
+        else:
+            f, i, n = job.pop("finding"), job.pop("index"), job.pop("of")
+            jobs.append({**job, "prompt": ctxb.refute(f, i, n)})
+    return jobs
+

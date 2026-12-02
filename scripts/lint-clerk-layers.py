@@ -22,6 +22,10 @@ of a layer above. The rules:
     process     no file starts a clerk command as a process, except in ALLOWED_PROCESS
     main        the dispatcher and each command define main(argv) and end in
                 call_main(main)
+    command-import  a command imports nothing from the domain or the adapters, except
+                the names in COMMAND_IMPORTS: a procedure does the work
+    command-write   a command writes no ledger itself: it calls no save(), and no
+                method of a run that writes (RUN_WRITES)
 
 Usage: scripts/lint-clerk-layers.py [<bin dir>]
 """
@@ -61,6 +65,13 @@ ALLOWED_PROCESS = {
     "clerk_steps": {"command_usage"},  # reads the usage of a command from its --help
 }
 
+# The names that a command can import from the domain or the adapters, and why.
+COMMAND_IMPORTS = {
+    "clerk_ledger": {"build_ctx", "CALLERS"},  # the context of a call, and the values of --caller
+}
+
+RUN_WRITES = {"mark", "record_claim", "put", "write", "append"}
+
 EXITS = {"die", "emit", "sys.exit", "os._exit", "exit"}
 
 
@@ -89,6 +100,18 @@ def call_name(call):
         return f.id
     if isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name):
         return f"{f.value.id}.{f.attr}"
+    return None
+
+
+def ledger_write(call):
+    """The text of the call when it writes a ledger: a save(), or a method of a run that
+    writes. None for any other call."""
+    f = call.func
+    if not isinstance(f, ast.Attribute):
+        return None
+    owner = f.value.attr if isinstance(f.value, ast.Attribute) else getattr(f.value, "id", None)
+    if f.attr == "save" or (f.attr in RUN_WRITES and owner == "run"):
+        return ast.unparse(f)
     return None
 
 
@@ -127,6 +150,13 @@ def check(bin_dir):
                 targets = [a.name for a in node.names]
             elif isinstance(node, ast.ImportFrom) and node.module:
                 targets = [node.module]
+            if layer == COMMANDS and targets and layer_of(targets[0]) in (DOMAIN, ADAPTERS):
+                module = targets[0]
+                what = [f"{a.name} from {module}" for a in node.names if a.name not in COMMAND_IMPORTS.get(module, ())] \
+                    if isinstance(node, ast.ImportFrom) else [f"the module {module}"]
+                for w in what:
+                    findings.append(f"{rel}:{node.lineno}: command-import: {name} imports {w} "
+                                    f"({NAMES[layer_of(module)]}); call a procedure that does the work")
             for target in (t for t in targets if t.startswith("clerk_")):
                 if node in tree.body and layer > COMMANDS:
                     top_imports[name].add(target)
@@ -140,6 +170,10 @@ def check(bin_dir):
                     findings.append(f"{rel}:{node.lineno}: git: runs git directly; call git, gitout or git_ok of clerk_lib")
                 continue
             called = call_name(node)
+            written = ledger_write(node) if layer == COMMANDS else None
+            if written:
+                findings.append(f"{rel}:{node.lineno}: command-write: {scope or name} writes the ledger with "
+                                f"{written}; move the write into a procedure")
             if layer > COMMANDS and called in EXITS and not guarded \
                     and scope not in ALLOWED_EXITS.get(name, ()):
                 findings.append(f"{rel}:{node.lineno}: exit: {scope or 'the module'} calls {called}; "

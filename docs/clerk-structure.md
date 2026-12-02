@@ -177,7 +177,7 @@ flowchart LR
 
 **Where it lives:** clerk_repo.py: Repo.state_dir, Repo.ledger_dir, run_records_dir, ledger_log · clerk_ledger.py: Run · method/clerk-step.md, section "Ledger"
 
-**When to change it:** Put a new per-run fact in the ledger through `Run.put` or `Run.mark`. Never put it in tasks/. A tracked ledger dirties the tree on every write and puts session evidence into pull requests.
+**When to change it:** Put a new per-run fact in the ledger through `Run.put` or `Run.mark`, from a procedure module and not from a command. Never put it in tasks/. A tracked ledger dirties the tree on every write and puts session evidence into pull requests.
 
 ## The log, and the record
 
@@ -224,7 +224,7 @@ The audit keeps its own file because it needs both halves at once. Its list of f
 
 ## Files, and which imports which
 
-There is one dispatcher, one executable for each command, and a set of modules beside them. Each command holds only its arguments and its replies. It reads its arguments with the `Parser` of clerk_lib, calls a module, and prints what the module gives back. The work is in the modules. So a command that needs what another one knows imports the module and does not run the command. Each import goes by path, so it works whether the tree is stowed or not.
+There is one dispatcher, one executable for each command, and a set of modules beside them. Each command holds only its arguments and its replies. It reads its arguments with the `Parser` of clerk_lib, calls a module, and prints what the module gives back. The work is in the modules. Each verb of a command calls one function of a procedure module. A verb that closes a step also calls `next_step`, to add the next step to its reply. A command imports only `build_ctx` and `CALLERS` from the domain, and it writes no ledger itself. So a command that needs what another one knows imports the module and does not run the command. Each import goes by path, so it works whether the tree is stowed or not.
 
 A module never ends the process. When the work cannot go on, the module raises `ClerkError`. When the work refuses, the module raises `Refusal` with its reply. Each command file ends in `call_main(main)`, which prints the two in the same form for every command: the message of a `ClerkError` on stderr, and the reply of a `Refusal` as JSON, each with its exit code. Every git call goes through `git` in clerk_lib.
 
@@ -319,7 +319,7 @@ flowchart LR
 
 **Where it lives:** link/common/dot-local/bin/ · clerk_lib.py for what every command does the same way
 
-**When to change it:** A new command is a new clerk-<name> executable. Its first docstring line must read `clerk <name> — …`, and the dispatcher then lists it with no other change. The executable reads its arguments with `Parser`, calls a clerk_*.py module, prints the reply, and ends in `call_main(main)`. Put the work in the module, and raise `ClerkError` or `Refusal` there, never `die` or `emit`, so that another command can call the module and go on. A new module needs a layer in `scripts/lint-clerk-layers.py`. That script fails when an import points up a layer, when a module ends the process, runs git itself or starts a command, and when a command does not end in `call_main(main)`. `task common:test` runs it, and so does CI.
+**When to change it:** A new command is a new clerk-<name> executable. Its first docstring line must read `clerk <name> — …`, and the dispatcher then lists it with no other change. The executable reads its arguments with `Parser`, calls a clerk_*.py module, prints the reply, and ends in `call_main(main)`. Put the work in the module, and raise `ClerkError` or `Refusal` there, never `die` or `emit`, so that another command can call the module and go on. A new module needs a layer in `scripts/lint-clerk-layers.py`. That script fails when an import points up a layer, when a module ends the process, runs git itself or starts a command, and when a command does not end in `call_main(main)`. It also fails when a command imports from the domain or the adapters, or writes a ledger itself. `task common:test` runs it, and so does CI.
 
 ## The types, and what each one owns
 

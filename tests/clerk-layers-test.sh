@@ -53,5 +53,17 @@ eq "a command that does not end in call_main(main) is named" "main" "$(rules "$D
 D=$(copy); append "$D/clerk_audit_runner.py" $'\n\ndef quit_now():\n    os._exit(1)'
 eq "an exit outside the functions that are allowed one is named, also in their file" "exit" "$(rules "$D")"
 
+D=$(copy); append "$D/clerk-status" $'\n\ndef later():\n    from clerk_planned_design import PlannedDesign\n    return PlannedDesign'
+eq "a command that imports a domain type is named" "command-import" "$(rules "$D")"
+
+D=$(copy); append "$D/clerk-status" $'\n\ndef later():\n    import clerk_design\n    return clerk_design'
+eq "a command that imports an adapter is named" "command-import" "$(rules "$D")"
+
+D=$(copy); append "$D/clerk-step" $'\n\ndef later(ctx):\n    ctx.run.mark("ground", {})'
+eq "a command that writes a run is named" "command-write" "$(rules "$D")"
+
+D=$(copy); append "$D/clerk-design" $'\n\ndef later(planned_design):\n    planned_design.save()'
+eq "a command that saves a record is named" "command-write" "$(rules "$D")"
+
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

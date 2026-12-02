@@ -70,13 +70,31 @@ def call_main(main):
 class Parser(argparse.ArgumentParser):
     """argparse, speaking as `clerk <name>`. Its own errors go through die(), so an
     unknown flag is refused the way every other plugin error is: on stderr, exit 2,
-    naming the command rather than the file."""
+    naming the command rather than the file.
+
+    Three rules differ from argparse's defaults, so that every command reads its
+    arguments the same way: a flag is never matched by a prefix of its name, the value of
+    a flag can start with `-` (a request can), and an argument can come after a flag."""
 
     def __init__(self, **kw):
         kw.setdefault("prog", f"clerk {NAME}")
         kw.setdefault("add_help", False)
+        kw.setdefault("allow_abbrev", False)
         super().__init__(**kw)
         self.add_argument("-h", "--help", action="store_true")
+
+    def parse_args(self, args=None, namespace=None):
+        takes_value = {s for a in self._actions if a.option_strings and a.nargs is None for s in a.option_strings}
+        args = list(sys.argv[1:] if args is None else args)
+        joined, i = [], 0
+        while i < len(args):
+            if args[i] in takes_value and i + 1 < len(args) and args[i + 1].startswith("-"):
+                joined.append(f"{args[i]}={args[i + 1]}")
+                i += 2
+            else:
+                joined.append(args[i])
+                i += 1
+        return self.parse_intermixed_args(joined, namespace)
 
     def error(self, message):
         die(message)

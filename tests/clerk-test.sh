@@ -1843,6 +1843,11 @@ git -C "$R26" remote add origin git@github.com:example/repo.git
 eq "two plans is fine to look at" "2" "$(run "$R26" story stack --json | jq 'length')"
 eq "and refused for --create, which would open another story's PRs" "2" \
    "$(run "$R26" story stack create >/dev/null 2>&1; echo $?)"
+eq "a plan path names the one story to stack" "1" \
+   "$(run "$R26" story stack tasks/one/plan.yaml --json | jq 'length')"
+R26N=$(new_repo); mkdir -p "$R26N/tasks/one"; cp "$R26/tasks/one/plan.yaml" "$R26N/tasks/one/plan.yaml"
+eq "and --create asks for what the verb create asks for: here it stops at the missing origin" "1" \
+   "$(run "$R26N" story stack --create 2>&1 | grep -c 'no `origin` remote')"
 
 # --------------------------------------------------------------------------------
 printf '\nguidelines — required reading, loaded not looked up\n'
@@ -3305,6 +3310,6 @@ rm -rf "$MS" "$RM" "$RF" "$RH"
 git -C "$R22" worktree remove --force "$WT4" 2>/dev/null
 git -C "$R21" worktree remove --force "$WT3" 2>/dev/null
 git -C "$R19" worktree remove --force "$WT2" 2>/dev/null
-rm -rf "$R" "$R2" "$R3" "$R4" "$R5" "$R6" "$R7" "$R8" "$R13" "$R14" "$R16" "$R17" "$R18" "$R19" "$R20" "$R21" "$R22" "$R23" "$R24" "$R25" "$R26" "$R27" "$R28" "$R29" "$R30" "$R31" "$R32" "$R33" "$R34" "$R35" "$R36C" "$R37" "$R45" "$WT" 2>/dev/null
+rm -rf "$R" "$R2" "$R3" "$R4" "$R5" "$R6" "$R7" "$R8" "$R13" "$R14" "$R16" "$R17" "$R18" "$R19" "$R20" "$R21" "$R22" "$R23" "$R24" "$R25" "$R26" "$R26N" "$R27" "$R28" "$R29" "$R30" "$R31" "$R32" "$R33" "$R34" "$R35" "$R36C" "$R37" "$R45" "$WT" 2>/dev/null
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

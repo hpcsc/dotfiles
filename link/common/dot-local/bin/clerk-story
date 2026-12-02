@@ -37,7 +37,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import Parser, call_main, die, emit, take_verb  # noqa: E402
+from clerk_lib import Parser, call_main, die, emit  # noqa: E402
 from clerk_repo import repo  # noqa: E402
 import clerk_stack  # noqa: E402
 from clerk_story import archive_story, land_of, stories  # noqa: E402
@@ -147,20 +147,23 @@ def render_stack(story, rows, will_create):
         print("  nothing was opened — pass --create to act on this")
 
 
-STACK_VERBS = ("create",)
-
-
 def stack(argv):
-    verb, argv = take_verb(argv, STACK_VERBS, {})
     ap = Parser()
     ap.add_argument("--json", action="store_true")
-    ap.add_argument("plan", nargs="?", help="a plan.yaml; default: every live plan under tasks/")
+    ap.add_argument("--create", action="store_true", help="open and retarget the PRs; the same as the verb create")
+    ap.add_argument("words", nargs="*", help="create, then a plan.yaml; default: every live plan under tasks/")
     args = ap.parse_args(argv)
     if args.help:
         print(clerk_stack.__doc__.strip())
-        print("\nUSAGE\n  clerk story stack [<plan.yaml>] [--create] [--json]")
+        print("\nUSAGE\n  clerk story stack [create] [<plan.yaml>] [--create] [--json]")
         return 0
-    create, as_json, plan_arg = verb == "create", args.json, args.plan
+    words = list(args.words)
+    create = args.create or words[:1] == ["create"]
+    if words[:1] == ["create"]:
+        words = words[1:]
+    if len(words) > 1:
+        die(f"one plan, not {len(words)}: clerk story stack [create] [<plan.yaml>]")
+    as_json, plan_arg = args.json, (words[0] if words else None)
 
     repo_root = repo().repo_root
     if not repo_root:

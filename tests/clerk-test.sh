@@ -2833,12 +2833,8 @@ eq "and verify runs scattered-task instead of hinting" "0" \
 eq "an explicit --tasks-file still outranks the ledger" "beta.md" \
    "$(run "$R33" status --tasks-file tasks/beta.md | jq -r '.tasks_file | split("/") | last')"
 
-# A ledger written by an older clerk holds its breakdown in a file of its own. The fallback
-# that still reads it is what keeps a run already in flight working.
-printf '%s\n' "$R33META" > "$R33RUNS/run.json"
-printf '{"tasks_file":"%s","task_record":"%s"}\n' "$R33/tasks/alpha.md" "$R33/tasks/alpha.json" > "$R33RUNS/breakdown.json"
-eq "a ledger written before the records merged still resolves its breakdown" "alpha.md" \
-   "$(run "$R33" status | jq -r '.tasks_file | split("/") | last')"
+printf '%s\n' "$R33META" | jq --arg t "$R33/tasks/alpha.md" --arg s "$R33/tasks/alpha.json" \
+   '.breakdown = {tasks_file: $t, task_record: $s}' > "$R33RUNS/run.json"
 
 # An archived run's bound path no longer exists, so the ledger must not answer with it
 # and shadow the completed/ lookup its caller does.

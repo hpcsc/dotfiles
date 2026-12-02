@@ -293,15 +293,10 @@ def archive_path(path):
     return p if rel.parts[0] == "completed" else d / "completed" / rel
 
 
-def find_archived(path, legacy=False):
-    """The archive of `path` when `clerk land` moved it there, or None. With `legacy`, also
-    the bare tasks/completed/<file name> that an earlier clerk wrote, which for a
-    deliverable can be another deliverable's file."""
-    p = Path(path)
-    found = [archive_path(p)]
-    if legacy and _tasks_dir(p):
-        found.append(_tasks_dir(p) / "completed" / p.name)
-    return next((c for c in found if c.is_file()), None)
+def find_archived(path):
+    """The archive of `path` when `clerk land` moved it there, or None."""
+    archived = archive_path(Path(path))
+    return archived if archived.is_file() else None
 
 
 def archive_record(state, tasks_file=None):
@@ -359,16 +354,11 @@ def ledger_read(path, default=None):
 
 def run_section(directory, name, default=None):
     """One of the run's records — its breakdown, its asserted steps, its match-request,
-    its land stamp — read out of run.json, where they all live. Ledgers written by an
-    older clerk hold each in a <name>.json beside it, so a key run.json does not have
-    falls back to that file; drop the fallback once no such ledger is open."""
+    its land stamp — read out of run.json, where they all live."""
     if not directory:
         return default
     meta = ledger_read(Path(directory) / "run.json")
-    if isinstance(meta, dict) and name in meta:
-        return meta[name]
-    legacy = ledger_read(Path(directory) / f"{name.replace('_', '-')}.json")
-    return default if legacy is None else legacy
+    return meta[name] if isinstance(meta, dict) and name in meta else default
 
 
 def breakdown_side(bd):

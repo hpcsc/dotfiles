@@ -126,7 +126,7 @@ def breakdown_files(ctx):
     tf, side = Path(bd["tasks_file"]), Path(breakdown_side(bd))
     if tf.exists():
         return tf, side, False
-    atf = find_archived(tf, legacy=True)
+    atf = find_archived(tf)
     if atf:
         return atf, atf.with_suffix(".json"), True
     return tf, side, False

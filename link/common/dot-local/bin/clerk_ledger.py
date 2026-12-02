@@ -154,7 +154,7 @@ def run_summary(run, cwd):
     side = breakdown_side(bd)
     side_path = Path(side) if side else None
     if side_path and not side_path.exists():
-        side_path = find_archived(side_path, legacy=True) or side_path
+        side_path = find_archived(side_path) or side_path
     if side_path and side_path.exists():
         side = json.loads(side_path.read_text())
         tasks = side.get("tasks", [])

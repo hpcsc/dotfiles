@@ -264,7 +264,9 @@ flowchart LR
     planm["clerk_planned_design<br/>PlannedDesign: the design a run binds, its notes; the design rules"]
     dchm["clerk_design_changes<br/>the built design against the planned one"]
     designm["clerk_design<br/>reads the built design, compares, draws"]
-    steps["clerk_steps<br/>the row table, instructions, start and status of a run"]
+    steps["clerk_steps<br/>the row table, instructions, the status of a run"]
+    runm["clerk_run<br/>start a run, bind its breakdown, remove it"]
+    evid["clerk_evidence<br/>the readers of the evidence log"]
     method["clerk_method<br/>variant and include renderer"]
     panel["clerk_audit_panel<br/>lenses, remits, refuters"]
     harness["clerk_harness<br/>spawn claude -p or opencode"]
@@ -274,6 +276,8 @@ flowchart LR
   core -->|"runs, as a process"| P
   core -.->|"next step, in-process"| steps
   step --> steps --> ledger --> repo --> lib
+  step --> runm --> steps
+  steps --> evid --> ledger
   repo --> settings
   ledger --> claim
   repo --> claim

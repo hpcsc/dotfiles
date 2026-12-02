@@ -35,7 +35,7 @@ NAMES = ["entry", "commands", "procedures", "domain", "adapters", "base"]
 
 # Every module, by layer. A new module fails `layer` until it is placed here.
 LAYERS = {
-    "clerk_steps": PROCEDURES, "clerk_land": PROCEDURES, "clerk_tasks": PROCEDURES,
+    "clerk_steps": PROCEDURES, "clerk_run": PROCEDURES, "clerk_land": PROCEDURES, "clerk_tasks": PROCEDURES,
     "clerk_verify": PROCEDURES, "clerk_lint": PROCEDURES, "clerk_learn": PROCEDURES,
     "clerk_fixup": PROCEDURES, "clerk_guidelines": PROCEDURES, "clerk_story": PROCEDURES,
     "clerk_stack": PROCEDURES, "clerk_feature": PROCEDURES, "clerk_design_changes": PROCEDURES,

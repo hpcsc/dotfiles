@@ -19,8 +19,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from clerk_lib import Parser, call_main, die, emit, take_verb  # noqa: E402
 from clerk_ledger import CALLERS, build_ctx, now  # noqa: E402
 from clerk_planned_design import PlannedDesign  # noqa: E402
-from clerk_steps import (bind_breakdown, current_step, next_step, remove_run, start_run,  # noqa: E402
-                         step_status)
+from clerk_run import bind_breakdown, remove_run, start_run  # noqa: E402
+from clerk_steps import current_step, next_step, step_status  # noqa: E402
 
 
 def done_ground(ctx, argv):

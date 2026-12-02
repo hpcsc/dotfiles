@@ -2284,6 +2284,31 @@ eq "and says how much of it is already out there" "1" \
 eq "--force is the caller asserting the branch is theirs alone" "1" \
    "$(run "$RX" fixup replay --base "$BASE"  --force | jq -r '.folded')"
 
+# A branch that tracks the default branch: the commits that land there after the branch
+# point are not this branch's, so they do not make its range published.
+RT=$(cd "$(mktemp -d)" && pwd -P)
+git init -q --bare -b main "$RT/remote.git"
+for c in work other; do
+  git clone -q "$RT/remote.git" "$RT/$c" 2>/dev/null
+  git -C "$RT/$c" symbolic-ref HEAD refs/heads/main
+  git -C "$RT/$c" config user.email clerk@test
+  git -C "$RT/$c" config user.name Clerk
+  git -C "$RT/$c" config commit.gpgsign false
+done
+printf 'seed\n' > "$RT/work/R.md"
+git -C "$RT/work" add -A && git -C "$RT/work" commit -qm Seed
+git -C "$RT/work" push -q -u origin main 2>/dev/null
+git -C "$RT/work" checkout -q -b feature --track origin/main
+printf 'one\n' > "$RT/work/a.txt"; git -C "$RT/work" add -A; git -C "$RT/work" commit -qm "Work one"
+git -C "$RT/other" pull -q origin main 2>/dev/null
+printf 'theirs\n' > "$RT/other/c.txt"; git -C "$RT/other" add -A; git -C "$RT/other" commit -qm "Their work"
+git -C "$RT/other" push -q origin main 2>/dev/null
+git -C "$RT/work" fetch -q
+printf 'one fixed\n' > "$RT/work/a.txt"
+run "$RT/work" fixup mark -- a.txt >/dev/null
+eq "a branch that tracks the default branch replays when the upstream holds none of its commits" "1" \
+   "$(run "$RT/work" fixup replay | jq -r '.folded')"
+
 # A repo whose commit-msg hook validates every subject rejects `fixup!` outright, which
 # costs the fold entirely: the marker is the only thing --replay can find. The hook is
 # not wrong about the history it guards — the fixup never joins it, because the replay

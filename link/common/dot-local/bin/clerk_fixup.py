@@ -208,9 +208,11 @@ def replay(base_ref, force=False, autostash=False):
     upstream = git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}")
     if upstream.returncode == 0 and not force:
         u = upstream.stdout.strip()
-        published = git("rev-list", "--count", f"{base}..{u}").stdout.strip()
-        if published.isdigit() and int(published) > 0:
-            raise Refusal({"ok": False, "reason": "published", "upstream": u, "commits": int(published),
+        mine = gitout("rev-list", "--count", f"{base}..HEAD")
+        unpublished = gitout("rev-list", "--count", "HEAD", "--not", base, u)
+        published = int(mine) - int(unpublished) if mine.isdigit() and unpublished.isdigit() else 0
+        if published > 0:
+            raise Refusal({"ok": False, "reason": "published", "upstream": u, "commits": published,
                            "detail": f"{published} commit(s) in this range are already on {u}; folding "
                                      f"would rewrite history someone else may have. Keep the fix as its "
                                      f"own commit and say why in the message, or pass --force if this "

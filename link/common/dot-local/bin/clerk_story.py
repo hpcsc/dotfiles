@@ -459,7 +459,7 @@ def stories_of(plans, checkout, tasks_home, ref):
     ]
 
 
-def breakdown_files(breakdown, tasks_home, tasks_dir):
+def files_to_archive(breakdown, tasks_home, tasks_dir):
     """(the files to archive, the folder to remove) for a breakdown that no plan holds: its
     folder when it is in one, else the files beside it that share its name."""
     lone = [Path(b).resolve() for b in breakdowns_without_plan(tasks_home, find_plans(tasks_home))]
@@ -563,7 +563,7 @@ def archive_story(plan_arg=None, force=False, no_fetch=False):
     plan = Path(plans[0]).resolve()
     tasks_dir = (Path(tasks_home) / "tasks").resolve()
     if plan.suffix == ".md":
-        files, folder = breakdown_files(plan, tasks_home, tasks_dir)
+        files, folder = files_to_archive(plan, tasks_home, tasks_dir)
     else:
         folder = plan.parent
         if tasks_dir not in folder.parents or "completed" in folder.relative_to(tasks_dir).parts:

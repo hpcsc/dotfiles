@@ -239,8 +239,8 @@ class Survivors:
                 findings.append({"key": r.get("id"), "file": r.get("file"), "line": r.get("line"),
                                  "status": r.get("status"), "row": text})
         for g in saved.get("caller_gaps") or []:
-            if g.get("file") in mine and gap_key(g) not in taken:
-                findings.append({"key": gap_key(g), "file": g.get("file"), "status": "CALLER GAP",
+            if g.get("file") in mine and caller_gap_key(g) not in taken:
+                findings.append({"key": caller_gap_key(g), "file": g.get("file"), "status": "CALLER GAP",
                                  "row": f"lines {','.join(map(str, g.get('lines') or []))} not run by the tests of "
                                         f"{', '.join(g.get('callers') or [])}"})
         for g in saved.get("no_tests") or []:
@@ -280,7 +280,7 @@ def _rows_by_key(saved):
     saved = saved or {}
     rows = {r.get("id"): {"status": r.get("status"), "type": r.get("type"), "file": r.get("file")}
             for r in saved.get("rows") or []}
-    rows.update({gap_key(g): {"status": "CALLER GAP", "type": None, "file": g.get("file")}
+    rows.update({caller_gap_key(g): {"status": "CALLER GAP", "type": None, "file": g.get("file")}
                  for g in saved.get("caller_gaps") or []})
     rows.update({g.get("detail"): {"status": "NO TESTS", "type": None, "file": None}
                  for g in saved.get("no_tests") or []})
@@ -295,7 +295,7 @@ def _closure(key, row, how, task, **facts):
     return {"key": key, "how": how, **row, "at": now(), "task": task, **facts}
 
 
-def gap_key(gap):
+def caller_gap_key(gap):
     return f"{gap.get('file')}:{gap.get('function')}"
 
 
@@ -308,7 +308,7 @@ def incomplete_key(saved):
 def keys(saved):
     saved = saved or {}
     return ({r.get("id") for r in saved.get("rows") or []}
-            | {gap_key(g) for g in saved.get("caller_gaps") or []}
+            | {caller_gap_key(g) for g in saved.get("caller_gaps") or []}
             | {g.get("detail") for g in saved.get("no_tests") or []}
             | {r.get("key") for r in saved.get("rejected") or []}
             | ({incomplete_key(saved)} - {None}))
@@ -352,7 +352,7 @@ def keyed(result):
     """(item, key) for each row, group, caller gap and rejection of result."""
     return ([(m, m.get("id")) for m in result.get("mutants") or []]
             + [(g, g.get("detail")) for g in result.get("no_tests") or []]
-            + [(g, gap_key(g)) for g in result.get("caller_gaps") or []]
+            + [(g, caller_gap_key(g)) for g in result.get("caller_gaps") or []]
             + [(r, r.get("key")) for r in result.get("rejected") or []])
 
 

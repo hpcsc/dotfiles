@@ -64,7 +64,7 @@ class Outcome:
     reopened: list
 
 
-def check(r, root, base, operators=None, proposals=None, anywhere=False, since_last_run=False, echo=True):
+def run_mutants(r, root, base, operators=None, proposals=None, anywhere=False, since_last_run=False, echo=True):
     """Run the mutants tool and keep its rows for the run. None when --since-last-run finds
     no file changed after the last run, so its rows stand."""
     survivors = Survivors(r.ledger_dir)

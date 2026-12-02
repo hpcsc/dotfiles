@@ -56,7 +56,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from clerk_lib import Parser, call_main, die  # noqa: E402
 import clerk_mutants as mutants  # noqa: E402
-from clerk_mutation import accept_row, check, no_change_reason, nothing_changed, rerun  # noqa: E402
+from clerk_mutation import accept_row, no_change_reason, nothing_changed, rerun, run_mutants  # noqa: E402
 from clerk_repo import repo  # noqa: E402
 
 USAGE = """\
@@ -138,8 +138,8 @@ def main(argv):
         return no_change(args, no_change_reason(r, args.base))
 
     proposals = str(Path(args.proposals).resolve()) if args.proposals else None
-    outcome = check(r, root, args.base, args.operators, proposals, args.proposals_anywhere,
-                    args.since_last_run, echo=not args.json)
+    outcome = run_mutants(r, root, args.base, args.operators, proposals, args.proposals_anywhere,
+                          args.since_last_run, echo=not args.json)
     if outcome is None:
         return no_change(args, "no Go, Python or Elixir file changed after the last clerk mutants run, "
                                "so its rows stand")

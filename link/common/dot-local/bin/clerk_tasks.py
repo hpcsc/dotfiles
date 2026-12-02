@@ -88,7 +88,7 @@ def status_of(tasks_file, side, archived, label=None):
             "progress": progress, "next": next_task(tasks)}
 
 
-def cmd_status(tasks_file=None, every=False):
+def breakdown_progress(tasks_file=None, every=False):
     from clerk_repo import breakdown_paths
     repo = Repo()
     th = repo.tasks_home
@@ -113,7 +113,7 @@ def cmd_status(tasks_file=None, every=False):
     return status_of(tasks, side, False)
 
 
-def cmd_finish(n, files, tasks_override=None):
+def finish_task(n, files, tasks_override=None):
     # Held across the staging below: `git add` changes the index, and nothing this asks
     # the repo — where tasks/ lives, which state dir, whether the record is ignored —
     # is an answer the index can change.
@@ -270,7 +270,7 @@ def _recorded_exit(tail):
     return int(found[-1]) if found else None
 
 
-def cmd_receipt(command, passed, output_file):
+def record_receipt(command, passed, output_file):
     """Record a suite run against the code tree it describes.
 
     The output file is the evidence and is required. Without it `passed` is an assertion
@@ -364,7 +364,7 @@ NEEDS_PRECEDENT = ("high", "medium")
 LINE_RANGE = re.compile(r":\d+(?:-\d+)?$")
 
 
-def task_record_tasks(root, path):
+def tasks_in_record(root, path):
     """The task array, if this file is a breakdown task record. Shape rather than location:
     `tasks/` is conventional but a repo may hold breakdowns elsewhere, and a rule that
     silently checks nothing because a path did not match is worse than one that is off."""
@@ -403,7 +403,7 @@ def certainty_lines(root, path):
 
 
 def check_certainty(root, path):
-    tasks = task_record_tasks(root, path)
+    tasks = tasks_in_record(root, path)
     if tasks is None:
         return []
     lines = certainty_lines(root, path)

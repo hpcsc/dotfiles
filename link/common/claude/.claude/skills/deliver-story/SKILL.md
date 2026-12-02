@@ -259,7 +259,7 @@ With `--delivery trunk`, or `"delivery": "trunk"` in `tasks/clerk.json`, each de
 | --- | --- | --- | --- |
 | Where a deliverable runs | in a worktree from `workmux add` | in a worktree from `workmux add`, from the local default branch | in a tmux window in the main checkout, on the branch that the plan names |
 | Runs at the same time | each ready deliverable, or `--wave-size` | each ready deliverable, or `--wave-size` | one; the driver defers the others |
-| The end of a run | the branch waits for a pull request | `clerk land --integrate` rebases the branch onto the local default branch. Then the run fast-forwards the default branch in the main checkout, and removes its worktree and its branch | `clerk land --integrate` fast-forwards the local default branch and deletes the branch |
+| The end of a run | the branch waits for a pull request | `clerk land --integrate` rebases the branch onto the local default branch. Then it fast-forwards the default branch in the main checkout, and removes the worktree and the branch of the run | `clerk land --integrate` fast-forwards the local default branch and deletes the branch |
 | When a dependent starts | after the merge, or after the run of the deliverable that it stacks on | after its prerequisite lands | after its prerequisite lands |
 | `status` in the plan | the driver writes it | the driver does not write it | the driver does not write it |
 

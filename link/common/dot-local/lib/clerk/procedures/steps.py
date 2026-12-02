@@ -357,9 +357,10 @@ def row_land(situation):
                        done_by="clerk land [--integrate|--no-integrate] — it returns the step that follows as next")
         integrate = stamp.get("integrate") if stamp else situation.flags.get("integrate")
         if integrate and situation.in_worktree:
-            return row("land", False, action="leave",
-                       why_not_done="archived; integration is on and cannot finish from inside the worktree",
-                       done_by=f"leave the worktree keeping the branch (ExitWorktree keep on Claude Code), run the command `clerk land` printed in {situation.repo_root}, then clerk step --run {slug} there")
+            return row("land", False, action="land",
+                       why_not_done=f"archived; integration is on, and {slug} is not yet on {situation.default}",
+                       done_by=f"clerk land --integrate, here: it fast-forwards {situation.default} in {situation.repo_root}, "
+                               f"then removes this worktree and {slug}; then cd {situation.repo_root} && clerk step --run {slug}")
         return row("land", True, archived=True, integrated=False)
     b = situation.run_branch()
     if not b["exists"]:

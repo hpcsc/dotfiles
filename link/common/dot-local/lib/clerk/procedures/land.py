@@ -49,6 +49,46 @@ def stamp_land(record):
         Run(ldir).put(land=record)
 
 
+def land_from_worktree(root, wt, default, branch, archived, integrate_src):
+    """Fast-forward the default branch in the main checkout to the branch that this worktree
+    holds, then remove the worktree and the branch. clerk does each step itself, so that the
+    run types no merge into the default branch."""
+    held = gitout("branch", "--show-current", cwd=root)
+    if held != default:
+        raise Refusal({"landed": False, "rebased": False,
+                       "reason": f"the main checkout at {root} is on {held or 'a detached HEAD'}, "
+                                 f"and the fast-forward moves the branch that the main checkout holds",
+                       "next_step": f"ask the person who uses the main checkout to put it back on {default}, "
+                                    f"then run clerk land --integrate here again",
+                       "worktree": wt, "archived": archived}, 3)
+    r = git("merge", "--ff-only", branch, cwd=root)
+    if r.returncode != 0:
+        raise Refusal({"landed": False,
+                       "reason": f"merge --ff-only in the main checkout refused: {(r.stderr or r.stdout).strip()}",
+                       "next_step": "rebase and re-run the suite, then retry"}, 1)
+    # The ledger is resolved from this worktree, which the cleanup below removes.
+    ldir = ledger_dir()
+    record = {"archived": archived, "integrate": True, "integrate_source": integrate_src,
+              "landed": True, "deleted_branch": False, "at": now()}
+    if ldir:
+        Run(ldir).put(land=record)
+    removed = git("worktree", "remove", wt, cwd=root).returncode == 0
+    deleted = removed and git("branch", "-d", branch, cwd=root).returncode == 0
+    if deleted and ldir:
+        Run(ldir).put(land={**record, "deleted_branch": True})
+    if deleted:
+        left = None
+    elif removed:
+        left = f"{branch} still exists: git branch -d refused it. Find out why before deleting it by hand."
+    else:
+        left = f"the worktree at {wt} stays, and so does {branch}: git worktree remove refused it."
+    return {"landed": True, "integrate_source": integrate_src, "archived": archived, "base_branch": default,
+            "branch": branch, "deleted_branch": branch if deleted else None, "branch_left": left,
+            "worktree_removed": removed, "pushed": False,
+            "next_step": f"cd {root} && clerk step --run {branch}",
+            "log": (gitout("log", "--oneline", "-5", cwd=root) or "").split("\n")}
+
+
 # --------------------------------------------------------------------------------
 # isolate
 # --------------------------------------------------------------------------------
@@ -348,13 +388,7 @@ def land(integrate=None, audit=False, name=None, tasks_override=None, check=Fals
                        "next_step": "re-run the full suite, record it with 'clerk receipt', then run 'clerk land --integrate' again"}, 3)
 
     if root != wt:
-        # The branch is checked out here, so it cannot be merged and deleted from inside.
-        # Remove the worktree first: `git branch -d` refuses while one has the branch.
-        raise Refusal({"landed": False, "rebased": False,
-                       "reason": "this is a worktree; the branch is checked out here so it cannot be merged and deleted from inside it",
-                       "next_step": "leave the worktree with the branch KEPT (removing it here would delete the branch about to be merged), then run the command below from anywhere",
-                       "command": f"git -C {root} merge --ff-only {branch} && git -C {root} worktree remove {wt} && git -C {root} branch -d {branch}",
-                       "worktree": wt, "archived": archived}, 3)
+        return land_from_worktree(root, wt, default, branch, archived, integrate_src)
 
     if git("switch", "-q", default).returncode != 0:
         raise ClerkError(f"could not switch to {default}")

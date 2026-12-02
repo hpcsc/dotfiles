@@ -677,23 +677,27 @@ run "$WL" step done match-request --no-guard "the fixture states no behaviour" >
 receipt_ok "$WL" true >/dev/null
 run "$WL" step done verify-run >/dev/null
 eq "the worktree run reaches land" "land" "$(run "$WL" step | field .step)"
+# The fast-forward moves the branch that the main checkout holds, so a main checkout on
+# another branch holds the land.
+git -C "$RL" switch -q -c elsewhere
 LW=$(run "$WL" land --audit-accepted --integrate 2>/dev/null); LWRC=$?
-eq "land --integrate inside a worktree stops before the fast-forward" "3" "$LWRC"
-eq "and its reply names the breakdown that it archived, because the archive commit is made" "tasks/completed/lz.md" \
+eq "land --integrate in a worktree stops before the fast-forward while the main checkout is on another branch" "3|true" \
+   "$LWRC|$(printf '%s' "$LW" | jq -r '.reason | contains("on elsewhere")')"
+eq "and moves no branch" "$(git -C "$RL" rev-parse main)" "$(git -C "$RL" rev-parse elsewhere)"
+eq "its reply names the breakdown that it archived, because the archive commit is made" "tasks/completed/lz.md" \
    "$(printf '%s' "$LW" | jq -r '.archived')"
 eq "its stamp records that integration was asked for, by the request" "true|false|request" \
    "$(jq -r '.land | [(.integrate|tostring), (.landed|tostring), .integrate_source] | join("|")' "$RL/.git/clerk/runs/lz/run.json")"
-eq "and step reads the stamp — no config says integrate — and says to finish from the main checkout" "leave|true" \
-   "$(run "$WL" step | jq -r '[.action, (.done_by | contains("leave the worktree") | tostring)] | join("|")')"
+eq "and step reads the stamp — no config says integrate — and says to land from the worktree" "land|true" \
+   "$(run "$WL" step | jq -r '[.action, (.done_by | startswith("clerk land --integrate") | tostring)] | join("|")')"
+eq "from the main checkout, step says the same thing" "switch|true" \
+   "$(run "$RL" step --run lz | jq -r '[.action, (.why_not_done | contains("on elsewhere")) | tostring] | join("|")')"
+git -C "$RL" switch -q main
 L=$(run "$RL" step)
 eq "from the main checkout the same run is found, at land" "lz|land" "$(printf '%s' "$L" | jq -r '[.run, .step] | join("|")')"
 eq "with the fast-forward command" "merge|true" "$(printf '%s' "$L" | jq -r '[.action, (.done_by | contains("merge --ff-only lz") | tostring)] | join("|")')"
 eq "and the next step names the run, because other runs can be open on the default branch" "true" \
    "$(printf '%s' "$L" | jq -r '.done_by | endswith("clerk step --run lz")')"
-git -C "$RL" switch -q -c elsewhere
-eq "a main checkout on another branch holds the land, because the fast-forward would move that branch" "switch|true" \
-   "$(run "$RL" step --run lz | jq -r '[.action, (.why_not_done | contains("on elsewhere")) | tostring] | join("|")')"
-git -C "$RL" switch -q main
 # The run that lands here brings the breakdown of another story, so after the rebase the
 # worktree has a breakdown in tasks/ that is not the one of this run.
 mkdir -p "$RL/tasks"
@@ -705,18 +709,25 @@ eq "a default branch that moved after the rebase holds the land, and step says t
 eq "land --integrate in the worktree rebases onto the moved branch and asks for the suite again" "true" \
    "$(run "$WL" land --integrate 2>/dev/null | jq -r '.rebased')"
 receipt_ok "$WL" true >/dev/null
-eq "after a new receipt, land finds the breakdown of the run in the archive, beside the breakdown of the other story, and stops before the fast-forward again" "3" \
+git -C "$RL" switch -q elsewhere
+eq "after a new receipt, land finds the breakdown of the run in the archive, beside the breakdown of the other story, and stops at the main checkout on another branch" "3" \
    "$(rc "$WL" land --integrate)"
 eq "a land named the archived breakdown does not archive it again" "3|no" \
    "$(rc "$WL" land --integrate --tasks-file tasks/completed/lz.md)|$([ -e "$WL/tasks/completed/completed" ] && echo yes || echo no)"
+git -C "$RL" switch -q main
 eq "and the fast-forward is possible again" "merge" "$(run "$RL" step --run lz | field .action)"
-git -C "$RL" merge -q --ff-only lz && git -C "$RL" worktree remove "$WL" && git -C "$RL" branch -qd lz
+LZ=$(git -C "$RL" rev-parse lz)
+LF=$(run "$WL" land --integrate 2>/dev/null)
+eq "from the worktree, land --integrate fast-forwards the default branch in the main checkout, then removes the worktree and the branch" \
+   "true|$LZ|no|no" \
+   "$(printf '%s' "$LF" | jq -r '.landed')|$(git -C "$RL" rev-parse main)|$([ -d "$WL" ] && echo yes || echo no)|$(git -C "$RL" rev-parse -q --verify refs/heads/lz >/dev/null && echo yes || echo no)"
+eq "and its reply names the step that follows, from the main checkout" "true" \
+   "$(printf '%s' "$LF" | jq -r '.next_step | endswith("clerk step --run lz")')"
 eq "the branch brought one archive commit, in the archive" "1|yes" \
    "$(git -C "$RL" log --oneline main | grep -c 'Archive completed task')|$([ -f "$RL/tasks/completed/lz.md" ] && echo yes || echo no)"
 eq "merged and gone, the run moves to learn in the main checkout" "learn" "$(run "$RL" step | field .step)"
-eq "and its land record says it landed, at the time of the fast-forward" \
-   "true|$(TZ=UTC git -C "$RL" reflog show --date=iso-strict-local --format=%gd%x09%gs refs/heads/main | awk -F'\t' '$2 == "merge lz: Fast-forward" {print $1; exit}' | sed -E 's/.*@\{(.*)\}/\1/; s/\+00:00$/Z/')" \
-   "$(jq -r '.land | "\(.landed)|\(.at)"' "$RL/.git/clerk/runs/lz/run.json")"
+eq "and its land record says that it landed and deleted the branch" "true|true" \
+   "$(jq -r '.land | "\(.landed)|\(.deleted_branch)"' "$RL/.git/clerk/runs/lz/run.json")"
 eq "whose learnings path is reported" "$RL/tasks/learnings.md" "$(run "$RL" step | field .learnings_path)"
 # Runs in worktrees land one after another, so another run is often open on the default
 # branch, and the main checkout no longer names the run that landed.

@@ -860,9 +860,9 @@ eq "and names the file that decided it" "tasks/clerk.json" \
    "$(printf '%s' "$E" | jq -r '.integrate_source')"
 eq "and resolving it says nothing on stderr" "0" "$(wc -l < "$RCFG.err" | tr -d ' ')"
 
-# Landing from inside a worktree stops before the merge, and says what has to happen to
-# the worktree first — `git worktree prune` leaves one whose directory still exists, so a
-# next_step that ends at prune sends the caller into a branch delete git will refuse.
+# Landing from inside a worktree fast-forwards the default branch in the main checkout, and
+# removes the worktree before it deletes the branch: `git branch -d` refuses a branch that a
+# worktree holds.
 R23=$(new_repo)
 mkdir -p "$R23/tasks"
 printf '# S\n\n## Task 1: A\n' > "$R23/tasks/s.md"
@@ -873,18 +873,11 @@ git -C "$R23" worktree add -q -b feat "$WT5" >/dev/null 2>&1
 printf 'x\n' > "$WT5/x.txt"; git -C "$WT5" add -A && git -C "$WT5" commit -qm "Work"
 receipt_ok "$WT5" "true" >/dev/null
 L=$(run "$WT5" land --integrate --audit-accepted)
-eq "landing from inside a worktree does not land"  "false" "$(printf '%s' "$L" | jq -r '.landed')"
-eq "it names the worktree standing in the way"     "$WT5"  "$(printf '%s' "$L" | jq -r '.worktree')"
-eq "and removes it before deleting the branch"     "true" \
-   "$(printf '%s' "$L" | jq -r '.command | test("worktree remove.*branch -d")')"
-
-# Run what it printed, rather than only matching its text. The order is the whole point,
-# and an instruction that reads plausibly and fails on contact is the thing to catch.
-CMD=$(printf '%s' "$L" | jq -r '.command')
-(cd "$R23" && eval "$CMD") >/dev/null 2>&1
-eq "running that command lands the work"     "1" "$(git -C "$R23" log --oneline main | grep -c 'Work')"
+eq "landing from inside a worktree lands the work in the main checkout" "true|1" \
+   "$(printf '%s' "$L" | jq -r '.landed')|$(git -C "$R23" log --oneline main | grep -c 'Work')"
 eq "removes the worktree"                    "1" "$(git -C "$R23" worktree list | wc -l | tr -d ' ')"
-eq "and deletes the branch it was holding"   "0" "$(git -C "$R23" branch --list feat | wc -l | tr -d ' ')"
+eq "and deletes the branch it was holding"   "0|feat" \
+   "$(git -C "$R23" branch --list feat | wc -l | tr -d ' ')|$(printf '%s' "$L" | jq -r '.deleted_branch')"
 
 
 # The usage text promises every command takes --tasks-file. land did not, and its gate —
@@ -949,13 +942,8 @@ eq "and the archive landed on the worktree branch" "1" \
 
 receipt_ok "$WT2" "go test ./..." >/dev/null
 L=$(run "$WT2" land --integrate --audit-accepted)
-eq "integrating from inside a worktree stops before the merge" "false" "$(printf '%s' "$L" | jq -r '.landed')"
-case "$(printf '%s' "$L" | jq -r '.command')" in
-  *"merge --ff-only"*) ok "and prints the command to run in the main checkout" ;;
-  *) bad "and prints the command to run in the main checkout" "a merge --ff-only hint" "$(printf '%s' "$L" | jq -r '.command')" ;;
-esac
-
-git -C "$R13" worktree remove --force "$WT2" 2>/dev/null
+eq "integrating from inside a worktree lands in the main checkout, and removes the worktree" "true|1|no" \
+   "$(printf '%s' "$L" | jq -r '.landed')|$(git -C "$R13" log --oneline main | grep -c 'Task 1')|$([ -d "$WT2" ] && echo yes || echo no)"
 
 
 # --------------------------------------------------------------------------------

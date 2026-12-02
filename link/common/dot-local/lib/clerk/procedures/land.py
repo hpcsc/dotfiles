@@ -13,9 +13,10 @@ import os
 import shutil
 from pathlib import Path
 
+from clerk.domain.breakdown import Breakdown
 from clerk.base.lib import ClerkError, Refusal, copy_untracked_build_files, git, gitout
 from clerk.domain.ledger import Run
-from clerk.base.repo import (Repo, archive_path, archive_record, ledger_dir, now, run_records_dir, task_record_for,
+from clerk.base.repo import (Repo, archive_path, archive_record, ledger_dir, now, run_records_dir,
                         tasks_hint)
 from clerk.base.settings import env_get, resolve_flag
 
@@ -185,13 +186,13 @@ def land_checks(audit_accepted=False, tasks_override=None):
     elif not Path(tasks).is_file():
         ok, detail = False, f"task file not found: {tasks}"
     else:
-        side = task_record_for(tasks)
-        if side:
-            open_ = [t for t in (json.loads(Path(side).read_text()).get("tasks") or []) if t.get("done") is not True]
+        breakdown = Breakdown.beside(tasks)
+        if breakdown:
+            open_ = breakdown.open_tasks
             if not open_:
-                ok, detail = True, f"every task marked done in {Path(side).name}"
+                ok, detail = True, f"every task marked done in {breakdown.record_path.name}"
             else:
-                ok, detail = False, f"{len(open_)} task(s) still open in {Path(side).name}"
+                ok, detail = False, f"{len(open_)} task(s) still open in {breakdown.record_path.name}"
         else:
             ok, detail = False, f"no task record beside {tasks} — a breakdown is bound with its tasks/<story>.json"
     checks.append({"name": "tasks-complete", "ok": ok, "detail": detail})

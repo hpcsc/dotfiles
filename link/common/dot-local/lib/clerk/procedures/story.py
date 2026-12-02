@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 
+from clerk.domain.breakdown import Breakdown
 from clerk.base.lib import ClerkError, git, git_ok, gitout, worktree_for
 from clerk.base.repo import archive_path, breakdown_paths, find_archived, repo, resolve_tasks_arg, run_section
 
@@ -148,14 +149,12 @@ def task_record_progress(tasks_home, task_files):
             side = find_archived(side) or side
         archived = archived and side.is_file() and in_archive(side, tasks_home)
         try:
-            data = json.loads(side.read_text())
-        except (OSError, json.JSONDecodeError):
+            breakdown = Breakdown.load(side)
+        except ClerkError:
             continue
-        tasks = data.get("tasks") or []
-        total += len(tasks)
-        done += sum(1 for t in tasks if t.get("done") is True)
-        for t in tasks:
-            affected.update(t.get("affected_files") or [])
+        total += len(breakdown.tasks)
+        done += len(breakdown.done)
+        affected |= breakdown.affected_files()
     return total, done, archived, sorted(affected)
 
 

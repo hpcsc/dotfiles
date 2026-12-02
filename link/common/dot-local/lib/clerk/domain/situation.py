@@ -8,9 +8,10 @@ from pathlib import Path
 
 from clerk.base.lib import ClerkError, Refusal, gitout, worktree_for
 from clerk.base.repo import Repo, archive_record, breakdown_paths, commit_skill_for, find_tasks_file
-from clerk.base.settings import (detect_languages, json_file, request_learnings_path, resolve_delivery,
+from clerk.base.settings import (detect_languages, request_learnings_path, resolve_delivery,
                                  resolve_flags, resolve_go_prefix, resolve_learnings_path, resolve_mutants_env,
                                  resolve_project_guidelines, resolve_test_commands)
+from clerk.domain.breakdown import Breakdown
 from clerk.domain.ledger import Run, detect_harness, is_ancestor, ref_exists, run_summary, runs_root
 
 
@@ -18,12 +19,14 @@ def list_breakdowns(home):
     out = []
     for f in breakdown_paths(home):
         side = f.removesuffix(".md") + ".json"
-        data = json_file(side) if Path(side).is_file() else None
-        if isinstance(data, dict):
-            tasks = data.get("tasks") or []
-            done = sum(1 for t in tasks if t.get("done") is True)
-            out.append({"path": f, "task_record": side, "total": len(tasks), "done": done,
-                        "started": done > 0, "finished": all(t.get("done") is True for t in tasks)})
+        try:
+            breakdown = Breakdown.load(side, f) if Path(side).is_file() else None
+        except ClerkError:
+            breakdown = None
+        if breakdown:
+            p = breakdown.progress()
+            out.append({"path": f, "task_record": side, "total": p["total"], "done": p["done"],
+                        "started": p["done"] > 0, "finished": breakdown.finished})
         else:
             out.append({"path": f, "task_record": None, "total": None, "done": None, "started": None, "finished": None})
     return out

@@ -12,7 +12,8 @@ from clerk.domain.planned_design import PlannedDesign, load_planned
 from clerk.base.repo import Repo, clear_archive_record, resolve_tasks_arg
 from clerk.domain.situation import Situation, prepare
 from clerk.procedures.steps import file_hash, next_step, skipped_steps
-from clerk.procedures.tasks import assessment_findings, status_of
+from clerk.procedures.tasks import assessment_findings
+from clerk.domain.breakdown import Breakdown
 
 
 def start_run(slug, request, harness=None):
@@ -67,7 +68,7 @@ def bind_breakdown(situation, tasks_file):
     planned, design_file = bind_planned_design(situation, tf, side)
     situation.run.put(breakdown={"tasks_file": str(tf), "task_record": str(side),
                            "lint_hash": file_hash(side), "at": now()})
-    st = status_of(str(tf), str(side), False)
+    st = Breakdown.load(side, tf).status()
     return {"bound": True, "tasks_file": str(tf),
             "design": planned["design"] if planned else "not planned: the task record names no design_file",
             "design_file": design_file, "breakdown": st.get("progress"), "gears": st.get("gears")}

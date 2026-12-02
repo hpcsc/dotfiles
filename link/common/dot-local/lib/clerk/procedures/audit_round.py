@@ -19,7 +19,7 @@ from clerk.domain.audit import SEVERITY_RANK, Audit, Round, content_words, earns
 from clerk.domain.ledger import Run, age_seconds, now, receipt_state
 from clerk.base.lib import ClerkError, Refusal, git, git_ok
 from clerk.procedures.stats import finding_rows, span, unwrap_report
-from clerk.procedures.steps import breakdown_files
+from clerk.domain.breakdown import Breakdown
 from clerk.domain.survivors import Survivors
 
 
@@ -152,7 +152,7 @@ def begin_round(situation, audit, target=None, base=None, brief=None, request=No
                 lenses=None, recheck=(), test_commands=None, precedents=(), restart=False,
                 rounds=None):
     """Open a round with what its agents are told, and return its first phase."""
-    tasks_file, record, _ = breakdown_files(situation)
+    tasks_file, record, _ = Breakdown.locate(situation.run)
     args = {
         "target": target or "branch",
         "base_ref": base,
@@ -253,11 +253,9 @@ def record_precedents(record):
     if not record:
         return []
     try:
-        tasks = json.loads(Path(record).read_text()).get("tasks") or []
-    except (OSError, json.JSONDecodeError, AttributeError):
+        return Breakdown.load(record).precedents()
+    except ClerkError:
         return []
-    return [(text, t.get("n")) for t in tasks if isinstance(t, dict)
-            and isinstance(t.get("patterns_to_follow"), list) for text in t["patterns_to_follow"]]
 
 
 def precedents_at_base(precedents, scope, cwd):

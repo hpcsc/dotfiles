@@ -4,6 +4,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from clerk.domain.breakdown import Breakdown
 from clerk.adapters import design_reader
 from clerk.adapters.design_reader import qualified
 from clerk.base.lib import gitout
@@ -193,9 +194,8 @@ def finish_findings(r, side, n):
     planned = planned_design.planned
     if not planned:
         return [], "no planned design is bound to the run"
-    tasks = json.loads(Path(side).read_text()).get("tasks") or []
-    still_open = [t for t in tasks if t.get("done") is not True]
-    last = len(still_open) == 1 and still_open[0].get("n") == n
+    still_open = Breakdown.load(side).open_tasks
+    last = len(still_open) == 1 and still_open[0].n == n
     base = design_reader.run_base(ld, r.work_tree) or gitout("merge-base", "HEAD", r.default_branch or "HEAD", cwd=r.work_tree)
     extra = planned_dirs(planned, r.work_tree) if last else ()
     design = design_reader.built(r.work_tree, base, None, with_uses=last, extra_dirs=extra)

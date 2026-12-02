@@ -20,6 +20,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+from clerk.domain.breakdown import Breakdown
 from clerk.base.claim import Claim
 from clerk.base.lib import git
 from clerk.base.repo import breakdown_side, find_archived, ledger_read, now, run_section
@@ -155,9 +156,7 @@ def run_summary(run, cwd):
     if side_path and not side_path.exists():
         side_path = find_archived(side_path) or side_path
     if side_path and side_path.exists():
-        side = json.loads(side_path.read_text())
-        tasks = side.get("tasks", [])
-        progress = {"done": sum(1 for t in tasks if t.get("done")), "total": len(tasks)}
+        progress = Breakdown.load(side_path).progress()
     return {"slug": run.slug, "request": run.meta.get("request"), "started_at": run.meta.get("started_at"),
             "finished": run.finished, "branch_exists": ref_exists(run.slug, cwd),
             "breakdown": bd["tasks_file"] if bd else None, "tasks": progress}

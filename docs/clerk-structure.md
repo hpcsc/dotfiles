@@ -45,7 +45,7 @@ flowchart TB
     p3["story · stack · feature · stats · progress · method · render · durations"]
   end
   subgraph D["Domain · lib/clerk/domain/"]
-    d["situation: Situation · ledger: Run · audit: Audit, Round, Finding<br/>survivors · planned_design · evidence"]
+    d["situation: Situation · ledger: Run · breakdown: Breakdown, Task<br/>audit: Audit, Round, Finding · survivors · planned_design · evidence"]
   end
   subgraph A["Adapters · lib/clerk/adapters/"]
     a["design_reader · mutants · harness"]
@@ -105,6 +105,7 @@ The ledger is under `.git`, so that a write never makes the tree dirty, and a re
 | --- | --- | --- |
 | Add a command | A new `bin/clerk-<name>`, with the first docstring line `clerk <name> — …`, and its work in a module of `lib/clerk/procedures/` | `tests/clerk-test.sh` |
 | Change when a step is done | Its `row_<name>` in `lib/clerk/procedures/steps.py` | `tests/clerk-step-test.sh` |
+| Change when a task is ready, done or paused | `Breakdown`, `Task` and `Assessment` in `lib/clerk/domain/breakdown.py` | `tests/clerk-step-test.sh` |
 | Add a step | A `row_<name>`, a place in `ROWS`, and a file in `method/implement/steps/` | `tests/clerk-step-test.sh` |
 | Change the text of a step | `method/implement/steps/<step>.md`. It needs no generator | `tests/clerk-step-test.sh` |
 | Change the skill text | `method/implement/body.md` or a variant, then `task common:gen` | `task common:gen:skills:check` |

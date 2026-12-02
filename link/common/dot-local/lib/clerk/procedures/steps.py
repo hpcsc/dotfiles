@@ -10,7 +10,6 @@ section, the archive — does not send a run back to the suite.
 """
 
 import hashlib
-import json
 import os
 import re
 import subprocess
@@ -23,8 +22,9 @@ from clerk.domain.ledger import age_seconds, is_ancestor, now, receipt_state, se
 from clerk.base.lib import CLERK, gitout
 from clerk.procedures.method import Renderer
 from clerk.domain.planned_design import PlannedDesign
-from clerk.base.repo import archive_record, breakdown_side, find_archived
-from clerk.procedures.tasks import assessment_findings, load_task_record, next_task
+from clerk.base.repo import archive_record, breakdown_side
+from clerk.procedures.tasks import assessment_findings
+from clerk.domain.breakdown import Breakdown, Task
 from clerk.procedures.verify import verify
 
 MATCH_QUESTIONS = [
@@ -115,31 +115,6 @@ def row(step_id, done, **fields):
     return r
 
 
-def breakdown_files(situation):
-    """(tasks_file, task record, archived) for the bound breakdown. `clerk land` moves both
-    into tasks/completed/, and a run that has landed still reads them from there."""
-    bd = situation.run.section("breakdown")
-    if not bd:
-        return None, None, False
-    tf, side = Path(bd["tasks_file"]), Path(breakdown_side(bd))
-    if tf.exists():
-        return tf, side, False
-    atf = find_archived(tf)
-    if atf:
-        return atf, atf.with_suffix(".json"), True
-    return tf, side, False
-
-
-def task_record_tasks(situation):
-    bd = situation.run.section("breakdown")
-    if not bd:
-        return None, None
-    _, side, _ = breakdown_files(situation)
-    if not side.exists():
-        return bd, None
-    return bd, json.loads(side.read_text()).get("tasks", [])
-
-
 def row_ground(situation):
     rec = guidelines_read(situation.run)
     if rec:
@@ -193,7 +168,7 @@ def row_decompose(situation):
                    why_not_done="no breakdown is bound to this run",
                    resume=resume, breakdowns=situation.facts.get("breakdowns"),
                    done_by="clerk step done decompose --tasks-file <tasks/<story>.md>")
-    tf, side, archived = breakdown_files(situation)
+    tf, side, archived = Breakdown.locate(situation.run)
     if archived:
         return row("decompose", True, tasks_file=str(tf), task_record=str(side), archived=True)
     if not side.exists():
@@ -209,23 +184,20 @@ def row_decompose(situation):
     return row("decompose", True, tasks_file=bd["tasks_file"], task_record=breakdown_side(bd))
 
 
-def pending_design_check(situation, tasks):
+def pending_design_check(situation, breakdown):
     """The first design change whose task is done and that no design check has judged."""
-    done = {t["n"] for t in tasks if t.get("done") is True}
-    return PlannedDesign(situation.run.dir).unconfirmed(done)
+    return PlannedDesign(situation.run.dir).unconfirmed(breakdown.done)
 
 
 def row_build(situation):
-    tf, side, _ = breakdown_files(situation)
-    if tf is None or not side.exists():
+    breakdown = Breakdown.of(situation.run)
+    if breakdown is None:
         return row("build", False, why_not_done="no task record to read tasks from")
-    tasks = load_task_record(side).get("tasks") or []
-    # `next_task` owns which task is ready — the dependency rule is applied, not repeated.
-    nx = next_task(tasks)
+    nx = breakdown.next()
     total, remaining = nx.get("total", 0), nx.get("remaining", 0)
     progress = {"done": total - remaining, "total": total, "remaining": remaining, "blocked": nx.get("blocked", 0)}
     # Before the next task, which would build on the change.
-    change = pending_design_check(situation, tasks)
+    change = pending_design_check(situation, breakdown)
     if change:
         return row("design-check", False, change=change, progress=progress,
                    tree_dirty=not situation.facts.get("clean"),
@@ -243,12 +215,11 @@ def row_build(situation):
                    why_not_done="no ready task")
     n = cur["n"]
     gears = bool(situation.flags.get("gears"))
-    certainty = cur.get("certainty")
-    blast = cur.get("blast_radius")
+    assessment = Task(cur).assessment
+    certainty, blast = assessment.certainty, assessment.blast_radius
     signals, order = task_signals(situation.run)
     g = gear(signals, order)
-    reasons = [r for r, hit in (("certainty low", certainty == "low"), ("blast radius high", blast == "high"),
-                                ("the run downshifted", g == "low")) if hit]
+    reasons = assessment.pause_reasons() + (["the run downshifted"] if g == "low" else [])
     pauses = gears and bool(reasons)
     shown = str(n) in (situation.run.done.get("pause") or {})
     fields = dict(n=n, task=cur, certainty=certainty, blast_radius=blast,
@@ -328,7 +299,7 @@ def row_verify_run(situation):
     passed = situation.run.claim("verify-clean")
     if passed and passed.holds_at(situation.head_ct):
         return row("verify-run", True, cached=True)
-    tf, _, archived = breakdown_files(situation)
+    tf, _, archived = Breakdown.locate(situation.run)
     data = verify(str(tf) if tf is not None and not archived else None, situation.cwd)
     clean = bool(data.get("clean"))
     not_checked = data.get("not_checked", [])
@@ -428,9 +399,9 @@ def breakdown_signals(situation):
     """What this run observed about the breakdown, for the reflection: the tasks it
     called routine that were not, the ones it called hard that were, and the fixups that
     found a task boundary drawn across one file."""
-    _, tasks = task_record_tasks(situation)
+    breakdown = Breakdown.of(situation.run)
     signals, order = task_signals(situation.run)
-    by_n = {t["n"]: t for t in (tasks or [])}
+    by_n = {t.n: t.record for t in breakdown.tasks} if breakdown else {}
     hard = lambda n: bool(signals.get(n, {}).get("retried") or signals.get(n, {}).get("lint_findings"))
     return {
         "signals": {str(n): signals[n] for n in sorted(signals)},

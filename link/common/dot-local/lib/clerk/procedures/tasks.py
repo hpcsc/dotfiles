@@ -11,82 +11,11 @@ import json
 import re
 from pathlib import Path
 
+from clerk.domain.breakdown import Assessment, Breakdown
 from clerk.procedures import lint
 from clerk.procedures.durations import durations
 from clerk.base.lib import ClerkError, Refusal, git, gitout
 from clerk.base.repo import Repo, now, run_records_dir, task_record_for, tasks_hint
-
-_TASK_HEADING = re.compile(r"^###\s+Task\s+(\d+):")
-_CHECKBOX = re.compile(r"^\s*- \[([ xX])\]")
-
-
-def load_task_record(side):
-    try:
-        return json.loads(Path(side).read_text())
-    except (OSError, json.JSONDecodeError) as e:
-        raise ClerkError(f"could not read {side}: {e}")
-
-
-def criteria_counts(tasks_file):
-    """Acceptance criteria per task section, counted from the breakdown. Not run progress:
-    the record of which criteria were walked, ticked by hand. Only checkboxes inside a
-    `### Task N:` section count, so a legacy progress list above the first is excluded."""
-    counts = {}
-    n = None
-    for line in Path(tasks_file).read_text(errors="replace").splitlines():
-        m = _TASK_HEADING.match(line)
-        if m:
-            n = int(m.group(1))
-            counts.setdefault(n, {"total": 0, "ticked": 0})
-            continue
-        if n is None:
-            continue
-        m = _CHECKBOX.match(line)
-        if m:
-            counts[n]["total"] += 1
-            if m.group(1) in "xX":
-                counts[n]["ticked"] += 1
-    return counts
-
-
-def next_task(tasks):
-    """The first task whose dependencies are all done, with the queue's shape."""
-    done = {t["n"] for t in tasks if t.get("done") is True}
-    open_ = [t for t in tasks if t["n"] not in done]
-    ready = [t for t in open_ if all(d in done for d in (t.get("depends_on") or []))]
-    first = min(ready, key=lambda t: t["n"]) if ready else None
-    return {"done": not open_, "total": len(tasks), "remaining": len(open_),
-            "blocked": len(open_) - len(ready), "task": first}
-
-
-def status_of(tasks_file, side, archived, label=None):
-    """Progress, for a human, plus the per-task assessment rolled up as `gears` — reported
-    whatever the flag says, since the flag decides how a run drives, never whether the
-    assessment is available to read."""
-    tasks = load_task_record(side).get("tasks") or []
-    crit = criteria_counts(tasks_file)
-    done_n = {t["n"] for t in tasks if t.get("done") is True}
-    total_c = sum(c["total"] for c in crit.values())
-    ticked_c = sum(c["ticked"] for c in crit.values())
-    progress = []
-    unwalked = []
-    for t in tasks:
-        k = crit.get(t["n"], {"total": 0, "ticked": 0})
-        if t.get("done") is True and k["total"] > k["ticked"]:
-            unwalked.append(t["n"])
-        progress.append({"n": t["n"], "title": t.get("title"), "done": t.get("done") is True,
-                         "certainty": t.get("certainty"), "blast_radius": t.get("blast_radius"),
-                         "criteria": {"total": k["total"], "ticked": k["ticked"], "unticked": k["total"] - k["ticked"]},
-                         "blocked_by": [d for d in (t.get("depends_on") or []) if d not in done_n]})
-    return {"tasks_file": label or tasks_file, "task_record": side, "archived": archived,
-            "total": len(tasks), "done": len(done_n), "remaining": len(tasks) - len(done_n),
-            "criteria": {"total": total_c, "ticked": ticked_c, "unticked": total_c - ticked_c},
-            "done_with_unticked_criteria": unwalked,
-            "gears": {"low_certainty": [t["n"] for t in tasks if t.get("certainty") == "low"],
-                      "high_blast_radius": [t["n"] for t in tasks if t.get("blast_radius") == "high"],
-                      "unassessed": [t["n"] for t in tasks if "certainty" not in t]},
-            "progress": progress, "next": next_task(tasks)}
-
 
 def breakdown_progress(tasks_file=None, every=False):
     from clerk.base.repo import breakdown_paths
@@ -102,7 +31,7 @@ def breakdown_progress(tasks_file=None, every=False):
             arch = "/completed/" in f
             # Relative to the work tree: the identifier every consumer already has.
             label = f[len(wt) + 1:] if f.startswith(wt + "/") else f
-            out.append(status_of(f, side, arch, label))
+            out.append(Breakdown.load(side, f, arch).status(label))
         return {"breakdowns": out}
     tasks, rc = repo.breakdown_for(tasks_file)
     if rc != 0:
@@ -110,7 +39,7 @@ def breakdown_progress(tasks_file=None, every=False):
     side = task_record_for(tasks)
     if not side:
         raise ClerkError(f"no task record beside {tasks} — a breakdown is bound with its tasks/<story>.json; decompose again, or write one by hand from the task sections")
-    return status_of(tasks, side, False)
+    return Breakdown.load(side, tasks).status()
 
 
 def finish_task(n, files, tasks_override=None):
@@ -127,12 +56,8 @@ def finish_task(n, files, tasks_override=None):
     side = task_record_for(tasks)
     if not side:
         raise ClerkError(f"no task record beside {tasks} — a breakdown is bound with its tasks/<story>.json; decompose again, or write one by hand from the task sections")
-    data = load_task_record(side)
-    entry = next((t for t in data.get("tasks") or [] if t.get("n") == n), None)
-    if entry is None:
-        raise ClerkError(f"no Task {n} in {Path(side).name}")
-    if entry.get("done") is True:
-        raise ClerkError(f"Task {n} is already done — a task is never redone")
+    breakdown = Breakdown.load(side, tasks)
+    breakdown.task_to_finish(n)
     for f in files:
         if not Path(f).exists():
             raise ClerkError(f"'{f}' does not exist — stage only what this task actually changed")
@@ -230,13 +155,8 @@ def finish_task(n, files, tasks_override=None):
         raise Refusal({"task": n, "done": False, **refused, "staged": list(files),
                        "next_step": " ".join(steps) + " Then run clerk finish again; the paths stay staged."}, 1)
 
-    for t in data["tasks"]:
-        if t.get("n") == n:
-            t["done"] = True
-    try:
-        Path(side).write_text(json.dumps(data, indent=2) + "\n")
-    except OSError:
-        raise ClerkError(f"could not rewrite {side} — report this and stop; do not mark it done by hand")
+    breakdown.finish(n)
+    breakdown.save()
 
     # Tracked tasks/: the modified breakdown rides with the commit too, or its ticks are
     # stranded outside it and the dirty tree blocks the next step. Excluded tasks/: neither
@@ -360,7 +280,6 @@ def _earlier_receipt(path, command):
 # file it names is really there, are lookups.
 # ---------------------------------------------------------------------------
 
-NEEDS_PRECEDENT = ("high", "medium")
 LINE_RANGE = re.compile(r":\d+(?:-\d+)?$")
 
 
@@ -411,15 +330,15 @@ def check_certainty(root, path):
     for t in tasks:
         n = t["n"]
         line = lines.get(n, 1)
-        certainty = t.get("certainty")
+        assessment = Assessment(t)
+        certainty = assessment.certainty
         if certainty is None:
             # Planned before the field existed. Reported by `clerk status` as unassessed,
             # which is the honest thing to say about it; inventing a finding here would
             # make every legacy breakdown fail a check it could not have passed.
             continue
-        refs = t.get("patterns_to_follow")
-        refs = refs if isinstance(refs, list) else []
-        if certainty in NEEDS_PRECEDENT and not refs:
+        refs = assessment.patterns
+        if assessment.needs_patterns():
             out.append((path, line, "certainty-unevidenced",
                         f"task {n} is certainty '{certainty}' with an empty patterns_to_follow — "
                         f"name the precedent by file and line, or the task is 'low'"))
@@ -474,10 +393,9 @@ def open_task(repo):
     tasks, rc = repo.breakdown_for(None)
     if rc != 0:
         return None
-    side = task_record_for(tasks)
     try:
-        record = json.loads(Path(side).read_text()) if side else {}
-    except (OSError, json.JSONDecodeError):
+        breakdown = Breakdown.beside(tasks)
+    except ClerkError:
         return None
-    task = next_task(record.get("tasks") or []).get("task")
+    task = breakdown.next()["task"] if breakdown else None
     return task.get("n") if task else None

@@ -59,7 +59,7 @@ def _differs(one, other, key):
 class Audit:
     def __init__(self, run):
         self.run = run
-        self.data = run.read("audit.json", {"rounds_planned": None, "rounds": [], "accepted": None})
+        self.data = run.read("audit.json", {"rounds_planned": None, "rounds": [], "accepts": []})
         self._as_read = copy.deepcopy(self.data)
 
     def save(self):
@@ -95,7 +95,7 @@ class Audit:
 
     @property
     def acceptance(self):
-        return Claim.from_record(self.data.get("accepted"))
+        return Claim.from_record((self.data.get("accepts") or [None])[-1])
 
     @property
     def decisions(self):
@@ -195,8 +195,7 @@ class Audit:
         if held:
             raise Refusal({"accepted": False, **held})
         claim = Claim(code_tree, at, {"sha": sha, "rounds": len(rounds), "reason": early})
-        self.data["accepted"] = claim.record()
-        self.data.setdefault("accepts", []).append(self.data["accepted"])
+        self.data.setdefault("accepts", []).append(claim.record())
         return claim
 
     def decide(self, finding_id, plan, chosen, code_tree, at):

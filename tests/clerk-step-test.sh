@@ -509,7 +509,7 @@ eq "--text renders the same as a table that opens with the run" "run w1" \
 # re-reads the story and finds a criterion nothing guards — and the re-acceptance that follows
 # belongs to the step that found it.
 A0=$(printf '%s' "$S" | jq -r '.steps[] | select(.step=="audit") | .end')
-jq --arg a "2030-01-01T00:00:00Z" '.accepts += [{at: $a}] | .accepted.at = $a' "$AJW" > "$AJW.new" \
+jq --arg a "2030-01-01T00:00:00Z" '.accepts += [{at: $a}]' "$AJW" > "$AJW.new" \
   && /bin/mv -f "$AJW.new" "$AJW"
 eq "a re-acceptance does not stretch the audit over the steps after it" "$A0" \
    "$(run "$WT" stats --run w1 --json | jq -r '.steps[] | select(.step=="audit") | .end')"

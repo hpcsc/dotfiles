@@ -81,6 +81,7 @@ Not object-oriented. No classes, no inheritance, no mutable state. Chapters 5, 6
 - **4.11 / 4.12** — volatile constraint data in one config/policy module; stable rules inside the structs they constrain.
 - **8.1** — Agent/ETS/`:persistent_term` used as bookkeeping over "instances". Ask whether it should be a process that *owns* the data instead of a global others read.
 - **9.1** — Ecto schemas used directly as domain types, so a migration reshapes the domain.
+- **Records as maps** — a map with atom or string keys that several modules read (`m[:k]`, `Map.get(m, :k)`, `%{k: v} = m`) and decide on is a struct with no module. Give it a `defstruct` module, and move the functions that decide on it there.
 
 **Void in Elixir**: 5.3, 5.4, 5.5, 5.6, 5.7, 5.15, 5.18, 6.1, 6.2, 6.3, 7.1.
 
@@ -111,6 +112,8 @@ The closest living relative of Riel's model. Most heuristics apply literally.
 - **4.7** — a props object with fifteen fields.
 - Do **not** flag hooks-vs-classes; that's framework style, not OO design.
 
+**Records as plain objects**: an `interface`, a type alias or an object literal that several modules read field by field and decide on is a record whose behaviour lives elsewhere (**2.9**). In TypeScript, list the functions across modules that take that type, and use them as the rows of the 2.2 matrix. In JavaScript, with no type to name it, group the functions by the fields they read, as the Python scan does with keys.
+
 ---
 
 ## Python
@@ -130,6 +133,24 @@ Applies nearly literally; the conventions are weaker.
 - **5.12** — `isinstance` chains.
 - **6.1 / 6.3** — mixins and diamonds are common; MRO makes accidental multiple inheritance (6.3) a real and subtle defect.
 - **9.1** — ORM models (Django/SQLAlchemy) doubling as domain types.
+- **Records as dicts** — a record read from JSON and passed as a `dict` is a domain type with no name when several modules decide on its keys. The scan, for the 2.2 grouping by record:
+
+  ```python
+  import ast, collections, pathlib
+  readers = collections.defaultdict(set)  # key -> modules that read it
+  for path in pathlib.Path("<package>").rglob("*.py"):
+      for n in ast.walk(ast.parse(path.read_text())):
+          if isinstance(n, ast.Subscript) and isinstance(n.slice, ast.Constant) and isinstance(n.slice.value, str):
+              readers[n.slice.value].add(path.stem)
+          elif (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "get"
+                and n.args and isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str)):
+              readers[n.args[0].value].add(path.stem)
+  for key, mods in sorted(readers.items(), key=lambda kv: -len(kv[1])):
+      if len(mods) >= 3:
+          print(key, sorted(mods))
+  ```
+
+  Keys that the same modules read together are one record. Read the functions that decide on them: those are the methods of the missing type.
 - **The missing abstraction** — Python is where this axis matters most, and it runs both ways. A module of functions threading a `conn`, `session` or `cfg` through every signature is a class nobody wrote; a class holding `__init__` and one method is a function wearing a costume. Build the function × parameter matrix before concluding either, and treat `functools.partial` stacks and closures over the same captured variables as the same finding: a closure over N variables is an object with N fields and one method.
 
 ---

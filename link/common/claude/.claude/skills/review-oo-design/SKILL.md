@@ -1,6 +1,6 @@
 ---
 name: review-oo-design
-description: Review or propose the object-oriented design of an application or module against Arthur Riel's 61 design heuristics and the naming guideline: whether each abstraction is one key abstraction and is called what the domain calls it, whether data and the behaviour that uses it live together, how intelligence is distributed, whether god classes are forming, and whether each relationship should be containment, association, or inheritance. Builds a method×field cohesion matrix, a function×parameter matrix and a domain vocabulary diff as evidence, then reports findings that name a concrete cost, with a redesign proposal. Use when asked to review a class/type design, check whether type and method names match the domain's language, decide inheritance vs composition, check for god objects or anemic types, decide whether a module of free functions should be a type (or a one-method class should be a function), or design a new module's abstractions.
+description: Review or propose the object-oriented design of an application or module against Arthur Riel's 61 design heuristics and the naming guideline: whether each abstraction is one key abstraction and is called what the domain calls it, whether data and the behaviour that uses it live together, how intelligence is distributed, whether god classes are forming, and whether each relationship should be containment, association, or inheritance. Builds a method×field cohesion matrix, a function×parameter matrix and a domain vocabulary diff as evidence, then reports findings that name a concrete cost, with a redesign proposal. Use when asked to review a class/type design, check whether type and method names match the domain's language, decide inheritance vs composition, check for god objects or anemic types, decide whether a module of free functions should be a type (or a one-method class should be a function), or design a new module's abstractions. The stance is an object-oriented design with a rich domain model.
 ---
 
 # OO Design Review
@@ -10,6 +10,8 @@ Review or propose the object-oriented design of: $ARGUMENTS
 Graded against Arthur Riel's design heuristics (*Object-Oriented Design Heuristics*, Addison-Wesley 1996) and the repository's naming guideline. The catalogue lives in `~/.config/ai/guidelines/architecture/design/oo-design-heuristics.md` and the naming rules in `~/.config/ai/guidelines/naming.md`; read both in Phase 3, not before.
 
 **Riel's own framing governs this skill**: the heuristics "are not written as hard and fast rules; they are meant to serve as warning mechanisms which allow the flexibility of ignoring the heuristic as necessary." A triggered heuristic is a **prompt to look**, never a finding. The finding is what you find when you look.
+
+**The stance is a rich domain model.** This skill reviews toward an object-oriented design: each record of the domain is a type that holds its data and the rules over that data, the types ask each other for what they need through method calls, and the procedures around them do the I/O and the order of the work. A class needs meaningful data and operations, and a rule that holds no state stays a function. The skill does not ask for the stance. A design that departs from it on purpose, such as a functional core over plain records, needs a different review.
 
 ## What this skill is not
 
@@ -104,6 +106,8 @@ Reduce the names from 1.2 to a **glossary**: one row per distinct concept the co
 
 Then find the domain's own words. Wherever the business writes the thing down in its own language (a ticket, a spec, a corpus of rules, a form users fill in, a stakeholder's own message), that text is the reference vocabulary. Name the source in the report: a vocabulary check with no external source is your taste wearing a table.
 
+Take the richest written model of the domain that exists: a design document with a table of concepts, a glossary, decision records, or the design of another implementation of the same system. Look for one before you settle for less. A short glossary is a thin source: say so in the report, and mark the list *in the domain, not in the code* (2.6) as incomplete, because that list is the one that finds the missing types.
+
 ---
 
 ## Phase 2: Measure
@@ -139,6 +143,8 @@ Read it the same four ways, because a parameter list is a field set rebuilt at e
 - **The same columns in the same order across signatures** is the clump announcing itself.
 
 Record the matrix. Like 2.1 it goes in the report as evidence, and it is what stops a "leave it alone" verdict from being an assumption.
+
+**Read the records that travel as dicts or maps, too.** A record passed as a dict travels under a different parameter name in each function (`f`, `d`, `row`, `entry`), so the matrix above does not see that several functions read the same thing. Scan the keys that each module reads, such as `x["key"]` and `x.get("key")`, and group the functions by the record whose keys they read, not by the name of their parameter. A key set that three or more modules read is a type with no name, and the functions that decide on it are its methods. `oo-heuristics-by-language.md` gives the scan for each language. Record the key sets and their readers with the matrix.
 
 ### 2.3 Counts that trigger a look
 
@@ -236,6 +242,8 @@ Two rules that override any individual heuristic:
 
 **A violation with no cost is not a finding.** Before writing anything down, name the concrete friction it causes today: a change that must touch N files, a test that can't be written without a real connection, a rule duplicated in two places that has already drifted, a reader sent to the wrong file. "Violates 2.8" is not a cost.
 
+**The gap to the stance is a cost.** A domain record whose rules live in functions outside its type is a finding even when no copy has drifted yet: a reader looks for the rule beside its data, and finds it in another module. The same holds when the codebase declares a domain layer and a rule over a domain record sits in another layer; that is 2.9, data and behaviour apart. Name the record, the modules that hold its rules, and the type that should hold them. Moving whole modules between layers stays with `review-module-structure`.
+
 **Check both failure modes, not just one.** Nearly every heuristic here pushes toward *splitting*, so a review that only applies them produces the opposite defect. There are two:
 
 - **God class:** one type controls everything; peers are data bags. Fix: redistribute.
@@ -258,12 +266,12 @@ The catalogue cannot see this one, so read 2.2 for it. Each trigger below invert
 - **Closure or partial-application pyramids.** A closure over N variables is an object with N fields and one method. A second method over the same captures is a class written without the syntax.
 - **Scaffolding rebuilt in every test.** The same values constructed before each call is the missing constructor, showing up where it always shows up first.
 
-**This axis has two failure modes too, and over-objectification is the commoner one.** Say which direction each finding claims:
+**This axis has two failure modes too.** Say which direction each finding claims:
 
 - **Missing abstraction:** state and the rules over it are smeared across a module's signatures. Fix: introduce the type.
 - **Over-objectification:** a class holding a constructor and one method, a manager wrapping a single function, a type built to hold state the caller already had. Fix: it is a function. This is 3.9, and a review that only applies the triggers above manufactures it.
 
-Not a finding: a pure function of its arguments; a functional core that deliberately holds no state; a data class plus module functions, unless every one of those functions takes the data class as its first argument and little else, which is Feature Envy and moves the methods home rather than inventing a type; and anything `oo-heuristics-by-language.md` already exempts.
+Not a finding: a pure function of its arguments that decides on no domain record; module functions over a record that only read, write or render it, such as I/O and text; and anything `oo-heuristics-by-language.md` already exempts. Functions that decide on a domain record are its methods by the stance: move them onto the record's type, or give the record a type when it has none.
 
 ### Naming and concept
 
@@ -495,7 +503,7 @@ Then the four lists from 2.6, marking "aligned" against any that came back empty
 
 ## What NOT to flag
 
-- **Data-transfer, config, and wire types.** DTOs, request/response shapes, protobuf and JSON structs, event payloads, and config structs are *supposed* to be public data with no behaviour. 2.1, 2.9, 3.3, and 4.6 do not apply. Check what the type is for before flagging anemia.
+- **Data-transfer, config, and wire types.** DTOs, request/response shapes, protobuf and JSON structs, event payloads, and config structs are *supposed* to be public data with no behaviour. 2.1, 2.9, 3.3, and 4.6 do not apply. Check what the type is for before flagging anemia. A record that the code stores as JSON and decides on in several modules is a domain record stored as JSON, not a wire type.
 - **Void heuristics.** Chapter 5 and 6 in Go beyond embedding-as-is-a; 5.3 anywhere without `protected`; 8.1 where the language has no class variables. Say "void for this language" and move on.
 - **A `Manager`/`System`/`Driver` name with a cohesive type behind it.** The name is a prompt; a cohesive matrix rebuts it. Rename at most, and only if the repo's conventions support it.
 - **Small types.** Under a few hundred lines with one clear purpose, splitting is almost always a loss.

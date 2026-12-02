@@ -315,7 +315,7 @@ flowchart LR
 
 **Where it lives:** link/common/dot-local/bin/ · clerk_lib.py for what every command does the same way
 
-**When to change it:** A new command is a new clerk-<name> executable. Its first docstring line must read `clerk <name> — …`, and the dispatcher then lists it with no other change. The executable reads its arguments with `Parser`, calls a clerk_*.py module, prints the reply, and ends in `call_main(main)`. Put the work in the module, and raise `ClerkError` or `Refusal` there, never `die` or `emit`, so that another command can call the module and go on.
+**When to change it:** A new command is a new clerk-<name> executable. Its first docstring line must read `clerk <name> — …`, and the dispatcher then lists it with no other change. The executable reads its arguments with `Parser`, calls a clerk_*.py module, prints the reply, and ends in `call_main(main)`. Put the work in the module, and raise `ClerkError` or `Refusal` there, never `die` or `emit`, so that another command can call the module and go on. A new module needs a layer in `scripts/lint-clerk-layers.py`. That script fails when an import points up a layer, when a module ends the process, runs git itself or starts a command, and when a command does not end in `call_main(main)`. `task common:test` runs it, and so does CI.
 
 ## The types, and what each one owns
 

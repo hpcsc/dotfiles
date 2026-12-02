@@ -62,9 +62,10 @@ tasks:
       - go test ./...
 
   test:python:
-    desc: Static checks over every Python file in the repo
+    desc: Static checks over every Python file in the repo, and the layers of clerk
     cmds:
       - "{{.SCRIPT_DIR}}/lint-python.sh"
+      - "{{.SCRIPT_DIR}}/lint-clerk-layers.py"
 
   test:
     desc: Run every test suite

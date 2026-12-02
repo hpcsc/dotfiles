@@ -19,8 +19,7 @@ HERE = Path(__file__).resolve().parent
 CLERK = HERE / "clerk"
 VERSION = "0.5.0"
 
-# `clerk-lint` → "lint"; clerk-audit, a symlink to clerk-step, answers as "audit". The
-# prefix is the core's own: `clerk: <cmd>: <msg>`.
+# `clerk-lint` → "lint". The prefix is the core's own: `clerk: <cmd>: <msg>`.
 NAME = Path(sys.argv[0]).name
 if NAME.startswith("clerk-"):
     NAME = NAME[len("clerk-"):]

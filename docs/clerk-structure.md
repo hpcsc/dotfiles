@@ -79,7 +79,7 @@ sequenceDiagram
   end
 ```
 
-**Where it lives:** link/common/dot-local/bin/clerk-step (main, cmd_step) · clerk_ledger.py (build_ctx) · clerk_steps.py (evaluate, present) · method/implement/body.md, section "The loop"
+**Where it lives:** link/common/dot-local/bin/clerk-step (main) · clerk_ledger.py (build_ctx) · clerk_steps.py (current_step, evaluate, present) · method/implement/body.md, section "The loop"
 
 **When to change it:** To add a field to every reply, change `present` in clerk_steps.py. To change what a fresh call resolves first, change `build_ctx`.
 
@@ -224,37 +224,47 @@ The audit keeps its own file because it needs both halves at once. Its list of f
 
 ## Files, and which imports which
 
-There is one dispatcher, one executable for each command, and a set of modules beside them. A command that needs what another one knows imports it and does not run it. The repository's facts, the task record, the checks, the land logic, and the step table are all modules. Each import goes by path, so it works whether the tree is stowed or not.
+There is one dispatcher, one executable for each command, and a set of modules beside them. Each command holds only its arguments and its replies. It reads its arguments with the `Parser` of clerk_lib, calls a module, and prints what the module gives back. The work is in the modules. So a command that needs what another one knows imports the module and does not run the command. Each import goes by path, so it works whether the tree is stowed or not.
 
-That leaves git, the harness, and a few places where one command runs another as a program on purpose. The dispatcher runs the executables, and the step table runs `clerk <command> --help` to quote the usage of each command that a step names. Nothing calls back up the stack. A failure is therefore one stack trace, and not a reply parsed out of another command's stdout.
+A module never ends the process. When the work cannot go on, the module raises `ClerkError`. When the work refuses, the module raises `Refusal` with its reply. Each command file ends in `call_main(main)`, which prints the two in the same form for every command: the message of a `ClerkError` on stderr, and the reply of a `Refusal` as JSON, each with its exit code. Every git call goes through `git` in clerk_lib.
+
+Two places still run a program on purpose. The dispatcher runs the executables, and the step table runs `clerk <command> --help` to quote the usage of each command that a step names. Nothing calls back up the stack. A failure is therefore one stack trace, and not a reply parsed out of another command's stdout.
 
 ```mermaid
 flowchart LR
   subgraph D["dispatcher"]
     core["clerk<br/>runs clerk-&lt;name&gt;, logs the ones that are evidence,<br/>embeds the next step in four replies"]
   end
-  subgraph P["commands: clerk-&lt;name&gt;"]
+  subgraph P["commands: clerk-&lt;name&gt;, arguments and replies"]
     step["clerk-step"]
-    audit["clerk-audit<br/>Runner"]
+    audit["clerk-audit"]
     mech["prepare · status · finish · receipt<br/>isolate · verify · land"]
-    others["stats · lint · guidelines · learn<br/>fixup · story · watch"]
+    others["stats · lint · guidelines · learn · fixup<br/>story · feature · watch · design · mutants"]
   end
-  subgraph S["shared modules: clerk_*.py"]
-    lib["clerk_lib<br/>die, emit, git, parse, plugin_bin"]
+  subgraph S["modules: clerk_*.py, the work"]
+    lib["clerk_lib<br/>call_main, ClerkError, Refusal, Parser, git"]
     repo["clerk_repo<br/>Repo, the facts prepare assembles, the event log"]
+    settings["clerk_settings<br/>languages, test commands, run flags"]
     tasks["clerk_tasks<br/>the task record: status, next task, finish, receipt"]
     verify["clerk_verify<br/>the mechanical checks"]
     landm["clerk_land<br/>isolate, the land checks, landing"]
     ledger["clerk_ledger<br/>Run, Ctx, build_ctx, event readers"]
     claim["clerk_claim<br/>Claim: a statement that holds at one code tree"]
     auditm["clerk_audit<br/>Audit: rounds, decisions, acceptance; the refute rule"]
+    roundm["clerk_audit_round<br/>the phases of one round, its summaries"]
+    runnerm["clerk_audit_runner<br/>Runner: the process that drives a round"]
     surv["clerk_survivors<br/>Survivors: the mutants that no test kills, and the accepts"]
+    mutation["clerk_mutation<br/>a run of the mutants tool, kept for the run"]
     mutm["clerk_mutants<br/>runs the mutants tool, and reads the changed lines"]
     lintm["clerk_lint<br/>the convention rules over the changed lines"]
     storym["clerk_story<br/>the state of each deliverable and story"]
+    stackm["clerk_stack<br/>the stack of a story, and its PRs"]
+    featm["clerk_feature<br/>a feature: its goals and stories"]
+    others_m["clerk_learn · clerk_fixup · clerk_guidelines<br/>clerk_progress"]
     planm["clerk_planned_design<br/>PlannedDesign: the design a run binds, its notes; the design rules"]
+    dchm["clerk_design_changes<br/>the built design against the planned one"]
     designm["clerk_design<br/>reads the built design, compares, draws"]
-    steps["clerk_steps<br/>the row table, instructions"]
+    steps["clerk_steps<br/>the row table, instructions, start and status of a run"]
     method["clerk_method<br/>variant and include renderer"]
     panel["clerk_audit_panel<br/>lenses, remits, refuters"]
     harness["clerk_harness<br/>spawn claude -p or opencode"]
@@ -264,16 +274,14 @@ flowchart LR
   core -->|"runs, as a process"| P
   core -.->|"next step, in-process"| steps
   step --> steps --> ledger --> repo --> lib
+  repo --> settings
   ledger --> claim
   repo --> claim
   steps --> auditm --> claim
   tasks --> surv --> mutm
   tasks --> planm --> designm
   tasks --> lintm
-  others --> lintm
-  others --> storym
   steps --> planm
-  audit --> surv
   steps --> method
   steps --> tasks
   steps --> verify
@@ -281,14 +289,23 @@ flowchart LR
   mech --> tasks
   mech --> verify
   mech --> landm --> repo
-  audit --> auditm
-  audit --> panel
-  audit --> render
-  audit --> st
-  audit --> steps
-  audit --> harness
+  audit --> roundm
+  audit --> runnerm --> roundm
+  roundm --> auditm
+  roundm --> panel
+  roundm --> st
+  roundm --> steps
+  runnerm --> render
+  runnerm -.-> harness
+  others --> lintm
+  others --> storym
+  others --> stackm --> storym
+  others --> featm --> storym
+  others --> others_m
+  others --> mutation --> surv
+  others --> dchm --> planm
+  dchm --> tasks
   others --> lib
-  others -.->|"facts(), in-process"| repo
   classDef clerk fill:#D8E6E0,stroke:#2F5D50,stroke-width:1.5px,color:#132520
   classDef you fill:#F2DFD3,stroke:#A8501E,stroke-width:1.5px,color:#3A1A08
   classDef plain fill:#EEF0EC,stroke:#5C645F,stroke-width:1px,color:#1B1F1D
@@ -298,7 +315,7 @@ flowchart LR
 
 **Where it lives:** link/common/dot-local/bin/ · clerk_lib.py for what every command does the same way
 
-**When to change it:** A new command is a new clerk-<name> executable. Its first docstring line must read `clerk <name> — …`, and the dispatcher then lists it with no other change. Put the logic in a clerk_*.py module. Keep the executable to its arguments, so another command can import the logic and does not have to run it.
+**When to change it:** A new command is a new clerk-<name> executable. Its first docstring line must read `clerk <name> — …`, and the dispatcher then lists it with no other change. The executable reads its arguments with `Parser`, calls a clerk_*.py module, prints the reply, and ends in `call_main(main)`. Put the work in the module, and raise `ClerkError` or `Refusal` there, never `die` or `emit`, so that another command can call the module and go on.
 
 ## The types, and what each one owns
 
@@ -404,7 +421,7 @@ classDiagram
 
 **`Ctx`** (clerk_ledger) is what one call resolved: the facts from `prepare`, and the run this tree belongs to. `clerk step` passes it to the rows, so each row gets its answers and does not fetch them.
 
-**`Runner`** (clerk-audit) is the process that walks the phases of one audit round. It writes its own record as it goes, so a round that starts again knows what finished before.
+**`Runner`** (clerk_audit_runner) is the process that walks the phases of one audit round. It writes its own record as it goes, so a round that starts again knows what finished before.
 
 **`Out`** and **`Progress`** (clerk_render) are the two halves of how clerk shows a run. `Progress` is one thing that happened, and it holds its numbers as numbers. `Out` draws the line and writes the record. Three readers need this: the person who watches, the status line, and `clerk watch`. Only the first needs the line.
 
@@ -416,7 +433,7 @@ classDiagram
 
 **Progress travels as a record and not as a line.** A later reader needs a cost, a duration, and the name of the agent. Each of those is a field on `Progress`. Never match one back out of the drawn text. clerk rounds that text to the cent, so a turn that costs less than one cent adds nothing to the total. An error message that holds a `$` also reads as a cost.
 
-**Where it lives:** clerk_repo.py: Repo · clerk_ledger.py: Run, Ctx · clerk_claim.py: Claim · clerk_audit.py: Audit · clerk_survivors.py: Survivors · clerk_planned_design.py: PlannedDesign · clerk-audit: Runner · clerk_render.py: Out, Progress
+**Where it lives:** clerk_repo.py: Repo · clerk_ledger.py: Run, Ctx · clerk_claim.py: Claim · clerk_audit.py: Audit · clerk_survivors.py: Survivors · clerk_planned_design.py: PlannedDesign · clerk_audit_runner.py: Runner · clerk_render.py: Out, Progress
 
 **When to change it:** Record a new claim with `Run.record_claim`, and judge it with `Claim.holds_at`. Do not compare a code tree by hand. Add a new fact about the checkout as a `Repo` member. Do not add a plain function that runs git, because `Repo` must be the only thing here that asks git about the repository. Add a new `Progress` kind for anything a walk must report. `clerk watch` then reads it and needs no new prefix.
 
@@ -481,7 +498,7 @@ stateDiagram-v2
   end note
 ```
 
-**Where it lives:** clerk_audit.py: Audit, tally, earns_another · clerk-audit: audit_next, audit_record, audit_run, Runner, audit_launch, relay, audit_wait, audit_stop · clerk_audit_panel.py: LANG, remit_for, build_panel, refute_jobs · clerk_harness.py: run_job, run_batch · method/audit-implement/prompts/ and schemas.json
+**Where it lives:** clerk_audit.py: Audit, tally, earns_another · clerk_audit_round.py: begin_round, next_phase, record_phase, close_round · clerk_audit_runner.py: Runner, drive, launch, relay, wait, stop · clerk_audit_panel.py: LANG, remit_for, build_panel, refute_jobs · clerk_harness.py: run_job, run_batch · method/audit-implement/prompts/ and schemas.json
 
 **When to change it:** Change a rule of the rounds, the decisions or the acceptance in `Audit`, and the refute rule in `tally`. Change what a lens gets, or how many refuters a claim gets, in clerk_audit_panel.py. That change reaches both harnesses at once. Change how clerk starts an agent in `_argv` and `_envelope` in clerk_harness.py, and nowhere else.
 

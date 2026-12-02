@@ -201,14 +201,14 @@ def worktree_for(branch, worktrees):
     return None
 
 
-def take_verb(argv, verbs, spec=None):
+def take_verb(argv, verbs, value_flags=()):
     """(verb, argv-without-it). An operation is a verb, the way `clerk audit round` and
     `clerk step done` spell theirs; flags are for what modifies one. The verb may sit
     either side of a modifier, because which order a caller has to remember is one more
     rule than a command needs — so a token is only the verb when it is not the value of a
     flag that takes one. Returns (None, argv) when no verb is present, and dies naming
     them when the leading token is a word that is not one."""
-    takes_value = {k for k, v in (spec or {}).items() if v in ("value", "list")}
+    takes_value = set(value_flags)
     for i, a in enumerate(argv):
         if a in verbs and not (i and argv[i - 1] in takes_value):
             return a, list(argv[:i]) + list(argv[i + 1:])
@@ -216,36 +216,3 @@ def take_verb(argv, verbs, spec=None):
         if not a.startswith("-") and not (i and argv[i - 1] in takes_value):
             die(f"unknown verb '{a}' — expected one of {', '.join(verbs)}")
     return None, list(argv)
-
-
-def parse(argv, spec):
-    """Tiny flag parser: spec maps --flag to 'bool' | 'value' | 'list'. Returns the
-    options and the positional rest; an unknown --flag dies as `clerk <name>`."""
-    opts = {k: ([] if t == "list" else (False if t == "bool" else None)) for k, t in spec.items()}
-    rest = []
-    i = 0
-    while i < len(argv):
-        a = argv[i]
-        if a.startswith("--") and "=" in a and a.split("=", 1)[0] in spec and spec[a.split("=", 1)[0]] != "bool":
-            # --flag=value, the spelling every other clerk command takes as well.
-            a, v = a.split("=", 1)
-            argv = argv[:i] + [a, v] + argv[i + 1:]
-        if a in spec:
-            t = spec[a]
-            if t == "bool":
-                opts[a] = True
-                i += 1
-            else:
-                if i + 1 >= len(argv):
-                    die(f"{a} needs a value")
-                if t == "list":
-                    opts[a].append(argv[i + 1])
-                else:
-                    opts[a] = argv[i + 1]
-                i += 2
-        elif a.startswith("--") and a not in spec:
-            die(f"unknown argument '{a}'")
-        else:
-            rest.append(a)
-            i += 1
-    return opts, rest

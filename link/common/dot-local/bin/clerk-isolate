@@ -17,19 +17,25 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import call_main, die, emit, parse, usage_if_asked  # noqa: E402
+from clerk_lib import Parser, call_main, die, emit, usage_if_asked  # noqa: E402
 from clerk_land import isolate  # noqa: E402
 
 
 def main(argv):
     usage_if_asked(argv, __doc__)
-    o, rest = parse(argv, {"--worktree": "bool", "--in-place": "bool", "--base": "value"})
+    ap = Parser()
+    ap.add_argument("--worktree", action="store_true")
+    ap.add_argument("--in-place", action="store_true")
+    ap.add_argument("--base")
+    ap.add_argument("rest", nargs="*")
+    o = ap.parse_args(argv)
+    rest = o.rest
     if len(rest) > 1:
         die(f"one name, not two ('{rest[0]}' and '{rest[1]}')")
-    if o["--worktree"] and o["--in-place"]:
+    if o.worktree and o.in_place:
         die("--worktree and --in-place ask for different things; pass one")
-    mode = True if o["--in-place"] else (False if o["--worktree"] else None)
-    emit(isolate(rest[0] if rest else None, mode, o["--base"]))
+    mode = True if o.in_place else (False if o.worktree else None)
+    emit(isolate(rest[0] if rest else None, mode, o.base))
 
 
 if __name__ == "__main__":

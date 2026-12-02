@@ -22,16 +22,20 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import call_main, die, emit, parse, usage_if_asked  # noqa: E402
+from clerk_lib import Parser, call_main, die, emit, usage_if_asked  # noqa: E402
 from clerk_verify import verify  # noqa: E402
 
 
 def main(argv):
     usage_if_asked(argv, __doc__)
-    o, rest = parse(argv, {"--tasks-file": "value"})
+    ap = Parser()
+    ap.add_argument("--tasks-file")
+    ap.add_argument("rest", nargs="*")
+    o = ap.parse_args(argv)
+    rest = o.rest
     if rest:
         die(f"unknown argument '{rest[0]}'")
-    out = verify(o["--tasks-file"])
+    out = verify(o.tasks_file)
     emit(out, 0 if out["clean"] else 1)
 
 

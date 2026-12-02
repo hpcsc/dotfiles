@@ -26,7 +26,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import call_main, emit  # noqa: E402
+from clerk_lib import Parser, call_main, emit  # noqa: E402
 from clerk_progress import find_log, parse, read_records  # noqa: E402
 
 DIM, BOLD, RESET = "\033[2m", "\033[1m", "\033[0m"
@@ -70,16 +70,19 @@ def render(groups, tail, started, path, width):
 
 
 def main(argv):
-    once = "--once" in argv
-    as_json = "--json" in argv
-    rest = [a for a in argv if not a.startswith("-")]
-    if "-h" in argv or "--help" in argv:
+    ap = Parser()
+    ap.add_argument("--once", action="store_true")
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("log", nargs="?")
+    args = ap.parse_args(argv)
+    once, as_json = args.once, args.json
+    if args.help:
         print("clerk watch — a run's progress, redrawn as it arrives.\n\n"
               "USAGE\n  clerk watch [<progress.log>] [--once] [--json]\n\n"
               "--once renders the current state and exits. --json reports it as data\n"
               "instead of a screen.")
         return
-    path = find_log(rest[0] if rest else None)
+    path = find_log(args.log)
     # When the log was opened, not when it was last written to: mtime is the last line,
     # which would report a round that has been running for four minutes as new.
     st = os.stat(path)

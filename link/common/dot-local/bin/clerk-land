@@ -16,20 +16,28 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import call_main, die, emit, parse, usage_if_asked  # noqa: E402
+from clerk_lib import Parser, call_main, die, emit, usage_if_asked  # noqa: E402
 from clerk_land import land  # noqa: E402
 
 
 def main(argv):
     usage_if_asked(argv, __doc__)
-    o, rest = parse(argv, {"--integrate": "bool", "--no-integrate": "bool", "--audit-accepted": "bool",
-                                   "--feature-name": "value", "--tasks-file": "value", "--check": "bool"})
+    ap = Parser()
+    ap.add_argument("--integrate", action="store_true")
+    ap.add_argument("--no-integrate", action="store_true")
+    ap.add_argument("--audit-accepted", action="store_true")
+    ap.add_argument("--feature-name")
+    ap.add_argument("--tasks-file")
+    ap.add_argument("--check", action="store_true")
+    ap.add_argument("rest", nargs="*")
+    o = ap.parse_args(argv)
+    rest = o.rest
     if rest:
         die(f"unknown argument '{rest[0]}'")
     # Unset stays distinguishable from "asked for off", or the repo default would overrule
     # a caller who typed --no-integrate.
-    integrate = True if o["--integrate"] else (False if o["--no-integrate"] else None)
-    emit(land(integrate, o["--audit-accepted"], o["--feature-name"], o["--tasks-file"], o["--check"]))
+    integrate = True if o.integrate else (False if o.no_integrate else None)
+    emit(land(integrate, o.audit_accepted, o.feature_name, o.tasks_file, o.check))
 
 
 if __name__ == "__main__":

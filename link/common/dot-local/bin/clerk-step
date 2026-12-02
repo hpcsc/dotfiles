@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import call_main, die, emit, parse, take_verb  # noqa: E402
+from clerk_lib import Parser, call_main, die, emit, take_verb  # noqa: E402
 from clerk_ledger import CALLERS, build_ctx, now  # noqa: E402
 from clerk_planned_design import PlannedDesign  # noqa: E402
 from clerk_steps import (bind_breakdown, current_step, next_step, remove_run, start_run,  # noqa: E402
@@ -24,23 +24,35 @@ from clerk_steps import (bind_breakdown, current_step, next_step, remove_run, st
 
 
 def done_ground(ctx, argv):
-    o, _ = parse(argv, {"--caller": "value", "--dom": "bool", "--state": "bool"})
-    if o["--caller"] not in CALLERS:
+    ap = Parser()
+    ap.add_argument("--caller")
+    ap.add_argument("--dom", action="store_true")
+    ap.add_argument("--state", action="store_true")
+    ap.add_argument("rest", nargs="*")
+    o = ap.parse_args(argv)
+    if o.caller not in CALLERS:
         die(f"--caller must be one of {', '.join(CALLERS)}")
-    ctx.run.mark("ground", {"caller": o["--caller"], "dom": o["--dom"], "state": o["--state"],
+    ctx.run.mark("ground", {"caller": o.caller, "dom": o.dom, "state": o.state,
                             "at": now(), "code_tree": ctx.head_ct})
-    return {"done": "ground", "caller": o["--caller"]}
+    return {"done": "ground", "caller": o.caller}
 
 
 def done_decompose(ctx, argv):
-    o, _ = parse(argv, {"--tasks-file": "value", "--approved": "bool"})
-    if not o["--tasks-file"]:
+    ap = Parser()
+    ap.add_argument("--tasks-file")
+    ap.add_argument("--approved", action="store_true")
+    ap.add_argument("rest", nargs="*")
+    o = ap.parse_args(argv)
+    if not o.tasks_file:
         die("--done decompose needs --tasks-file <tasks/<story>.md>")
-    return bind_breakdown(ctx, o["--tasks-file"], bool(o["--approved"]))
+    return bind_breakdown(ctx, o.tasks_file, bool(o.approved))
 
 
 def done_pause(ctx, argv):
-    _, rest = parse(argv, {})
+    ap = Parser()
+    ap.add_argument("rest", nargs="*")
+    o = ap.parse_args(argv)
+    rest = o.rest
     if len(rest) != 1 or not rest[0].isdigit():
         die("--done pause <n>")
     taken = ctx.run.done.get("pause") or {}
@@ -50,22 +62,30 @@ def done_pause(ctx, argv):
 
 
 def done_design_check(ctx, argv):
-    o, rest = parse(argv, {"--fixed": "bool"})
+    ap = Parser()
+    ap.add_argument("--fixed", action="store_true")
+    ap.add_argument("rest", nargs="*")
+    o = ap.parse_args(argv)
+    rest = o.rest
     if len(rest) != 1:
         die("clerk step done design-check <id> [--fixed]")
     planned_design = PlannedDesign(ctx.run.dir)
-    if planned_design.confirm(rest[0], bool(o["--fixed"]), ctx.head_ct, now()) is None:
+    if planned_design.confirm(rest[0], bool(o.fixed), ctx.head_ct, now()) is None:
         die(f"no design change {rest[0]} in this run", 1)
     planned_design.save()
-    return {"done": "design-check", "id": rest[0], "fixed": bool(o["--fixed"])}
+    return {"done": "design-check", "id": rest[0], "fixed": bool(o.fixed)}
 
 
 def done_match_request(ctx, argv):
     """The reading closes on the test that guards the request's headline: one run closed
     this step in one call with nothing read, and its headline criterion had no test that
     failed when it was broken."""
-    o, _ = parse(argv, {"--guarded-by": "value", "--no-guard": "value"})
-    guard, no_guard = (o["--guarded-by"] or "").strip(), (o["--no-guard"] or "").strip()
+    ap = Parser()
+    ap.add_argument("--guarded-by")
+    ap.add_argument("--no-guard")
+    ap.add_argument("rest", nargs="*")
+    o = ap.parse_args(argv)
+    guard, no_guard = (o.guarded_by or "").strip(), (o.no_guard or "").strip()
     if bool(guard) == bool(no_guard):
         die('match-request needs one of --guarded-by "<the test that failed when you broke the '
             'headline criterion>" and --no-guard "<why the request states no behaviour that a test can hold>"')
@@ -79,9 +99,12 @@ def done_verify_run(ctx, argv):
 
 
 def done_learn(ctx, argv):
-    o, _ = parse(argv, {"--none": "bool"})
-    ctx.run.mark("learn", {"none": o["--none"], "at": now()})
-    return {"done": "learn", "none": o["--none"]}
+    ap = Parser()
+    ap.add_argument("--none", action="store_true")
+    ap.add_argument("rest", nargs="*")
+    o = ap.parse_args(argv)
+    ctx.run.mark("learn", {"none": o.none, "at": now()})
+    return {"done": "learn", "none": o.none}
 
 
 # The steps whose completion is a judgment: recorded with `--done`, never derived.
@@ -103,8 +126,7 @@ def cmd_done(ctx, step_id, argv):
 
 # `--full`, `--run` and `--harness` modify whatever is being asked; the verbs are
 # positional, the way `clerk audit` and `clerk story` spell theirs.
-STEP_SPEC = {"--request": "value", "--run": "value", "--harness": "value", "--full": "bool",
-             "-h": "bool", "--help": "bool"}
+STEP_VALUE_FLAGS = ("--request", "--run", "--harness")
 VERBS = ("start", "done", "status", "rm")
 
 USAGE = """\
@@ -121,7 +143,7 @@ USAGE
 
 def main(argv):
     """Every branch ends in emit(), which prints and exits; nothing falls through."""
-    verb, rest_argv = take_verb(argv, VERBS, STEP_SPEC)
+    verb, rest_argv = take_verb(argv, VERBS, STEP_VALUE_FLAGS)
 
     if verb == "done":
         # The step's own flags are its business, not step's. Only the two that name which
@@ -138,8 +160,15 @@ def main(argv):
             die(f"clerk step done <step> — one of {', '.join(DONE)}")
         emit(cmd_done(build_ctx(mine.get("--run"), mine.get("--harness")), tail[0], tail[1:]))
 
-    o, rest = parse(rest_argv, STEP_SPEC)
-    if o["-h"] or o["--help"]:
+    ap = Parser()
+    ap.add_argument("--request")
+    ap.add_argument("--run")
+    ap.add_argument("--harness")
+    ap.add_argument("--full", action="store_true")
+    ap.add_argument("rest", nargs="*")
+    o = ap.parse_args(rest_argv)
+    rest = o.rest
+    if o.help:
         print(__doc__.strip().splitlines()[0])
         print("\n" + USAGE)
         sys.exit(0)
@@ -147,14 +176,14 @@ def main(argv):
     if verb == "start":
         if not rest:
             die('clerk step start <slug> --request "<the request, verbatim>"')
-        emit(start_run(rest[0], o["--request"], o["--harness"]))
+        emit(start_run(rest[0], o.request, o.harness))
     if verb == "rm":
         if not rest:
             die("clerk step rm <slug>")
         emit(remove_run(rest[0]))
     if rest:
         die(f"unexpected argument '{rest[0]}'")
-    ctx = build_ctx(o["--run"], o["--harness"], read_only=(verb == "status"), full=bool(o["--full"]))
+    ctx = build_ctx(o.run, o.harness, read_only=(verb == "status"), full=bool(o.full))
     if verb == "status":
         emit(step_status(ctx))
     emit(current_step(ctx))

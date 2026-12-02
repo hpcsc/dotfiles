@@ -38,7 +38,7 @@ VERBS = ("mark", "replay")
 
 
 def main(argv):
-    verb, rest = take_verb(argv, VERBS, {"--base": "value", "--onto": "value"})
+    verb, rest = take_verb(argv, VERBS, ("--base", "--onto"))
     ap = Parser()
     ap.add_argument("--base")
     ap.add_argument("--onto", help="name the target commit yourself when several are plausible")

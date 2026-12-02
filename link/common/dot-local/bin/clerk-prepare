@@ -13,16 +13,20 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import VERSION, call_main, die, emit, parse, usage_if_asked  # noqa: E402
+from clerk_lib import Parser, VERSION, call_main, die, emit, usage_if_asked  # noqa: E402
 from clerk_repo import prepare  # noqa: E402
 
 
 def main(argv):
     usage_if_asked(argv, __doc__, "    clerk prepare [--request \"<the request, verbatim>\"]")
-    o, rest = parse(argv, {"--request": "value"})
+    ap = Parser()
+    ap.add_argument("--request")
+    ap.add_argument("rest", nargs="*")
+    o = ap.parse_args(argv)
+    rest = o.rest
     if rest:
         die(f"unknown argument '{rest[0]}'")
-    facts = prepare(request=o["--request"])
+    facts = prepare(request=o.request)
     facts["version"] = VERSION
     emit(facts)
 

@@ -39,9 +39,8 @@ from clerk_lib import Parser, call_main, die, emit, take_verb  # noqa: E402
 from clerk_learn import TYPES, add, drop, existing_titles, in_repo_history, index, matching, resolve_path, show  # noqa: E402
 
 VERBS = ("add", "list", "index", "show", "drop")
-VALUE_FLAGS = {"--type": "value", "--title": "value", "--learning": "value",
-               "--apply-when": "value", "--task": "value", "--feature": "value", "--path": "value",
-               "--match": "value"}
+VALUE_FLAGS = ("--type", "--title", "--learning", "--apply-when", "--task", "--feature", "--path",
+               "--match")
 
 
 def main(argv):

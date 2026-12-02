@@ -42,15 +42,12 @@ import clerk_design  # noqa: E402
 from clerk_design_changes import (built, changes_view, corrections, default_base, design_check_prompt,  # noqa: E402
                                   open_task, planned_view, run_dir)
 from clerk_planned_design import PlannedDesign  # noqa: E402
-from clerk_lib import call_main, die, emit, parse, take_verb, usage_if_asked  # noqa: E402
+from clerk_lib import Parser, call_main, die, emit, take_verb, usage_if_asked  # noqa: E402
 from clerk_repo import now, repo  # noqa: E402
 
 VERBS = ("show", "note", "words", "prompt", "corrections")
-SHOW_SPEC = {"--built": "bool", "--planned": "bool", "--changes": "bool", "--base": "value",
-             "--head": "value", "--out": "value", "--json": "bool"}
-NOTE_SPEC = {"--affects": "value"}
-WORDS_SPEC = {"--file": "value"}
-CORRECTIONS_SPEC = {"--run": "value", "--head": "value"}
+# The flags of every verb that take a value, so that a value is never read as the verb.
+VALUE_FLAGS = ("--base", "--head", "--out", "--affects", "--file", "--run")
 
 
 def write_view(view, out):
@@ -62,28 +59,42 @@ def write_view(view, out):
 
 
 def cmd_show(argv):
-    o, rest = parse(argv, SHOW_SPEC)
+    ap = Parser()
+    ap.add_argument("--built", action="store_true")
+    ap.add_argument("--planned", action="store_true")
+    ap.add_argument("--changes", action="store_true")
+    ap.add_argument("--base")
+    ap.add_argument("--head")
+    ap.add_argument("--out")
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("rest", nargs="*")
+    o = ap.parse_args(argv)
+    rest = o.rest
     r = repo()
     if not r.work_tree:
         die("not a git repository")
-    if o["--planned"]:
-        write_view(planned_view(r, rest[0] if rest else None), o["--out"])
+    if o.planned:
+        write_view(planned_view(r, rest[0] if rest else None), o.out)
     if rest:
         die(f"unexpected argument '{rest[0]}'")
-    if o["--changes"]:
-        write_view(changes_view(r), o["--out"])
-    base = o["--base"] or default_base(r)
-    head = o["--head"]
+    if o.changes:
+        write_view(changes_view(r), o.out)
+    base = o.base or default_base(r)
+    head = o.head
     design = built(r, base, head, with_uses=head is None)
-    if o["--json"]:
+    if o.json:
         emit(design)
     title = f"Built design: {head or r.current_branch or 'working tree'}"
     view = clerk_design.render_built(design, title=title)
-    write_view(view, o["--out"])
+    write_view(view, o.out)
 
 
 def cmd_note(argv):
-    o, rest = parse(argv, NOTE_SPEC)
+    ap = Parser()
+    ap.add_argument("--affects")
+    ap.add_argument("rest", nargs="*")
+    o = ap.parse_args(argv)
+    rest = o.rest
     if len(rest) != 2 or not rest[1].strip():
         die('clerk design note <name> "<reason>" — the reason is the point of the note')
     r = repo()
@@ -91,7 +102,7 @@ def cmd_note(argv):
     if not ld:
         die("no run is open on this branch — a design change is recorded against a run")
     affects = []
-    for part in (o["--affects"] or "").split(","):
+    for part in (o.affects or "").split(","):
         if part.strip():
             if not part.strip().isdigit():
                 die(f"--affects takes task numbers, not '{part.strip()}'")
@@ -103,12 +114,16 @@ def cmd_note(argv):
 
 
 def cmd_words(argv):
-    o, rest = parse(argv, WORDS_SPEC)
-    if rest or not o["--file"]:
+    ap = Parser()
+    ap.add_argument("--file")
+    ap.add_argument("rest", nargs="*")
+    o = ap.parse_args(argv)
+    rest = o.rest
+    if rest or not o.file:
         die("clerk design words --file <file>")
-    text = Path(o["--file"]).read_text() if Path(o["--file"]).is_file() else None
+    text = Path(o.file).read_text() if Path(o.file).is_file() else None
     if not text or not text.strip():
-        die(f"no words table in {o['--file']}", 1)
+        die(f"no words table in {o.file}", 1)
     r = repo()
     ld = run_dir(r)
     if not ld:
@@ -120,7 +135,10 @@ def cmd_words(argv):
 
 
 def cmd_prompt(argv):
-    _, rest = parse(argv, {})
+    ap = Parser()
+    ap.add_argument("rest", nargs="*")
+    o = ap.parse_args(argv)
+    rest = o.rest
     if len(rest) != 1:
         die("clerk design prompt <id>")
     sys.stdout.write(design_check_prompt(repo(), rest[0]) + "\n")
@@ -128,15 +146,20 @@ def cmd_prompt(argv):
 
 
 def cmd_corrections(argv):
-    o, rest = parse(argv, CORRECTIONS_SPEC)
+    ap = Parser()
+    ap.add_argument("--run")
+    ap.add_argument("--head")
+    ap.add_argument("rest", nargs="*")
+    o = ap.parse_args(argv)
+    rest = o.rest
     if rest:
         die(f"unexpected argument '{rest[0]}'")
-    return corrections(repo(), o["--run"], o["--head"])
+    return corrections(repo(), o.run, o.head)
 
 
 def main(argv):
     usage_if_asked(argv, __doc__)
-    verb, rest = take_verb(argv, VERBS, {**SHOW_SPEC, **NOTE_SPEC, **WORDS_SPEC, **CORRECTIONS_SPEC})
+    verb, rest = take_verb(argv, VERBS, VALUE_FLAGS)
     if verb is None:
         die("clerk design <verb> — one of " + ", ".join(VERBS))
     if verb == "show":

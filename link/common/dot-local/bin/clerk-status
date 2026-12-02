@@ -11,16 +11,21 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import call_main, die, emit, parse, usage_if_asked  # noqa: E402
+from clerk_lib import Parser, call_main, die, emit, usage_if_asked  # noqa: E402
 from clerk_tasks import cmd_status  # noqa: E402
 
 
 def main(argv):
     usage_if_asked(argv, __doc__, "    clerk status [--tasks-file <f>] [--all]")
-    o, rest = parse(argv, {"--tasks-file": "value", "--all": "bool"})
+    ap = Parser()
+    ap.add_argument("--tasks-file")
+    ap.add_argument("--all", action="store_true")
+    ap.add_argument("rest", nargs="*")
+    o = ap.parse_args(argv)
+    rest = o.rest
     if rest:
         die(f"unknown argument '{rest[0]}'")
-    emit(cmd_status(o))
+    emit(cmd_status(o.tasks_file, o.all))
 
 
 if __name__ == "__main__":

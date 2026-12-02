@@ -12,12 +12,13 @@ the ledger entries the step table reads; `status` says whether a round is in fli
 whether its runner is still alive.
 """
 
+import argparse
 import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import ClerkError, Refusal, call_main, die, emit, parse  # noqa: E402
+from clerk_lib import ClerkError, Parser, Refusal, call_main, die, emit  # noqa: E402
 from clerk_audit import Audit, earns_another  # noqa: E402
 import clerk_audit_panel as panel  # noqa: E402
 from clerk_audit_round import (accept, adhoc_ledger, audit_summary, begin_round, close_round, decide,  # noqa: E402
@@ -28,7 +29,7 @@ from clerk_steps import next_step  # noqa: E402
 
 
 def audit_decide(ctx, audit, o):
-    fid, plan, chosen = o["--finding"], (o["--plan"] or "").strip(), (o["--chosen"] or "").strip()
+    fid, plan, chosen = o.finding, (o.plan or "").strip(), (o.chosen or "").strip()
     if not fid or not plan or not chosen:
         die('decide needs --finding <id> --plan "<what the plan chose>" --chosen "<what the code does now>"')
     entry = decide(ctx, audit, fid, plan, chosen)
@@ -42,11 +43,11 @@ def audit_status(ctx, audit, o):
 
 
 def audit_round(ctx, audit, o):
-    if not o["--report"]:
+    if not o.report:
         die("round needs --report <findings.json> (or - for stdin)")
-    if o["--replan"] and not o["--replan"].isdigit():
+    if o.replan and not o.replan.isdigit():
         die("--replan needs a number")
-    entry, again = close_round(ctx, audit, o["--report"], int(o["--replan"]) if o["--replan"] else None)
+    entry, again = close_round(ctx, audit, o.report, int(o.replan) if o.replan else None)
     earning = earns_another(entry.get("findings_list"))
     out = {"recorded": True, "round": entry, "rounds_planned": audit.rounds_planned,
            "another_round": {"earned": bool(earning), "by": [f.get("id") for f in earning]},
@@ -59,11 +60,11 @@ def audit_round(ctx, audit, o):
 
 
 def audit_accept(ctx, audit, o):
-    claim = accept(ctx, audit, o["--early"])
+    claim = accept(ctx, audit, o.early)
     summary = audit_summary(audit, claim.at)
-    if o["--early"]:
-        summary += f"\nreason: {o['--early']}"
-    return {"accepted": True, "rounds": len(audit.rounds), "early": o["--early"], "summary": summary,
+    if o.early:
+        summary += f"\nreason: {o.early}"
+    return {"accepted": True, "rounds": len(audit.rounds), "early": o.early, "summary": summary,
             "next": next_step(ctx)}
 
 
@@ -102,16 +103,16 @@ def option_precedents(given):
 
 
 def audit_begin(ctx, audit, o):
-    recheck = parse_recheck(o["--recheck"])
-    precedents = option_precedents(o["--precedent"] or [])
-    if o["--rounds"] and not o["--rounds"].isdigit():
+    recheck = parse_recheck(o.recheck)
+    precedents = option_precedents(o.precedent or [])
+    if o.rounds and not o.rounds.isdigit():
         die("--rounds needs a number")
-    return begin_round(ctx, audit, target=o["--target"], base=o["--base"], brief=o["--brief"],
-                       request=o["--request"], depth=o["--depth"], fixed_files=o["--fixed-file"],
-                       lenses=o["--lens"], recheck=recheck, another=o["--another"],
-                       test_commands=json.loads(o["--test-commands"]) if o["--test-commands"] else None,
-                       precedents=precedents, restart=bool(o["--restart"]),
-                       rounds=int(o["--rounds"]) if o["--rounds"] else None)
+    return begin_round(ctx, audit, target=o.target, base=o.base, brief=o.brief,
+                       request=o.request, depth=o.depth, fixed_files=o.fixed_file,
+                       lenses=o.lens, recheck=recheck, another=o.another,
+                       test_commands=json.loads(o.test_commands) if o.test_commands else None,
+                       precedents=precedents, restart=bool(o.restart),
+                       rounds=int(o.rounds) if o.rounds else None)
 
 
 def audit_next(ctx, audit, o):
@@ -119,15 +120,15 @@ def audit_next(ctx, audit, o):
 
 
 def audit_record(ctx, audit, o):
-    return record_phase(ctx, audit, o["--phase"], o["--results"])
+    return record_phase(ctx, audit, o.phase, o.results)
 
 
 def audit_run(ctx, audit, o):
-    if o["--quiet"] and o["--raw"]:
+    if o.quiet and o.raw:
         die("--quiet and --raw ask for different things; pass one")
-    drive(ctx, audit, "raw" if o["--raw"] else ("quiet" if o["--quiet"] else "default"),
-          dry_run=o["--dry-run"], harness_cmd=o["--harness-cmd"], model=o["--model"], restart=o["--restart"],
-          begin=lambda a: audit_begin(ctx, a, {**o, "--restart": True}))
+    drive(ctx, audit, "raw" if o.raw else ("quiet" if o.quiet else "default"),
+          dry_run=o.dry_run, harness_cmd=o.harness_cmd, model=o.model, restart=o.restart,
+          begin=lambda a: audit_begin(ctx, a, argparse.Namespace(**{**vars(o), "restart": True})))
 
 
 def audit_launch(ctx, audit, argv):
@@ -163,19 +164,42 @@ def main(argv):
     handler = AUDIT.get(verb)
     if handler is None:
         die(f"unknown verb '{verb}' — {', '.join(AUDIT)}")
-    o, rest = parse(args, {"--rounds": "value", "--report": "value", "--replan": "value",
-                    "--early": "value", "--run": "value", "--phase": "value",
-                    "--results": "value", "--target": "value", "--base": "value",
-                    "--brief": "value", "--request": "value", "--depth": "value",
-                    "--recheck": "value", "--test-commands": "value", "--another": "value",
-                    "--fixed-file": "list", "--precedent": "list", "--lens": "list", "--restart": "bool",
-                    "--dry-run": "bool", "--model": "value",
-                    "--quiet": "bool", "--raw": "bool", "--no-detach": "bool",
-                    "--harness-cmd": "value", "--finding": "value", "--plan": "value", "--chosen": "value"})
+    ap = Parser()
+    ap.add_argument("--rounds")
+    ap.add_argument("--report")
+    ap.add_argument("--replan")
+    ap.add_argument("--early")
+    ap.add_argument("--run")
+    ap.add_argument("--phase")
+    ap.add_argument("--results")
+    ap.add_argument("--target")
+    ap.add_argument("--base")
+    ap.add_argument("--brief")
+    ap.add_argument("--request")
+    ap.add_argument("--depth")
+    ap.add_argument("--recheck")
+    ap.add_argument("--test-commands")
+    ap.add_argument("--another")
+    ap.add_argument("--fixed-file", action="append", default=[])
+    ap.add_argument("--precedent", action="append", default=[])
+    ap.add_argument("--lens", action="append", default=[])
+    ap.add_argument("--restart", action="store_true")
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--model")
+    ap.add_argument("--quiet", action="store_true")
+    ap.add_argument("--raw", action="store_true")
+    ap.add_argument("--no-detach", action="store_true")
+    ap.add_argument("--harness-cmd")
+    ap.add_argument("--finding")
+    ap.add_argument("--plan")
+    ap.add_argument("--chosen")
+    ap.add_argument("rest", nargs="*")
+    o = ap.parse_args(args)
+    rest = o.rest
     if rest:
         die(f"unknown argument '{rest[0]}' — `clerk audit {verb}` takes only flags; "
             f"`clerk audit -h` lists them")
-    ctx = build_ctx(o["--run"])
+    ctx = build_ctx(o.run)
     if ctx.run is None:
         if verb not in ADHOC_VERBS:
             die(f"`clerk audit {verb}` records evidence against a run, and none is open "
@@ -183,8 +207,8 @@ def main(argv):
         ctx.run = adhoc_ledger(ctx)
         ctx.adhoc = True
     audit = Audit(ctx.run)
-    if verb == "run" and not o["--dry-run"]:
-        if not o["--no-detach"]:
+    if verb == "run" and not o.dry_run:
+        if not o.no_detach:
             audit_launch(ctx, audit, argv)
         try:
             emit(reply(handler, ctx, audit, o))

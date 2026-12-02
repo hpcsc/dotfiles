@@ -18,35 +18,23 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import call_main, die, emit, usage_if_asked  # noqa: E402
+from clerk_lib import Parser, call_main, die, emit, usage_if_asked  # noqa: E402
 from clerk_tasks import cmd_finish  # noqa: E402
 
 
 def main(argv):
     usage_if_asked(argv, __doc__)
-    if not argv or not argv[0].isdigit():
+    head, files = (argv[:argv.index("--")], argv[argv.index("--") + 1:]) if "--" in argv else (argv, [])
+    ap = Parser()
+    ap.add_argument("--tasks-file")
+    ap.add_argument("--retried", action="store_true")
+    ap.add_argument("n", nargs="?")
+    args = ap.parse_args(head)
+    if not args.n or not args.n.isdigit():
         die("first argument must be a task number")
-    n = int(argv[0])
-    tasks_override = None
-    files = None
-    i = 1
-    while i < len(argv):
-        a = argv[i]
-        if a == "--tasks-file":
-            if i + 1 >= len(argv):
-                die("--tasks-file needs a value")
-            tasks_override = argv[i + 1]
-            i += 2
-        elif a == "--retried":
-            i += 1
-        elif a == "--":
-            files = argv[i + 1:]
-            break
-        else:
-            die(f"unknown argument '{a}'")
     if not files:
         die("name the files this task changed after '--' (never 'git add -A')")
-    emit(cmd_finish(n, files, tasks_override))
+    emit(cmd_finish(int(args.n), files, args.tasks_file))
 
 
 if __name__ == "__main__":

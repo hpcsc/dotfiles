@@ -88,11 +88,11 @@ def status_of(tasks_file, side, archived, label=None):
             "progress": progress, "next": next_task(tasks)}
 
 
-def cmd_status(o):
+def cmd_status(tasks_file=None, every=False):
     from clerk_repo import breakdown_paths
     repo = Repo()
     th = repo.tasks_home
-    if o["--all"]:
+    if every:
         wt = repo.work_tree or ""
         out = []
         for f in breakdown_paths(th, include_archived=True):
@@ -104,7 +104,7 @@ def cmd_status(o):
             label = f[len(wt) + 1:] if f.startswith(wt + "/") else f
             out.append(status_of(f, side, arch, label))
         return {"breakdowns": out}
-    tasks, rc = repo.breakdown_for(o["--tasks-file"])
+    tasks, rc = repo.breakdown_for(tasks_file)
     if rc != 0:
         raise ClerkError(tasks_hint(th, "status"))
     side = task_record_for(tasks)

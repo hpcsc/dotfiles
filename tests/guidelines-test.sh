@@ -82,7 +82,7 @@ def check(name, condition, detail=""):
 
 # The files the tool reads in parts. A concept declared outside this set is never looked
 # at, so the two lists have to agree.
-tool = (repo / "link/common/dot-local/bin/clerk-guidelines").read_text()
+tool = (repo / "link/common/dot-local/bin/clerk_guidelines.py").read_text()
 block = tool[tool.index("SLICED = {"):]
 sliced = set(re.findall(r'"([a-z][a-z/-]+\.md)"', block[:block.index("}")]))
 

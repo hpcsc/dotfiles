@@ -184,6 +184,11 @@ class Repo:
         open_ = self.open_runs
         return str(root / open_[0]) if len(open_) == 1 else None
 
+    def named_ledger(self, slug):
+        """The ledger of the run that `--run` names, or None when no such run exists."""
+        root = self.runs_dir
+        return str(root / slug) if root and (root / slug / "run.json").is_file() else None
+
     @cached_property
     def ledger_breakdown(self):
         """The breakdown the open run bound, for a command given none that could not resolve
@@ -294,8 +299,9 @@ def run_records_dir(state, tasks_file):
 # The run ledger: which run this tree belongs to, and the writers every command shares
 # --------------------------------------------------------------------------------
 
-def ledger_dir(cwd=None):
-    return Repo(cwd).ledger_dir
+def ledger_dir(cwd=None, run=None):
+    repo = Repo(cwd)
+    return repo.named_ledger(run) if run else repo.ledger_dir
 
 
 def ledger_read(path, default=None):

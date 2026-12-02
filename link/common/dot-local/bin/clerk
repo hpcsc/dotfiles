@@ -95,23 +95,33 @@ def list_plugins():
         print("  (none installed)")
 
 
-def next_for(key):
+def next_for(key, run=None):
     """The step that follows, computed here: what `clerk step` would print."""
     try:
         from clerk.domain.situation import Situation
         from clerk.procedures.steps import next_step
-        return {key: next_step(Situation.here())}
+        return {key: next_step(Situation.here(run))}
     except SystemExit:
         return {}
     except Exception:  # noqa: BLE001 — the reply stands without the hint
         return {}
 
 
+def named_run(argv):
+    """The slug that `--run <slug>` gives, before any `--`, or None."""
+    head = argv[:argv.index("--")] if "--" in argv else argv
+    i = head.index("--run") if "--run" in head else -1
+    return head[i + 1] if 0 <= i < len(head) - 1 else None
+
+
 def run_logged(name, exe, argv):
     from clerk.base.repo import ledger_dir, ledger_log
     # Resolved BEFORE the command runs: `land --integrate` ends on the default branch,
-    # where the run can no longer be named by the branch it just merged.
-    ldir = ledger_dir()
+    # where the run can no longer be named by the branch it just merged. A run that has
+    # landed is named with --run, because the default branch names a run only while
+    # exactly one is open.
+    run = named_run(argv)
+    ldir = ledger_dir(run=run)
     started = time.monotonic()
     r = subprocess.run([exe, *argv], stdout=subprocess.PIPE, text=True)
     seconds = round(time.monotonic() - started, 1)
@@ -129,7 +139,7 @@ def run_logged(name, exe, argv):
         except json.JSONDecodeError:
             reply = None
         if isinstance(reply, dict):
-            reply.update(next_for(INLINE_NEXT[name]))
+            reply.update(next_for(INLINE_NEXT[name], run))
             out = json.dumps(reply, indent=2) + "\n"
     sys.stdout.write(out)
     sys.stdout.flush()

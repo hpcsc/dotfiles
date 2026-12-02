@@ -21,10 +21,12 @@ clerk learn index         # every entry's title, type and apply-when, to dedup a
 clerk learn add --type convention --title "<short title>" \
             --learning "<the durable fact, 1–2 sentences>" \
             --apply-when "<the future situation where this is relevant>" \
-            --task 3 --feature "<feature name>"
+            --task 3 --feature "<feature name>" --run <slug>
 ```
 
 `--type` is one of `convention`, `recurring-finding`, `constraint`, `pattern`. Pass `--path` when this run was given its own learnings file; otherwise it writes to the one `facts.learnings_path` names — `tasks/learnings.md`, **which hangs off the repo root and not the worktree you are standing in**; hand-resolving it from here writes a file the next run will never read.
+
+`--run` names the run that the learning comes from, as the step's `done_by` gives it. A run that landed stands on the default branch, and the default branch names a run only while one run is open. With another run open, a learning with no `--run` belongs to no run: the step does not count it, and a landed run's learning stays uncommitted.
 
 **Dedup is still yours.** It refuses an exact title collision, and that is the whole of what a script can settle; matching on substance is judgment, which is what `--list` is for. `--replace` folds new wording into an entry that already exists.
 

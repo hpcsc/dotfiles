@@ -706,11 +706,21 @@ eq "and its land record says it landed, at the time of the fast-forward" \
    "true|$(TZ=UTC git -C "$RL" reflog show --date=iso-strict-local --format=%gd%x09%gs refs/heads/main | awk -F'\t' '$2 == "merge lz: Fast-forward" {print $1; exit}' | sed -E 's/.*@\{(.*)\}/\1/; s/\+00:00$/Z/')" \
    "$(jq -r '.land | "\(.landed)|\(.at)"' "$RL/.git/clerk/runs/lz/run.json")"
 eq "whose learnings path is reported" "$RL/tasks/learnings.md" "$(run "$RL" step | field .learnings_path)"
-LL=$(run "$RL" learn add --type convention --title "Land from the main checkout" --learning "A fact." \
+# Runs in worktrees land one after another, so another run is often open on the default
+# branch, and the main checkout no longer names the run that landed.
+run "$RL" step start other --request "Another story" >/dev/null
+eq "with another run open there, the learn step names its run in the command" "true" \
+   "$(run "$RL" step --run lz | jq -r '.done_by | contains("clerk learn add") and contains("--run lz")')"
+eq "a learning for a run that does not exist is refused before it is written" "2|no" \
+   "$(rc "$RL" learn add --run nope --type convention --title "T" --learning "x" --apply-when "y")|$([ -f "$RL/tasks/learnings.md" ] && echo yes || echo no)"
+LL=$(run "$RL" learn add --run lz --type convention --title "Land from the main checkout" --learning "A fact." \
      --apply-when "Always." --feature lz)
 eq "a run that landed on the default branch commits its learning there, as a commit of that file" \
    "true|Record the learning \"Land from the main checkout\"|tasks/learnings.md|" \
    "$(printf '%s' "$LL" | jq -r '.committed != null')|$(git -C "$RL" log -1 --format=%s main)|$(git -C "$RL" show --name-only --format= HEAD)|$(git -C "$RL" status --porcelain)"
+eq "the learning counts for the run it names, so that run is finished" "finished|finished" \
+   "$(printf '%s' "$LL" | jq -r '.next.step')|$(run "$RL" step --run lz | field .step)"
+run "$RL" step rm other >/dev/null
 
 # The request typed to `clerk step start` outranks the repo's files for every flag, so a
 # bare land reads it from the ledger, as step and isolate do.

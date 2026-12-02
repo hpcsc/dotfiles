@@ -43,12 +43,12 @@ def in_repo_history(path):
     return git("check-ignore", "-q", str(path), cwd=root).returncode != 0
 
 
-def commit_learning(path, title):
+def commit_learning(path, title, run=None):
     """(commit, why not). A run that integrated has landed on the default branch, where
     nobody reviews a branch for it, and the next land needs a clean checkout: so its learning
     is committed there, as a commit of that one file. Any other learning stays uncommitted,
     and (None, None) says that nothing was tried."""
-    ld = Repo().ledger_dir
+    ld = Repo().named_ledger(run) if run else Repo().ledger_dir
     if not ld or not Run(ld).integrated:
         return None, None
     if not in_repo_history(path):

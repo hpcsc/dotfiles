@@ -36,12 +36,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 from clerk.base.lib import Parser, call_main, die, emit, take_verb  # noqa: E402
+from clerk.base.repo import Repo  # noqa: E402
 from clerk.procedures.learn import (TYPES, add, commit_learning, drop, existing_titles, in_repo_history,  # noqa: E402
                                    index, matching, resolve_path, show)
 
 VERBS = ("add", "list", "index", "show", "drop")
 VALUE_FLAGS = ("--type", "--title", "--learning", "--apply-when", "--task", "--feature", "--path",
-               "--match")
+               "--match", "--run")
 
 
 def main(argv):
@@ -54,6 +55,7 @@ def main(argv):
     ap.add_argument("--task", default="", help="the task number(s) this was observed in")
     ap.add_argument("--feature", default="", help="the feature the run was building")
     ap.add_argument("--path", help="the learnings file; defaults to what clerk prepare resolves")
+    ap.add_argument("--run", help="for add: the run of the learning, which the default branch names only while one run is open")
     ap.add_argument("--match", help="for index: the entries naming one of these terms (space- or comma-separated)")
     ap.add_argument("--text", action="store_true", help="for index: one line per entry, not JSON")
     ap.add_argument("--replace", action="store_true", help="rewrite an entry with this title")
@@ -63,7 +65,7 @@ def main(argv):
     if args.help:
         print(__doc__.strip())
         print("\nUSAGE\n  clerk learn add --type <t> --title <s> --learning <s> --apply-when <s>"
-              "\n                  [--task N[,M]] [--feature <s>] [--replace]"
+              "\n                  [--task N[,M]] [--feature <s>] [--replace] [--run <slug>]"
               "\n  clerk learn list             titles only"
               "\n  clerk learn index            title, type and apply-when: what picking needs"
               "\n      [--match <terms>]         only the entries naming a term: a package, a path, a noun"
@@ -127,6 +129,8 @@ def main(argv):
     if missing:
         die(f"missing {', '.join(missing)} — every field of the block is required, because "
             f"an entry without one is the entry a later run cannot act on")
+    if args.run and not Repo().named_ledger(args.run):
+        die(f"no run '{args.run}' — `clerk step status` from the default branch lists them")
 
     replaced = add(path, args.type, args.title, args.learning, args.apply_when,
                    args.task, args.feature, args.replace)
@@ -137,7 +141,7 @@ def main(argv):
     # is asked first, because `git check-ignore` answers "not ignored" for a path outside the
     # repo entirely, and reading that as "tracked" would tell the caller to commit a file git
     # has never heard of.
-    committed, not_committed = commit_learning(path, args.title)
+    committed, not_committed = commit_learning(path, args.title, args.run)
     tracked = in_repo_history(path)
     emit({"ok": True, "path": str(path), "title": args.title, "type": args.type,
           "replaced": replaced, "entries": len(existing_titles(path)),

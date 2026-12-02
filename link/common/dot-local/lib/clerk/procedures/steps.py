@@ -415,8 +415,8 @@ def row_learn(situation):
         return row("learn", True, none=bool(rec.get("none")), source=rec.get("source", "asserted"))
     return row("learn", False, why_not_done="no learning was written for this run",
                learnings_path=situation.facts.get("learnings_path"), breakdown_signals=breakdown_signals(situation),
-               done_by=f"clerk learn list; clerk learn add --type ... --title ... --learning ... --apply-when ... --feature {situation.run.slug}; "
-                       f"or, for a run with nothing that generalises: clerk step done learn --none")
+               done_by=f"clerk learn list; clerk learn add --type ... --title ... --learning ... --apply-when ... --feature {situation.run.slug} --run {situation.run.slug}; "
+                       f"or, for a run with nothing that generalises: clerk step --run {situation.run.slug} done learn --none")
 
 
 ROWS = [("ground", row_ground), ("isolate", row_isolate), ("decompose", row_decompose), ("build", row_build),

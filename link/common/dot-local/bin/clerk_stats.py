@@ -24,9 +24,9 @@ from clerk_lib import ClerkError, Refusal
 
 STEPS = ["ground", "decompose", "build", "suite", "audit", "match-request",
          "verify-run", "land", "learn"]
-PHASES = ["scope", "propose", "review", "dedupe", "refute", "report"]
+PHASES = ["scope", "review", "dedupe", "refute", "report"]
 # The work that clerk does itself in a round, each at the place where the round waits for it.
-ROUND_ORDER = ["scope", "mutants", "propose", "proposals", "review", "dedupe", "settle", "refute", "report"]
+ROUND_ORDER = ["scope", "mutants", "review", "dedupe", "settle", "refute", "report"]
 # A shorter gap is the model or a tool at work, however slow.
 IDLE_AFTER = 120
 
@@ -583,10 +583,6 @@ def mutants_text(m):
     if m.get("complete") is False:
         parts.append("stopped at the time limit")
     out = {"mutants": (m.get("seconds"), " · ".join(parts))}
-    pr = m.get("proposals")
-    if pr:
-        out["proposals"] = (pr.get("seconds"), f"did not run: {pr['reason']}" if pr.get("reason") else
-                            f"{pr.get('accepted')} accepted · {pr.get('survived')} survived · {pr.get('rejected')} rejected")
     settled = m.get("settled")
     if settled:
         left = settled["tried"] - settled["stood"] - settled["refuted"]

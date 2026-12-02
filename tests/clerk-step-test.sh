@@ -318,21 +318,18 @@ AJR="$(git -C "$WT" rev-parse --path-format=absolute --git-common-dir)/clerk/run
 jq '.live = {"round": 2, "phase": "report",
              "scope": {"mutants_ran": true, "mutants_reason": null, "mutants_complete": true, "mutants_seconds": 197,
                        "mutants": [{"id": "a", "type": "BRANCH_IF", "status": "LIVED"},
-                                   {"id": "b", "type": "STATEMENT_REMOVE", "status": "NOT COVERED"},
-                                   {"id": "c", "type": "PROPOSED", "status": "LIVED"}],
+                                   {"id": "b", "type": "STATEMENT_REMOVE", "status": "NOT COVERED"}],
                        "mutants_no_tests": [{"detail": "package x has no test files", "mutants": 19}],
-                       "caller_gaps": [{"file": "b.go", "function": "B", "lines": [3], "callers": ["app"]}],
-                       "proposals": {"accepted": 8, "survived": 4, "rejected": [{"bug": "b", "reason": "old not found"}]},
-                       "proposals_seconds": 19},
+                       "caller_gaps": [{"file": "b.go", "function": "B", "lines": [3], "callers": ["app"]}]},
              "clerk_settled": {"tried": 4, "refuted": 1, "stood": 2, "seconds": 21}}' "$AJR" > "$AJR.new" && /bin/mv -f "$AJR.new" "$AJR"
 REP2=$(mktemp); printf '{"findings":[{"id":"f1","severity":"high","nature":"runtime","file":"a.go","line":3,"claim":"boom","confidence":"high","lens":"semantic:Go","mutant_id":"a.go:F:BRANCH_IF#1"},{"id":"f2","severity":"low","nature":"convention","file":"b.go","claim":"meh","confidence":"low","lens":"guidelines:Go"}],"coverage_gaps":["fixtures and documentation reviewed by nobody"],"summary":"s"}' > "$REP2"
 RD2=$(run "$WT" audit round --report "$REP2" --replan 2)
 eq "--replan lets it through, on purpose" "2" "$(printf '%s' "$RD2" | field .round.n)"
-eq "the round keeps what mutants did: its time, rows by status without the proposed ones, groups and caller gaps" \
+eq "the round keeps what mutants did: its time, rows by status, groups and caller gaps" \
    "true|true|197|1|1|19|1" \
    "$(printf '%s' "$RD2" | jq -r '.round.mutants | [.ran, .complete, .seconds, .rows.LIVED, .rows["NOT COVERED"], .no_tests, .caller_gaps] | map(tostring) | join("|")')"
-eq "and what the proposals and the settled claims came to" "8|4|1|19|4|2|1|21" \
-   "$(printf '%s' "$RD2" | jq -r '.round.mutants | [.proposals.accepted, .proposals.survived, .proposals.rejected, .proposals.seconds, .settled.tried, .settled.stood, .settled.refuted, .settled.seconds] | map(tostring) | join("|")')"
+eq "and what the settled claims came to" "4|2|1|21" \
+   "$(printf '%s' "$RD2" | jq -r '.round.mutants | [.settled.tried, .settled.stood, .settled.refuted, .settled.seconds] | map(tostring) | join("|")')"
 eq "the summary lists each finding by severity, with its nature and where it is" "true" \
    "$(printf '%s' "$RD2" | jq -r '.summary | contains("findings 2 (1 high, 1 low)") and contains("high    runtime     a.go:3  f1") and contains("(1 repeated)")')"
 eq "and the round keeps those findings, minus the prose, for a later reader" "f1,f2" \
@@ -581,17 +578,17 @@ jq '.rounds[0].agents = [{"phase":"review","seconds":600,"cost_usd":1.5},{"phase
 eq "an audit round breaks down by phase: its agents, the slowest, their agent time, their cost" "review|2|600|900|true|refute|1|120" \
    "$(run "$WT" stats --run w1 --json | jq -r '.audit_rounds[0].phases | [.[0].phase, .[0].agents, .[0].critical_seconds, .[0].agent_seconds, (.[0].cost_usd == 2), .[1].phase, .[1].agents, .[1].critical_seconds] | map(tostring) | join("|")')"
 jq '.rounds[0].agents = []' "$AJW" > "$AJW.new" && /bin/mv -f "$AJW.new" "$AJW"
-eq "a round carries what mutants did in it" "197|19|4" \
-   "$(run "$WT" stats --run w1 --json | jq -r '.audit_rounds[1].mutants | [.seconds, .proposals.seconds, .settled.tried] | map(tostring) | join("|")')"
+eq "a round carries what mutants did in it" "197|4" \
+   "$(run "$WT" stats --run w1 --json | jq -r '.audit_rounds[1].mutants | [.seconds, .settled.tried] | map(tostring) | join("|")')"
 jq '.rounds[1].agents = [{"phase":"refute","seconds":60,"cost_usd":0.1},{"phase":"scope","seconds":50,"cost_usd":0.1},
-                         {"phase":"review","seconds":300,"cost_usd":1},{"phase":"propose","seconds":90,"cost_usd":0.2}]' \
+                         {"phase":"review","seconds":300,"cost_usd":1}]' \
    "$AJW" > "$AJW.new" && /bin/mv -f "$AJW.new" "$AJW"
 SR=$(run "$WT" stats --run w1 --text)
 eq "--text puts the work of clerk where the round waits for it, between the agent phases" \
-   "scope,mutants,propose,proposals,review,settle,refute" \
+   "scope,mutants,review,settle,refute" \
    "$(printf '%s\n' "$SR" | sed -n '/^  round 2/,/^[^ ]/p' | awk '/^      [a-z]/{print $1}' | paste -sd, -)"
-eq "and says what it came to" "true|true|true" \
-   "$(printf '%s\n' "$SR" | grep -q 'mutants   clerk    3.3m · 2 rows (1 LIVED, 1 NOT COVERED) · 19 with no tests · 1 caller gaps' && echo true || echo false)|$(printf '%s\n' "$SR" | grep -q 'proposals clerk     19s · 8 accepted · 4 survived · 1 rejected' && echo true || echo false)|$(printf '%s\n' "$SR" | grep -q 'settle    clerk     21s · 4 claims: 2 stood, 1 refuted, 1 to agents' && echo true || echo false)"
+eq "and says what it came to" "true|true" \
+   "$(printf '%s\n' "$SR" | grep -q 'mutants   clerk    3.3m · 2 rows (1 LIVED, 1 NOT COVERED) · 19 with no tests · 1 caller gaps' && echo true || echo false)|$(printf '%s\n' "$SR" | grep -q 'settle    clerk     21s · 4 claims: 2 stood, 1 refuted, 1 to agents' && echo true || echo false)"
 jq '.rounds[1].agents = []' "$AJW" > "$AJW.new" && /bin/mv -f "$AJW.new" "$AJW"
 EVW="$R/.git/clerk/runs/w1/events.jsonl"
 /bin/cp -f "$EVW" "$TD/events.keep.jsonl"
@@ -936,7 +933,7 @@ for f in scope-open scope-rules review-open review-rules finding-contract lens-s
          precedents project-rules dedupe-open \
          dedupe-rules dedupe-output refute-open refute-file-rule refute-runtime \
          refute-quality report-open report-rules report-tail regrade mechanical \
-         mechanical-tail mutants propose kills; do printf 'FRAGMENT %s\n' "$f" > "$PR/audit-implement/prompts/$f.md"; done
+         mechanical-tail mutants kills; do printf 'FRAGMENT %s\n' "$f" > "$PR/audit-implement/prompts/$f.md"; done
 cp "$(cd "$(dirname "$0")/.." && pwd)/link/common/dot-config/.config/ai/method/audit-implement/schemas.json" \
    "$PR/audit-implement/schemas.json"
 export CLERK_AUDIT_PROMPTS="$PR/audit-implement/prompts"
@@ -1240,43 +1237,6 @@ eq "clerk counts the claims it tried, how many it refuted and how many stood, an
 eq "and each verdict says what mutants did" "true|true" \
    "$(run "$RA" audit status | jq -r '[(.live.verdicts[] | select(.finding_id=="m3") | .basis | contains("KILLED at a.go:6: --- FAIL: TestSum")), (.live.verdicts[] | select(.finding_id=="m1") | .basis | contains("LIVED: a.go:3"))] | map(tostring) | join("|")')"
 mstub 0 "$MA/empty.json"
-
-# The propose phase: on with the proposals flag, in round 1 of a Go diff.
-printf 'proposals=true\n' > "$RA/tasks/.environment"
-run "$RA" audit begin --base main --restart >/dev/null 2>&1
-N=$(run "$RA" audit record --phase scope --results "$RA/scope.json")
-eq "with proposals on, scope hands over to one propose agent" "propose|1|propose|PROPOSALS_SCHEMA" \
-   "$(printf '%s' "$N" | jq -r '[.next.phase, (.next.spawn|length|tostring), .next.spawn[0].id, .next.spawn[0].schema_name] | join("|")')"
-eq "which reads its fragment, the changed source files and the rows mutants already gave" "true|true|true" \
-   "$(printf '%s' "$N" | jq -r '.next.spawn[0].prompt | [contains("FRAGMENT propose"), contains("Changed source files:\n  a.go\n  b.go\n  c.go"), contains("The rows that mutants already gave:\n  (none)")] | map(tostring) | join("|")')"
-cat > "$MA/proposed.json" <<'EOF'
-{"base":"abc","mutants":[
- {"id":"a.go:F:PROPOSED#200001","file":"a.go","line":9,"status":"LIVED","operator":"PROPOSED","original":"x","replacement":"y","bug":"the window ends at the return"}],
- "proposals":{"accepted":1,"rejected":[{"file":"a.go","old":"z","new":"w","bug":"a stale edit","reason":"old not found"}]}}
-EOF
-printf '{"proposals":[{"file":"a.go","old":"x","new":"y","bug":"the window ends at the return"},{"file":"a.go","old":"z","new":"w","bug":"a stale edit"}]}' > "$RA/prop.json"
-mstub 0 "$MA/proposed.json"
-N=$(run "$RA" audit record --phase propose --results "$RA/prop.json")
-PF="$RA/.git/clerk/runs/story/audit-proposals.jsonl"
-eq "the proposals run once, as proposals only, on the changed lines, and stay in the run for later rounds" "true|false|2" \
-   "$(grep -qx -- --operators=none "$MA/argv" && echo true || echo false)|$(grep -qx -- --proposals-anywhere "$MA/argv" && echo true || echo false)|$(wc -l < "$PF" | tr -d ' ')"
-eq "a proposed survivor reaches the tests lens by its bug" "review|true" \
-   "$(printf '%s' "$N" | jq -r '[.next.phase, ([.next.spawn[] | select(.id == "review:tests:Go")][0].prompt | contains("LIVED a.go:9 the window ends at the return") | tostring)] | join("|")')"
-eq "and the scope keeps what was rejected, and why" "1|old not found" \
-   "$(run "$RA" audit status | jq -r '.live.scope.proposals | [(.accepted|tostring), .rejected[0].reason] | join("|")')"
-eq "and how many survived, and how long their run took" "1|number" \
-   "$(run "$RA" audit status | jq -r '.live.scope | [(.proposals.survived|tostring), (.proposals_seconds|type)] | join("|")')"
-rm -f "$PF"; mstub 0 "$MA/empty.json"
-run "$RA" audit begin --base main --restart >/dev/null 2>&1
-eq "with no mutants to run, propose steps aside and the review starts" "review" \
-   "$(CLERK_MUTANTS_BIN="$MA/none" run "$RA" audit record --phase scope --results "$RA/scope.json" | jq -r '.next.phase')"
-run "$RA" audit begin --base main --restart >/dev/null 2>&1
-eq "a diff with no Go, Python or Elixir has nothing to propose for" "review" \
-   "$(run "$RA" audit record --phase scope --results "$RA/scope-js.json" | jq -r '.next.phase')"
-run "$RA" audit begin --base main --restart >/dev/null 2>&1
-eq "a Python diff gets a propose agent, which reads the changed Python files but not the tests" "propose|true|false" \
-   "$(run "$RA" audit record --phase scope --results "$RA/scope-py.json" | jq -r '[.next.phase, (.next.spawn[0].prompt | contains("Changed source files:\n  svc/a.py\n  svc/b.py\n\n")), (.next.spawn[0].prompt | contains("test_a.py"))] | map(tostring) | join("|")')"
-rm -f "$RA/tasks/.environment"
 
 # Fix-scoped narrowing, the three cases that must not narrow.
 narrow() {  # <fixed-file args...> -> the lens keys that would run

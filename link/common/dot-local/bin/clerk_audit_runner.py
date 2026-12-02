@@ -310,7 +310,7 @@ def drive(ctx, audit, mode, dry_run=False, harness_cmd=None, model=None, restart
 def _payload_for(phase, jobs, results):
     """Shape each phase's replies the way `record` reads them."""
     ok = {r["id"]: r.get("data") for r in results if r.get("ok")}
-    if phase in ("scope", "propose", "dedupe", "report"):
+    if phase in ("scope", "dedupe", "report"):
         return next(iter(ok.values()), {})
     if phase == "review":
         rows = []

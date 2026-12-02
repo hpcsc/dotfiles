@@ -677,12 +677,6 @@ class _PromptCtx:
                 + "\n\nMUTANTS:\n" + self.mutant_lines()
                 + "\n\nCALLER GAPS:\n" + ("\n".join(gaps) or "  (none)") + "\n\n")
 
-    def propose(self):
-        files = mutated_files(self.scope)
-        return (fill(self._p("propose"), {"base": self.scope.get("base"), "head": self.scope.get("head")})
-                + "\n\nChanged source files:\n" + ("\n".join(f"  {f}" for f in files) or "  (none)")
-                + "\n\nThe rows that mutants already gave:\n" + self.mutant_lines() + "\n")
-
     def file_block(self, remit, label="written in your language"):
         files = self.scope.get("files") or []
         if not remit or len(remit) >= len(files):

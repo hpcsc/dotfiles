@@ -43,19 +43,12 @@ def mutants_record(live):
         return None
     by_status = {}
     for m in scope.get("mutants") or []:
-        if m.get("type") != "PROPOSED":
-            by_status[m.get("status")] = by_status.get(m.get("status"), 0) + 1
-    proposals = scope.get("proposals")
+        by_status[m.get("status")] = by_status.get(m.get("status"), 0) + 1
     return {"ran": scope["mutants_ran"], "reason": scope.get("mutants_reason"),
             "complete": scope.get("mutants_complete"), "seconds": scope.get("mutants_seconds"),
             "rows": by_status,
             "no_tests": sum(e.get("mutants") or 0 for e in scope.get("mutants_no_tests") or []),
             "caller_gaps": len(scope.get("caller_gaps") or []),
-            "proposals": None if proposals is None and not scope.get("proposals_reason") else {
-                "accepted": (proposals or {}).get("accepted") or 0,
-                "survived": (proposals or {}).get("survived") or 0,
-                "rejected": len((proposals or {}).get("rejected") or []),
-                "seconds": scope.get("proposals_seconds"), "reason": scope.get("proposals_reason")},
             "settled": live.get("clerk_settled")}
 
 

@@ -1,8 +1,8 @@
 """One audit round: its phases, what each phase asks for and what it records, and the
 summaries of a round and of an accepted audit.
 
-The audit is a phase machine on the same shape as the step table: scope, propose, review,
-dedupe, refute, report. `next_phase` hands out one phase's batch of agents with every
+The audit is a phase machine on the same shape as the step table: scope, review, dedupe,
+refute, report. `next_phase` hands out one phase's batch of agents with every
 prompt resolved, and `record_phase` takes their replies and advances. `begin_round`
 opens a round, `close_round` records the report that ends it, and `accept` closes the
 audit.
@@ -359,7 +359,7 @@ def add_design_signal(scope, cwd):
     signals["design"], signals["design_reason"] = clerk_design.audit_signal(cwd, scope.get("base"), scope.get("head"))
 
 
-def add_mutants(scope, cwd, ldir, proposals=None, prior=None, last_round=None):
+def add_mutants(scope, cwd, ldir, prior=None, last_round=None):
     """One run of `mutants` for each round. It takes minutes, so clerk runs it and no agent waits."""
     if "mutants_ran" in scope:
         return
@@ -379,7 +379,7 @@ def add_mutants(scope, cwd, ldir, proposals=None, prior=None, last_round=None):
         scope["mutants_read"] = read
     else:
         now_read = clerk_mutants.store_contents(cwd, clerk_mutants.changed_sources(cwd, base))
-        _, result = clerk_mutants.run(cwd, base, proposals=proposals, only=only, plan=plan)
+        _, result = clerk_mutants.run(cwd, base, only=only, plan=plan)
         if result["ran"]:
             scope["mutants_read"] = now_read
         if result.get("only") is not None:
@@ -411,10 +411,6 @@ def add_mutants(scope, cwd, ldir, proposals=None, prior=None, last_round=None):
     scope["mutants_kills"] = result["kills"]
     scope["mutants_no_tests"] = result["no_tests"]
     scope["caller_gaps"] = result["caller_gaps"]
-    if proposals and result is earlier:
-        scope["proposals"] = prior.get("proposals")
-    elif proposals:
-        scope["proposals"] = _proposal_summary(result)
 
 
 def earlier_mutants(prior, base, last_round, cwd):
@@ -428,51 +424,6 @@ def earlier_mutants(prior, base, last_round, cwd):
     return {"ran": True, "reason": None, "complete": bool(prior.get("mutants_complete")),
             "mutants": prior.get("mutants") or [], "kills": prior.get("mutants_kills") or [],
             "no_tests": prior.get("mutants_no_tests") or [], "caller_gaps": prior.get("caller_gaps") or []}
-
-
-def _proposal_summary(result):
-    proposals = result.get("proposals") or {}
-    return {"accepted": proposals.get("accepted") or 0,
-            "survived": sum(1 for m in result["mutants"]
-                            if m["type"] == "PROPOSED" and m["status"] in ("LIVED", "NOT COVERED")),
-            "rejected": [{"bug": r.get("bug"), "reason": r.get("reason")} for r in proposals.get("rejected") or []]}
-
-
-def wants_proposals(ctx, lv):
-    scope = lv["scope"] or {}
-    return (bool(ctx.flags.get("proposals")) and lv["round"] == 1 and bool(panel.mutated_files(scope))
-            and scope.get("has_code") is not False)
-
-
-def stored_proposals(audit):
-    path = audit.data.get("proposals_file")
-    return path if path and Path(path).is_file() else None
-
-
-def add_proposals(ctx, audit, lv, data):
-    scope = lv["scope"]
-    given = (data or {}).get("proposals") if isinstance(data, dict) else None
-    usable = [q for q in given or [] if isinstance(q, dict)
-              and all(isinstance(q.get(k), str) for k in ("file", "old", "new", "bug")) and q["old"]]
-    if not usable:
-        scope["proposals"] = {"accepted": 0, "survived": 0, "rejected": []}
-        return
-    path = ctx.run.dir / "audit-proposals.jsonl"
-    ctx.run.dir.mkdir(parents=True, exist_ok=True)
-    path.write_text("".join(json.dumps({k: q[k] for k in ("file", "old", "new", "bug")}) + "\n" for q in usable),
-                    encoding="utf-8")
-    audit.data["proposals_file"] = str(path)
-    import clerk_mutants
-    started = time.monotonic()
-    _, result = clerk_mutants.run(ctx.cwd, scope.get("base") or "HEAD", proposals=path,
-                                  operators="none", caller_gaps=False)
-    scope["proposals_seconds"] = round(time.monotonic() - started)
-    if not result["ran"]:
-        scope["proposals_reason"] = result["reason"]
-        return
-    scope["mutants"] = (scope.get("mutants") or []) + result["mutants"]
-    scope["mutants_kills"] = (scope.get("mutants_kills") or []) + result["kills"]
-    scope["proposals"] = _proposal_summary(result)
 
 
 def _usable_mutation(m):
@@ -547,23 +498,9 @@ def next_phase(ctx, audit):
                     prior_scope=lv.get("prior_scope")), "SCOPE_SCHEMA", tools=tools)],
                 "record_with": "clerk audit record --phase scope --results <file>"}
 
-    if phase == "propose":
-        add_mutants(lv["scope"], ctx.cwd, ctx.run.dir, prior=lv.get("prior_scope"),
-                    last_round=audit.last_round)
-        if not lv["scope"].get("mutants_ran"):
-            lv["phase"] = "review"
-            audit.save()
-            return next_phase(ctx, audit)
-        audit.save()
-        ctxb = panel._PromptCtx(lv["scope"], prompts, a["request"], a["brief"], (), a["test_commands"])
-        return {"phase": "propose", "round": lv["round"], "concurrent": False,
-                "spawn": [_spawn("propose", ctxb.propose(), "PROPOSALS_SCHEMA", tools=tools)],
-                "record_with": "clerk audit record --phase propose --results <file>"}
-
     if phase == "review":
         add_design_signal(lv["scope"], ctx.cwd)
-        add_mutants(lv["scope"], ctx.cwd, ctx.run.dir, proposals=stored_proposals(audit),
-                    prior=lv.get("prior_scope"), last_round=audit.last_round)
+        add_mutants(lv["scope"], ctx.cwd, ctx.run.dir, prior=lv.get("prior_scope"), last_round=audit.last_round)
         precedents, held_back = precedents_at_base(a.get("precedents") or [], lv["scope"], ctx.cwd)
         lenses, not_run = panel.build_panel(
             lv["scope"], prompts, fixed_files=a["fixed_files"], lenses_override=a["lenses"],
@@ -573,8 +510,6 @@ def next_phase(ctx, audit):
         lv["not_run"], lv["precedents"] = not_run + held_back, precedents
         if lv["scope"].get("mutants_reason") and not lv["scope"].get("mutants_ran"):
             lv["not_run"].append(f"mutants — {lv['scope']['mutants_reason']}")
-        if lv["scope"].get("proposals_reason"):
-            lv["not_run"].append(f"proposed mutants — {lv['scope']['proposals_reason']}")
         audit.save()
         return {"phase": "review", "round": lv["round"], "concurrent": True,
                 "spawn": [_spawn(f"review:{l['key']}", l["prompt"], "REVIEW_SCHEMA", l["agent"], tools=tools,
@@ -695,7 +630,7 @@ def record_phase(ctx, audit, phase, results):
     if not lv:
         raise Refusal({"recorded": False, "reason": "no round is in flight — `clerk audit begin` first"}, 3)
     if not phase:
-        raise ClerkError("record needs --phase <scope|propose|review|dedupe|refute|report>")
+        raise ClerkError("record needs --phase <scope|review|dedupe|refute|report>")
     if phase != lv["phase"]:
         raise Refusal({"recorded": False, "phase": lv["phase"],
                        "reason": f"this round is on '{lv['phase']}', not '{phase}' — "
@@ -708,9 +643,6 @@ def record_phase(ctx, audit, phase, results):
     if ph == "scope":
         lv["scope"] = data if isinstance(data, dict) else (data[0] if data else {})
         audit.data["last_scope"] = lv["scope"]
-        lv["phase"] = "propose" if wants_proposals(ctx, lv) else "review"
-    elif ph == "propose":
-        add_proposals(ctx, audit, lv, data)
         lv["phase"] = "review"
     elif ph == "review":
         rows = data if isinstance(data, list) else [data]

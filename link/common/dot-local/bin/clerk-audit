@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """clerk audit — the rounds and the acceptance that the audit step reads.
 
-The audit is a phase machine on the same shape as the step table: scope, propose, review,
-dedupe, refute, report. `clerk audit next` hands out one phase's batch of agents with every prompt
+The audit is a phase machine on the same shape as the step table: scope, review, dedupe,
+refute, report. `clerk audit next` hands out one phase's batch of agents with every prompt
 resolved, `clerk audit record` takes their replies and advances, and `clerk audit run`
 walks the whole machine, shelling out to a headless harness only where a judgment is
 wanted. The walk runs in a process of its own, detached from the command that started it:

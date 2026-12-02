@@ -304,7 +304,7 @@ for f in scope-open scope-rules review-open review-rules finding-contract lens-s
          lens-guidelines lens-tests lens-concurrency lens-performance lens-security lens-deliverables \
          precedents project-rules dedupe-open dedupe-rules dedupe-output refute-open refute-file-rule \
          refute-runtime refute-quality report-open report-rules report-tail regrade mechanical \
-         mechanical-tail mutants propose kills; do printf 'FRAGMENT %s\n' "$f" > "$PR/audit-implement/prompts/$f.md"; done
+         mechanical-tail mutants kills; do printf 'FRAGMENT %s\n' "$f" > "$PR/audit-implement/prompts/$f.md"; done
 cp "$BIN/../../dot-config/.config/ai/method/audit-implement/schemas.json" "$PR/audit-implement/schemas.json"
 export CLERK_AUDIT_PROMPTS="$PR/audit-implement/prompts"
 lines 'package a' '' 'func F() {' '	call(1)' '	call(2) live' '	call(3)' '	call(4)' '	call(5)' '}' > "$R/a.go"

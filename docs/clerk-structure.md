@@ -45,7 +45,7 @@ flowchart TB
     p3["story · stack · feature · stats · progress · method · render · durations"]
   end
   subgraph D["Domain · lib/clerk/domain/"]
-    d["ledger: Run, Ctx · audit: Audit · survivors · planned_design · evidence"]
+    d["situation: Situation · ledger: Run · audit: Audit, Round, Finding<br/>survivors · planned_design · evidence"]
   end
   subgraph A["Adapters · lib/clerk/adapters/"]
     a["design_reader · mutants · harness"]
@@ -61,7 +61,7 @@ flowchart TB
 | Layer | Holds | Rule |
 | --- | --- | --- |
 | Entry | The dispatcher | Runs `clerk-<name>`, writes `events.jsonl` for the commands in `LOGGED`, and adds the next step to four replies |
-| Commands | One file for each command | Reads its arguments and prints its reply. Each verb calls one procedure function. It imports only `build_ctx` from the domain, and writes no ledger |
+| Commands | One file for each command | Reads its arguments and prints its reply. Each verb calls one procedure function. It imports only `Situation` from the domain, and writes no ledger |
 | Procedures | The work of each command, and the step table | Raises `ClerkError` or `Refusal`, and never ends the process |
 | Domain | A record, and the rules over it | `Run`, `Audit`, `Survivors`, `PlannedDesign`, and the readers of the event log |
 | Adapters | Outside tools | The design reader, the mutants tool, and the harness that starts an agent |

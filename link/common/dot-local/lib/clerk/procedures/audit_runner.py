@@ -24,10 +24,10 @@ from clerk.base.lib import ClerkError, Refusal, process_alive
 from clerk.procedures.render import Out
 
 
-def progress_path(ctx):
+def progress_path(situation):
     """Where a round writes what it is doing. Predictable, so it can be tailed without
     first finding the temp file a background launch happened to pick."""
-    return str(ctx.run.dir / "progress.log")
+    return str(situation.run.dir / "progress.log")
 
 
 def note_runner_dead(audit):
@@ -37,8 +37,8 @@ def note_runner_dead(audit):
     return entry
 
 
-def status(ctx, audit):
-    p = progress_path(ctx)
+def status(situation, audit):
+    p = progress_path(situation)
     runner = runner_state(audit)
     return {**audit.data, "runner": runner, "progress": p, "watch": f"clerk watch {p}"}
 
@@ -73,8 +73,8 @@ class Runner:
     did. Every ledger write from a worker thread goes through `lock`; it is re-entrant
     because a signal handler runs on the main thread, which may already hold it."""
 
-    def __init__(self, ctx, out):
-        self.ctx, self.out = ctx, out
+    def __init__(self, situation, out):
+        self.situation, self.out = situation, out
         self.lock = threading.RLock()
         self.audit = self.lv = None
 
@@ -98,7 +98,7 @@ class Runner:
         kept = self.agents(phase)
         return {j["id"]: kept[j["id"]] for j in jobs
                 if kept.get(j["id"], {}).get("ok") and kept[j["id"]].get("landed_at")
-                and kept[j["id"]].get("code_tree") == self.ctx.head_ct}
+                and kept[j["id"]].get("code_tree") == self.situation.head_ct}
 
     def phase_started(self, phase, kept):
         """Only what this phase keeps stays on record; the rest is about to be spawned
@@ -123,7 +123,7 @@ class Runner:
                 return 0
             a = self.agents().setdefault(j["id"], {})
             since = age_seconds(a.get("started_at"))
-            a.update({**r, "landed_at": now(), "at": now(), "code_tree": self.ctx.head_ct,
+            a.update({**r, "landed_at": now(), "at": now(), "code_tree": self.situation.head_ct,
                       "seconds": int(since) if since != float("inf") else None})
             self.save()
             return a["seconds"] or 0
@@ -172,7 +172,7 @@ def _verdict(r):
     return "ok"
 
 
-def drive(ctx, audit, mode, dry_run=False, harness_cmd=None, model=None, restart=False, round_options=None):
+def drive(situation, audit, mode, dry_run=False, harness_cmd=None, model=None, restart=False, round_options=None):
     """Drive a whole round from here: no model reads the phase table, walks it, or decides
     what to spawn. The loop is this function; the model is called only where a judgment is
     actually wanted, and `clerk audit next` still describes each phase for a reader or for
@@ -181,8 +181,8 @@ def drive(ctx, audit, mode, dry_run=False, harness_cmd=None, model=None, restart
     `round_options` are what a new round is told. A new round opens when there is none, or
     with `restart`."""
     import clerk.adapters.harness as ex
-    out = Out(mode, log_path=None if dry_run else progress_path(ctx),
-              beat=None if dry_run else {"dir": ctx.cwd, "slug": f"audit {ctx.run.slug}"})
+    out = Out(mode, log_path=None if dry_run else progress_path(situation),
+              beat=None if dry_run else {"dir": situation.cwd, "slug": f"audit {situation.run.slug}"})
     out.opening()
     harness = harness_cmd or ex.harness_cmd()
     if not harness and not dry_run:
@@ -194,10 +194,10 @@ def drive(ctx, audit, mode, dry_run=False, harness_cmd=None, model=None, restart
                          f"enforced for it, so the runner cannot validate what comes back")
 
     if not audit.live or restart:
-        begin_round(ctx, audit, restart=True, **(round_options or {}))
-        audit = Audit(ctx.run)
+        begin_round(situation, audit, restart=True, **(round_options or {}))
+        audit = Audit(situation.run)
 
-    runner = Runner(ctx, out)
+    runner = Runner(situation, out)
     runner.bind(audit)
     trace, spent = [], 0.0
     prior = (runner.lv.get("runner") or {})
@@ -212,7 +212,7 @@ def drive(ctx, audit, mode, dry_run=False, harness_cmd=None, model=None, restart
 
     def on_signal(signum, frame):
         name = signal.Signals(signum).name
-        stopped = stop_requested(ctx) == os.getpid()
+        stopped = stop_requested(situation) == os.getpid()
         # The roster and the mark under one lock, so an agent lands before both or not at
         # all: agent_landed checks the mark under the same lock.
         with runner.lock:
@@ -230,13 +230,13 @@ def drive(ctx, audit, mode, dry_run=False, harness_cmd=None, model=None, restart
                        "kept": landed, "lost": in_flight}, 128 + signum)
         except SystemExit:
             pass
-        write_exit_record(ctx, 128 + signum)
+        write_exit_record(situation, 128 + signum)
         os._exit(128 + signum)
     for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
         signal.signal(sig, on_signal)
 
     while True:
-        nxt = next_phase(ctx, audit)
+        nxt = next_phase(situation, audit)
         if nxt["phase"] == "done":
             break
         jobs = nxt.get("spawn") or []
@@ -270,7 +270,7 @@ def drive(ctx, audit, mode, dry_run=False, harness_cmd=None, model=None, restart
         def event(jid, e):
             if out.wants_events:
                 out.event(e, _short_id(jid))
-        fresh = ex.run_batch(todo, schemas, harness=harness, cwd=ctx.cwd,
+        fresh = ex.run_batch(todo, schemas, harness=harness, cwd=situation.cwd,
                              concurrent=bool(nxt.get("concurrent")), model=model,
                              log=out.note, on_start=began, on_done=landed, on_event=event)
         by_id = {r["id"]: r for r in fresh}
@@ -291,8 +291,8 @@ def drive(ctx, audit, mode, dry_run=False, harness_cmd=None, model=None, restart
         tmp = Path(tempfile.mkdtemp(prefix="clerk-audit-")) / "results.json"
         tmp.write_text(json.dumps(payload), encoding="utf-8")
         with runner.lock:
-            record_phase(ctx, audit, nxt["phase"], str(tmp))
-            audit = Audit(ctx.run)
+            record_phase(situation, audit, nxt["phase"], str(tmp))
+            audit = Audit(situation.run)
             runner.bind(audit)
 
     runner.finish()
@@ -304,7 +304,7 @@ def drive(ctx, audit, mode, dry_run=False, harness_cmd=None, model=None, restart
                "phases": trace, "held_back": lv.get("not_run") or [], "report": lv.get("report"),
                "suppressed": lv.get("suppressed") or [],
                "next": ("work the findings; there is no run here to record a round against"
-                        if ctx.adhoc
+                        if situation.adhoc
                         else "clerk audit round --report <write the report above to a file>")})
 
 
@@ -366,7 +366,7 @@ def already_driving(pid):
             f"it and ends on its summary, `clerk audit stop` ends it")
 
 
-def write_exit_record(ctx, code):
+def write_exit_record(situation, code):
     """How the runner ended, for a waiter that is not its parent and so cannot wait() for
     it. Flushed first: the waiter takes the record as its cue to read the last output."""
     for stream in (sys.stdout, sys.stderr):
@@ -376,34 +376,34 @@ def write_exit_record(ctx, code):
             pass
     code = 0 if code is None else (code if isinstance(code, int) else 1)
     try:
-        ctx.run.write("runner-exit.json", {"pid": os.getpid(), "code": code, "at": now()})
+        situation.run.write("runner-exit.json", {"pid": os.getpid(), "code": code, "at": now()})
     except OSError:
         pass
 
 
 @contextlib.contextmanager
-def exit_recorded(ctx):
+def exit_recorded(situation):
     """In the runner's own process: however it ends, the exit record says how."""
     try:
         yield
     except SystemExit as e:
-        write_exit_record(ctx, e.code)
+        write_exit_record(situation, e.code)
         raise
     except (ClerkError, Refusal) as e:
-        write_exit_record(ctx, e.code)
+        write_exit_record(situation, e.code)
         raise
     except BaseException:
-        write_exit_record(ctx, 1)
+        write_exit_record(situation, 1)
         raise
 
 
-def exit_code(ctx, pid):
-    rec = ctx.run.read("runner-exit.json", None) or {}
+def exit_code(situation, pid):
+    rec = situation.run.read("runner-exit.json", None) or {}
     return rec.get("code") if rec.get("pid") == pid else None
 
 
-def stop_requested(ctx):
-    return (ctx.run.read("runner-stop.json", None) or {}).get("pid")
+def stop_requested(situation):
+    return (situation.run.read("runner-stop.json", None) or {}).get("pid")
 
 
 def _detach(argv, ledger):
@@ -440,11 +440,11 @@ def _detach(argv, ledger):
     return int(got) if got else None
 
 
-def relay(ctx, pid, from_start):
+def relay(situation, pid, from_start):
     """Copy what the runner prints to this process's own streams until it ends, and return
     the code it ended with. A SIGTERM or SIGHUP here ends the wait and leaves the round running; a
     Ctrl-C is a person asking the round itself to stop."""
-    ledger = ctx.run.dir
+    ledger = situation.run.dir
     streams = [(ledger / RUNNER_ERR, sys.stderr), (ledger / RUNNER_OUT, sys.stdout)]
     offsets = {}
     for path, _ in streams:
@@ -482,12 +482,12 @@ def relay(ctx, pid, from_start):
 
     def stop(signum, frame):
         signal.signal(signal.SIGINT, leave)
-        _signal_stop(ctx, pid)
+        _signal_stop(situation, pid)
 
     signal.signal(signal.SIGTERM, leave)
     signal.signal(signal.SIGHUP, leave)
     signal.signal(signal.SIGINT, stop)
-    while process_alive(pid) and exit_code(ctx, pid) is None:
+    while process_alive(pid) and exit_code(situation, pid) is None:
         pump()
         time.sleep(POLL_S)
     # The record lands just before the runner exits; what it printed last lands with it.
@@ -496,9 +496,9 @@ def relay(ctx, pid, from_start):
             break
         time.sleep(POLL_S)
     pump()
-    code = exit_code(ctx, pid)
+    code = exit_code(situation, pid)
     if code is None:
-        audit = Audit(ctx.run)
+        audit = Audit(situation.run)
         died = note_runner_dead(audit) if audit.live else None
         raise Refusal({"ran": False, "reason": f"the runner (pid {pid}) ended without saying how — "
                                                f"`clerk audit status` says what it kept, `clerk audit run` resumes it",
@@ -506,28 +506,28 @@ def relay(ctx, pid, from_start):
     return code
 
 
-def _signal_stop(ctx, pid):
-    ctx.run.write("runner-stop.json", {"pid": pid, "at": now()})
+def _signal_stop(situation, pid):
+    situation.run.write("runner-stop.json", {"pid": pid, "at": now()})
     try:
         os.kill(pid, signal.SIGTERM)
     except (ProcessLookupError, PermissionError):
         pass
 
 
-def launch(ctx, audit, argv):
+def launch(situation, audit, argv):
     """`clerk audit run`: start `argv`, the runner of the round, detached, then relay it to
     the end. Returns the code the runner ended with."""
     r = audit.runner()
     if r and r["alive"] and not r.get("finished_at"):
         raise Refusal({"ran": False, "phase": audit.live.phase, "cost_usd": 0.0,
                        "reason": already_driving(r["pid"])}, 3)
-    pid = _detach(argv, ctx.run.dir)
+    pid = _detach(argv, situation.run.dir)
     if not pid:
         raise ClerkError("the round's runner did not start", 1)
-    return relay(ctx, pid, from_start=True)
+    return relay(situation, pid, from_start=True)
 
 
-def wait(ctx, audit):
+def wait(situation, audit):
     """Wait for the round a runner is driving and end on its summary — or, for a round that
     ended while nobody was waiting, hand back the summary it left. Returns the code the
     runner ended with."""
@@ -537,11 +537,11 @@ def wait(ctx, audit):
                        "reason": "no runner has driven a round here — `clerk audit run` starts one"}, 3)
     pid = int(r["pid"])
     if r["alive"]:
-        return relay(ctx, pid, from_start=False)
-    code = exit_code(ctx, pid)
+        return relay(situation, pid, from_start=False)
+    code = exit_code(situation, pid)
     if code is not None:
         try:
-            sys.stdout.buffer.write((ctx.run.dir / RUNNER_OUT).read_bytes())
+            sys.stdout.buffer.write((situation.run.dir / RUNNER_OUT).read_bytes())
             sys.stdout.buffer.flush()
         except (OSError, ValueError):
             pass
@@ -552,7 +552,7 @@ def wait(ctx, audit):
                    "runner": audit.runner()}, 3)
 
 
-def stop(ctx, audit):
+def stop(situation, audit):
     """End the round a runner is driving. What had landed stays kept; `clerk audit run`
     resumes it later, spawning only the rest."""
     number = audit.live.number if audit.live else None
@@ -560,11 +560,11 @@ def stop(ctx, audit):
     if not r or not r["alive"] or r.get("finished_at"):
         raise Refusal({"stopped": False, "reason": "no runner is driving a round here"}, 3)
     pid = int(r["pid"])
-    _signal_stop(ctx, pid)
+    _signal_stop(situation, pid)
     for _ in range(150):
         if not process_alive(pid):
             break
         time.sleep(POLL_S)
-    v = Audit(ctx.run).runner() or {}
+    v = Audit(situation.run).runner() or {}
     return {"stopped": not process_alive(pid), "pid": pid, "round": number, "phase": v.get("phase"),
             "kept": v.get("landed") or [], "lost": v.get("in_flight") or []}

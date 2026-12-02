@@ -17,33 +17,33 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 from clerk.base.lib import Parser, call_main, die, emit, take_verb  # noqa: E402
-from clerk.domain.ledger import build_ctx  # noqa: E402
+from clerk.domain.situation import Situation  # noqa: E402
 from clerk.procedures.run import (bind_breakdown, record_design_check, record_learn, record_merged_outside,  # noqa: E402
                        record_match_request, record_pause, record_verify_run, remove_run, start_run)
 from clerk.procedures.steps import current_step, next_step, step_status  # noqa: E402
 
 
-def done_decompose(ctx, argv):
+def done_decompose(situation, argv):
     ap = Parser()
     ap.add_argument("--tasks-file")
     ap.add_argument("rest", nargs="*")
     o = ap.parse_args(argv)
     if not o.tasks_file:
         die("--done decompose needs --tasks-file <tasks/<story>.md>")
-    return bind_breakdown(ctx, o.tasks_file)
+    return bind_breakdown(situation, o.tasks_file)
 
 
-def done_pause(ctx, argv):
+def done_pause(situation, argv):
     ap = Parser()
     ap.add_argument("rest", nargs="*")
     o = ap.parse_args(argv)
     rest = o.rest
     if len(rest) != 1 or not rest[0].isdigit():
         die("--done pause <n>")
-    return record_pause(ctx, int(rest[0]))
+    return record_pause(situation, int(rest[0]))
 
 
-def done_design_check(ctx, argv):
+def done_design_check(situation, argv):
     ap = Parser()
     ap.add_argument("--fixed", action="store_true")
     ap.add_argument("rest", nargs="*")
@@ -51,10 +51,10 @@ def done_design_check(ctx, argv):
     rest = o.rest
     if len(rest) != 1:
         die("clerk step done design-check <id> [--fixed]")
-    return record_design_check(ctx, rest[0], bool(o.fixed))
+    return record_design_check(situation, rest[0], bool(o.fixed))
 
 
-def done_match_request(ctx, argv):
+def done_match_request(situation, argv):
     """The reading closes on the test that guards the request's headline: one run closed
     this step in one call with nothing read, and its headline criterion had no test that
     failed when it was broken."""
@@ -67,14 +67,14 @@ def done_match_request(ctx, argv):
     if bool(guard) == bool(no_guard):
         die('match-request needs one of --guarded-by "<the test that failed when you broke the '
             'headline criterion>" and --no-guard "<why the request states no behaviour that a test can hold>"')
-    return record_match_request(ctx, guarded_by=guard or None, no_guard=no_guard or None)
+    return record_match_request(situation, guarded_by=guard or None, no_guard=no_guard or None)
 
 
-def done_verify_run(ctx, argv):
-    return record_verify_run(ctx)
+def done_verify_run(situation, argv):
+    return record_verify_run(situation)
 
 
-def done_land(ctx, argv):
+def done_land(situation, argv):
     ap = Parser()
     ap.add_argument("--merged-outside")
     ap.add_argument("rest", nargs="*")
@@ -82,15 +82,15 @@ def done_land(ctx, argv):
     reason = (o.merged_outside or "").strip()
     if not reason:
         die('done land needs --merged-outside "<why the branch merged outside clerk>"')
-    return record_merged_outside(ctx, reason)
+    return record_merged_outside(situation, reason)
 
 
-def done_learn(ctx, argv):
+def done_learn(situation, argv):
     ap = Parser()
     ap.add_argument("--none", action="store_true")
     ap.add_argument("rest", nargs="*")
     o = ap.parse_args(argv)
-    return record_learn(ctx, o.none)
+    return record_learn(situation, o.none)
 
 
 # The steps whose completion is a judgment: recorded with `--done`, never derived.
@@ -99,14 +99,14 @@ DONE = {"decompose": done_decompose, "pause": done_pause,
         "verify-run": done_verify_run, "land": done_land, "learn": done_learn}
 
 
-def cmd_done(ctx, step_id, argv):
-    if ctx.run is None:
+def cmd_done(situation, step_id, argv):
+    if situation.run is None:
         die("no run is open here — `clerk step start <slug> --request ...` first", 3)
     handler = DONE.get(step_id)
     if handler is None:
         die(f"unknown step '{step_id}' — --done takes {', '.join(DONE)}")
-    payload = handler(ctx, argv)
-    payload["next"] = next_step(ctx)
+    payload = handler(situation, argv)
+    payload["next"] = next_step(situation)
     return payload
 
 
@@ -144,7 +144,7 @@ def main(argv):
                 del tail[i:i + 2]
         if not tail or tail[0].startswith("-"):
             die(f"clerk step done <step> — one of {', '.join(DONE)}")
-        emit(cmd_done(build_ctx(mine.get("--run"), mine.get("--harness")), tail[0], tail[1:]))
+        emit(cmd_done(Situation.here(mine.get("--run"), mine.get("--harness")), tail[0], tail[1:]))
 
     ap = Parser()
     ap.add_argument("--request")
@@ -169,10 +169,10 @@ def main(argv):
         emit(remove_run(rest[0]))
     if rest:
         die(f"unexpected argument '{rest[0]}'")
-    ctx = build_ctx(o.run, o.harness, read_only=(verb == "status"), full=bool(o.full))
+    situation = Situation.here(o.run, o.harness, read_only=(verb == "status"), full=bool(o.full))
     if verb == "status":
-        emit(step_status(ctx))
-    emit(current_step(ctx))
+        emit(step_status(situation))
+    emit(current_step(situation))
 
 
 if __name__ == "__main__":

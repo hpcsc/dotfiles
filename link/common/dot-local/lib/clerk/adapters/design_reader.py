@@ -201,7 +201,7 @@ def signature(f):
 
 
 def short_type(t):
-    t = t.replace("context.Context", "ctx")
+    t = t.replace("context.Context", "situation")
     return t if len(t) <= 24 else t[:22] + "…"
 
 

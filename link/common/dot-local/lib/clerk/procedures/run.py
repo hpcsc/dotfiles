@@ -7,9 +7,10 @@ import os
 from pathlib import Path
 
 from clerk.base.lib import ClerkError, Refusal, copy_untracked_build_files, git, gitout
-from clerk.domain.ledger import Run, build_ctx, detect_harness, now, run_summary, runs_root, session_id
+from clerk.domain.ledger import Run, detect_harness, now, run_summary, runs_root, session_id
 from clerk.domain.planned_design import PlannedDesign, load_planned
-from clerk.base.repo import Repo, clear_archive_record, prepare, resolve_tasks_arg
+from clerk.base.repo import Repo, clear_archive_record, resolve_tasks_arg
+from clerk.domain.situation import Situation, prepare
 from clerk.procedures.steps import file_hash, next_step, run_branch, skipped_steps
 from clerk.procedures.tasks import assessment_findings, status_of
 
@@ -47,24 +48,24 @@ def start_run(slug, request, harness=None):
     top = gitout("rev-parse", "--show-toplevel", cwd=cwd)
     copied = copy_untracked_build_files(Path(common).parent, top) if top else []
     return {"started": True, "run": slug, "ledger": str(run.dir), "request": request,
-            **({"copied": copied} if copied else {}), "next": next_step(build_ctx(slug, harness))}
+            **({"copied": copied} if copied else {}), "next": next_step(Situation.here(slug, harness))}
 
 
-def bind_breakdown(ctx, tasks_file):
+def bind_breakdown(situation, tasks_file):
     """Bind the breakdown to the run, with its task record and its planned design."""
-    tf = Path(resolve_tasks_arg(tasks_file, ctx.prepare.get("tasks_home") or ctx.cwd))
+    tf = Path(resolve_tasks_arg(tasks_file, situation.facts.get("tasks_home") or situation.cwd))
     if not tf.exists():
         raise ClerkError(f"no breakdown at {tasks_file}", 1)
     tf = tf.resolve()
     side = tf.with_suffix(".json")
     if not side.exists():
         raise Refusal({"bound": False, "reason": f"no task record beside {tf} — a breakdown is bound with its tasks/<story>.json; decompose again, or write one by hand from the task sections"}, 1)
-    findings = assessment_findings(side, ctx.cwd)
+    findings = assessment_findings(side, situation.cwd)
     if findings:
         raise Refusal({"bound": False, "reason": "lint certainty-unevidenced reports findings — correct the assessment, do not delete the reference",
                        "findings": findings}, 1)
-    planned, design_file = bind_planned_design(ctx, tf, side)
-    ctx.run.put(breakdown={"tasks_file": str(tf), "task_record": str(side),
+    planned, design_file = bind_planned_design(situation, tf, side)
+    situation.run.put(breakdown={"tasks_file": str(tf), "task_record": str(side),
                            "lint_hash": file_hash(side), "at": now()})
     st = status_of(str(tf), str(side), False)
     return {"bound": True, "tasks_file": str(tf),
@@ -72,18 +73,18 @@ def bind_breakdown(ctx, tasks_file):
             "design_file": design_file, "breakdown": st.get("progress"), "gears": st.get("gears")}
 
 
-def bind_planned_design(ctx, tf, side):
+def bind_planned_design(situation, tf, side):
     """(planned design, its path) when the task record names one, else (None, None). The
     copy kept in the ledger is the design as planned: the run's later reasons are measured
     against it, and nothing else keeps it once the file changes."""
     record = json.loads(Path(side).read_text())
     name = record.get("design_file")
-    planned_design = PlannedDesign(ctx.run.dir)
+    planned_design = PlannedDesign(situation.run.dir)
     if not name:
         planned_design.bind_none()
         planned_design.save()
         return None, None
-    path = Path(name) if Path(name).is_absolute() else Path(ctx.prepare.get("tasks_home") or ctx.cwd) / name
+    path = Path(name) if Path(name).is_absolute() else Path(situation.facts.get("tasks_home") or situation.cwd) / name
     if not path.is_file() and (tf.parent / Path(name).name).is_file():
         path = tf.parent / Path(name).name
     planned, errors = load_planned(path)
@@ -94,45 +95,45 @@ def bind_planned_design(ctx, tf, side):
     return planned, str(path)
 
 
-def record_pause(ctx, n):
-    taken = ctx.run.done.get("pause") or {}
-    taken[str(n)] = {"at": now(), "code_tree": ctx.head_ct}
-    ctx.run.mark("pause", taken)
+def record_pause(situation, n):
+    taken = situation.run.done.get("pause") or {}
+    taken[str(n)] = {"at": now(), "code_tree": situation.head_ct}
+    situation.run.mark("pause", taken)
     return {"done": "pause", "n": n}
 
 
-def record_design_check(ctx, change, fixed):
-    planned_design = PlannedDesign(ctx.run.dir)
-    if planned_design.confirm(change, fixed, ctx.head_ct, now()) is None:
+def record_design_check(situation, change, fixed):
+    planned_design = PlannedDesign(situation.run.dir)
+    if planned_design.confirm(change, fixed, situation.head_ct, now()) is None:
         raise ClerkError(f"no design change {change} in this run", 1)
     planned_design.save()
     return {"done": "design-check", "id": change, "fixed": fixed}
 
 
-def record_match_request(ctx, guarded_by=None, no_guard=None):
-    ctx.run.record_claim("match-request", ctx.head_ct, guarded_by=guarded_by, no_guard=no_guard)
+def record_match_request(situation, guarded_by=None, no_guard=None):
+    situation.run.record_claim("match-request", situation.head_ct, guarded_by=guarded_by, no_guard=no_guard)
     return {"done": "match-request", **({"guarded_by": guarded_by} if guarded_by else {"no_guard": no_guard})}
 
 
-def record_verify_run(ctx):
-    ctx.run.record_claim("verify-run", ctx.head_ct)
+def record_verify_run(situation):
+    situation.run.record_claim("verify-run", situation.head_ct)
     return {"done": "verify-run"}
 
 
-def record_learn(ctx, none):
-    ctx.run.mark("learn", {"none": none, "at": now()})
+def record_learn(situation, none):
+    situation.run.mark("learn", {"none": none, "at": now()})
     return {"done": "learn", "none": none}
 
 
-def record_merged_outside(ctx, reason):
+def record_merged_outside(situation, reason):
     """Close the land step of a run whose branch merged outside clerk, with the reason and
     the steps that the merge skipped."""
-    b = run_branch(ctx)
+    b = run_branch(situation)
     if b["exists"] and not b["merged"]:
-        raise Refusal({"done": False, "reason": f"{ctx.run.slug} is not merged into {ctx.default or 'the default branch'}; "
+        raise Refusal({"done": False, "reason": f"{situation.run.slug} is not merged into {situation.default or 'the default branch'}; "
                                                 f"`clerk land` lands it"}, 3)
-    skipped = skipped_steps(ctx)
-    ctx.run.put(land={"landed": True, "merged_outside": reason, "skipped": skipped, "at": now()})
+    skipped = skipped_steps(situation)
+    situation.run.put(land={"landed": True, "merged_outside": reason, "skipped": skipped, "at": now()})
     return {"done": "land", "merged_outside": reason, "skipped": skipped}
 
 

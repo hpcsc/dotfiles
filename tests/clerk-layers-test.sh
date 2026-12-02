@@ -61,7 +61,7 @@ eq "a command that imports a domain type is named" "command-import" "$(rules "$D
 D=$(copy); append "$D/bin/clerk-status" $'\n\ndef later():\n    from clerk.adapters import design_reader\n    return design_reader'
 eq "a command that imports an adapter is named" "command-import" "$(rules "$D")"
 
-D=$(copy); append "$D/bin/clerk-step" $'\n\ndef later(ctx):\n    ctx.run.mark("ground", {})'
+D=$(copy); append "$D/bin/clerk-step" $'\n\ndef later(situation):\n    situation.run.mark("ground", {})'
 eq "a command that writes a run is named" "command-write" "$(rules "$D")"
 
 D=$(copy); append "$D/bin/clerk-design" $'\n\ndef later(planned_design):\n    planned_design.save()'

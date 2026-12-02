@@ -6,7 +6,7 @@ sits in the common dir rather than the worktree's because the last steps of a ru
 fast-forward and the learnings — happen in the main checkout after the worktree is gone.
 
 Most evidence of a run's position is a clerk command having run, so the core appends one
-line per command to the run's events file, and clerk.domain.evidence reads that log. `Ctx` is
+line per command to the run's events file, and clerk.domain.evidence reads that log. `Situation` is
 `clerk prepare`'s facts for this tree, resolved once per call, with the run this call
 belongs to.
 """
@@ -17,13 +17,12 @@ import os
 import subprocess
 import threading
 from contextlib import contextmanager
-from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
 from clerk.base.claim import Claim
-from clerk.base.lib import ClerkError, Refusal, git
-from clerk.base.repo import Repo, breakdown_side, find_archived, ledger_read, now, prepare, run_section
+from clerk.base.lib import git
+from clerk.base.repo import breakdown_side, find_archived, ledger_read, now, run_section
 
 CALLERS = ("ui", "inbound", "outbound", "async", "exported")
 # The request match has its own key in run.json, and the shell suites read it there.
@@ -168,98 +167,6 @@ def run_summary(run, cwd):
 # Context: the facts every step reads
 # --------------------------------------------------------------------------------
 
-@dataclass
-class Ctx:
-    """The facts every step reads, resolved once per call. Most are `clerk prepare`'s —
-    the run this tree belongs to, the receipt it holds, HEAD's code tree — so the rule
-    behind each lives in clerk and is applied here, not reimplemented."""
-    cwd: str
-    common: str
-    git_dir: str = None
-    branch: str = None
-    head: str = None
-    head_ct: str = None
-    default: str = None
-    run: Run = None
-    prepare: dict = field(default_factory=dict)
-    flags: dict = field(default_factory=dict)
-    build_tree: str = None
-    repo_root: str = None
-    in_worktree: bool = False
-    harness: str = None
-    read_only: bool = False  # --status: look without recording anything
-    adhoc: bool = False  # an audit of a branch with no implement run behind it
-    full: bool = False  # --full: print the step's text even if this session has seen it
-    branch_state: dict = None  # where the run's branch stands, resolved once by clerk.procedures.steps.run_branch
-
-
-def build_ctx(explicit_run=None, harness=None, read_only=False, full=False, pick=False):
-    cwd = os.getcwd()
-    # One Repo for the whole call. Nothing here moves a ref, so prepare and the fields
-    # below share the answers instead of asking git for each of them twice.
-    r = Repo(cwd)
-    common = r.common_dir
-    if not common:
-        raise ClerkError("not a git repository")
-    # The facts are resolved in-process: prepare finds the run this tree belongs to and
-    # applies that run's request itself. Only a `--run` naming a different run asks again,
-    # with that run's request.
-    prep = prepare(cwd, repo=r)
-    ctx = Ctx(cwd=cwd, common=common, git_dir=r.git_dir,
-              branch=prep.get("branch") or None, head=r.head_sha,
-              default=prep.get("default_branch"), prepare=prep, read_only=read_only, full=full)
-    ctx.run = resolve_run(ctx, explicit_run, pick=pick)
-    if ctx.run is not None and prep.get("run") != ctx.run.slug:
-        # The same checkout, so the same Repo: only the request differs.
-        prep = prepare(cwd, ctx.run.meta.get("request") or "", repo=r)
-        ctx.prepare = prep
-    ctx.head_ct = prep.get("code_tree")
-    ctx.flags = prep.get("flags", {})
-    ctx.build_tree = prep.get("build_tree")
-    ctx.repo_root = prep.get("repo_root")
-    ctx.in_worktree = bool(prep.get("in_worktree"))
-    ctx.harness = harness or (ctx.run.meta.get("harness") if ctx.run else None) or detect_harness()
-    return ctx
-
-
-def resolve_run(ctx, explicit, pick=False):
-    """Which ledger this call belongs to: `--run`, else the one `clerk prepare` resolved
-    (named by the branch, or the single open run from the default branch). Several open
-    runs from there is a choice the caller has to make, the way `prepare` refuses to
-    pick between breakdowns — unless the command has its own way of asking (`pick`)."""
-    if explicit:
-        run = Run(runs_root(ctx.common) / explicit)
-        if not run.exists():
-            raise ClerkError(f"no run '{explicit}' — `clerk step status` from the default branch lists them")
-        return run
-    slug = ctx.prepare.get("run")
-    if slug:
-        return Run(runs_root(ctx.common) / slug)
-    open_runs = ctx.prepare.get("runs_open") or []
-    on_feature = ctx.branch and ctx.branch not in (ctx.default, "HEAD")
-    if len(open_runs) > 1 and not on_feature:
-        if pick:
-            return None
-        raise Refusal({"step": "start", "blocked": True,
-                       "reason": f"{len(open_runs)} runs are open; name the one this call is for with --run <slug>",
-                       "open_runs": open_run_summaries(ctx)}, 3)
-    return None
-
-
-def open_run_summaries(ctx):
-    return [run_summary(Run(runs_root(ctx.common) / slug), ctx.cwd)
-            for slug in ctx.prepare.get("runs_open") or []]
-
-
-def all_run_summaries(ctx):
-    """Every run this repository has kept, finished or not, newest first."""
-    root = runs_root(ctx.common)
-    runs = [Run(d) for d in root.iterdir() if (d / "run.json").exists()] if root.is_dir() else []
-    rows = [run_summary(r, ctx.cwd) for r in runs]
-    rows.sort(key=lambda r: r.get("started_at") or "", reverse=True)
-    return rows
-
-
 def session_id():
     return os.environ.get("CLAUDE_CODE_SESSION_ID") or os.environ.get("OPENCODE_SESSION_ID") or None
 
@@ -272,10 +179,10 @@ def age_seconds(at):
     return (datetime.now(timezone.utc) - then).total_seconds()
 
 
-def receipt_state(ctx):
+def receipt_state(situation):
     """(fresh, receipt, why) as `clerk prepare` judged it — fresh when the receipt passed
     and describes HEAD's code tree. The same judgment land and verify make."""
-    rs = ctx.prepare.get("receipt") or {}
+    rs = situation.facts.get("receipt") or {}
     rec = rs if rs.get("recorded") else None
     return bool(rs.get("fresh")), rec, rs.get("why")
 

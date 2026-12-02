@@ -53,7 +53,7 @@ ALLOWED_PROCESS = {
 
 # The names that a command can import from the domain or the adapters, and why.
 COMMAND_IMPORTS = {
-    "clerk.domain.ledger": {"build_ctx"},  # the context of a call
+    "clerk.domain.situation": {"Situation", "prepare"},  # what one call sees, and the facts `clerk prepare` prints
 }
 
 RUN_WRITES = {"mark", "record_claim", "put", "write", "append"}

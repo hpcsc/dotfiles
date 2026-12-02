@@ -20,7 +20,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from clerk.domain.audit import PHASES
-from clerk.domain.ledger import Run, all_run_summaries, runs_root
+from clerk.domain.ledger import Run, runs_root
+from clerk.domain.situation import all_run_summaries
 from clerk.base.lib import ClerkError, Refusal
 
 STEPS = ["ground", "decompose", "build", "suite", "audit", "match-request",
@@ -592,26 +593,26 @@ def mutants_text(m):
     return out
 
 
-def run_stats(ctx, session=None, pick=False):
-    """The stats of the run of `ctx`. With no run, or with `pick`, a person at a terminal
+def run_stats(situation, session=None, pick=False):
+    """The stats of the run of `situation`. With no run, or with `pick`, a person at a terminal
     picks one; a caller with no terminal gets the list and must name one, so that a model
     never waits on a prompt."""
-    if ctx.run is None or pick:
-        runs = all_run_summaries(ctx)
+    if situation.run is None or pick:
+        runs = all_run_summaries(situation)
         if not runs:
             raise ClerkError("no runs in this repository", 3)
         slug = pick_run(runs) if interactive() else None
         if not slug:
             raise Refusal({"run": None, "reason": "name a run with --run <slug>", "runs": runs}, 3)
-        ctx.run = Run(runs_root(ctx.common) / slug)
-    cwd = ctx.run.meta.get("launch_cwd") or ctx.cwd
+        situation.run = Run(runs_root(situation.common) / slug)
+    cwd = situation.run.meta.get("launch_cwd") or situation.cwd
     cands = []
-    if not session and not ctx.run.meta.get("session_id") \
-            and not (ctx.run.read("shown.json") or {}).get("session"):
-        cands = candidates(ctx.run, [cwd, ctx.cwd, ctx.build_tree])
+    if not session and not situation.run.meta.get("session_id") \
+            and not (situation.run.read("shown.json") or {}).get("session"):
+        cands = candidates(situation.run, [cwd, situation.cwd, situation.build_tree])
         if cands and interactive():
             session = pick_session(cands)
-    stats = collect(ctx.run, cwd, session=session)
+    stats = collect(situation.run, cwd, session=session)
     if stats["session"] is None and cands:
         stats["candidates"] = cands
     return stats

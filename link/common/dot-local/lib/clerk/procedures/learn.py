@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from clerk.base.lib import ClerkError, Refusal, git
-from clerk.base.repo import facts
+from clerk.domain.situation import prepare
 
 TYPES = ["convention", "recurring-finding", "constraint", "pattern"]
 
@@ -22,7 +22,7 @@ FIELD = re.compile(r"^- ([A-Za-z ]+): (.*)$", re.M)
 def resolve_path(explicit):
     if explicit:
         return Path(explicit).expanduser()
-    p = facts().get("learnings_path")
+    p = prepare().get("learnings_path")
     if not p:
         raise ClerkError("clerk prepare resolved no learnings_path; pass --path")
     return Path(p)

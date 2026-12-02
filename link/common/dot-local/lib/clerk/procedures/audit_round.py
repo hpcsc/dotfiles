@@ -128,7 +128,7 @@ def repeated_gaps(current, earlier):
     return out
 
 
-def adhoc_ledger(ctx):
+def adhoc_ledger(situation):
     """Somewhere to keep a round for a branch with no implement run behind it.
 
     This skill is for work already built — a colleague's branch, or something done by
@@ -136,23 +136,23 @@ def adhoc_ledger(ctx):
     beside the runs rather than among them, so `clerk step` never mistakes one for a run
     in flight.
     """
-    name = (ctx.branch or "HEAD").replace("/", "-")
-    return Run(Path(ctx.common) / "clerk" / "audits" / name)
+    name = (situation.branch or "HEAD").replace("/", "-")
+    return Run(Path(situation.common) / "clerk" / "audits" / name)
 
 
-def open_audit(ctx):
+def open_audit(situation):
     """The audit of the run, or of an ad hoc ledger when no run is open here."""
-    if ctx.run is None:
-        ctx.run = adhoc_ledger(ctx)
-        ctx.adhoc = True
-    return Audit(ctx.run)
+    if situation.run is None:
+        situation.run = adhoc_ledger(situation)
+        situation.adhoc = True
+    return Audit(situation.run)
 
 
-def begin_round(ctx, audit, target=None, base=None, brief=None, request=None, depth=None, fixed_files=None,
+def begin_round(situation, audit, target=None, base=None, brief=None, request=None, depth=None, fixed_files=None,
                 lenses=None, recheck=(), test_commands=None, precedents=(), restart=False,
                 rounds=None):
     """Open a round with what its agents are told, and return its first phase."""
-    tasks_file, record, _ = breakdown_files(ctx)
+    tasks_file, record, _ = breakdown_files(situation)
     args = {
         "target": target or "branch",
         "base_ref": base,
@@ -163,24 +163,24 @@ def begin_round(ctx, audit, target=None, base=None, brief=None, request=None, de
         "lenses": lenses or [],
         "recheck": recheck,
         "test_commands": test_commands if test_commands is not None else
-                         (ctx.prepare.get("test_commands") or {}),
+                         (situation.facts.get("test_commands") or {}),
         "breakdown": str(tasks_file) if tasks_file else None,
         "precedents": panel.group_precedents(list(precedents) + record_precedents(record)),
-        "project_guidelines": ctx.prepare.get("project_guidelines") or [],
+        "project_guidelines": situation.facts.get("project_guidelines") or [],
     }
     live = audit.begin(args, now(), restart=restart, rounds=rounds,
                        declined_ids=[r["id"] for r in recheck if r.get("decision") == "declined"])
     audit.save()
-    return {"began": True, "round": live.number, "phase": "scope", "next": next_phase(ctx, audit)}
+    return {"began": True, "round": live.number, "phase": "scope", "next": next_phase(situation, audit)}
 
 
-def close_round(ctx, audit, report, replan=None):
+def close_round(situation, audit, report, replan=None):
     """Record the round that `report` ends."""
-    fresh, _, why = receipt_state(ctx)
+    fresh, _, why = receipt_state(situation)
     earlier = [content_words(g) for r in audit.rounds for g in r.get("gaps_text", [])]
     entry = audit.close_round(lambda: report_summary(report),
                               None if report == "-" else str(Path(report).resolve()),
-                              ctx.head_ct, ctx.head, now(), fresh, why, bool(ctx.prepare.get("clean")),
+                              situation.head_ct, situation.head, now(), fresh, why, bool(situation.facts.get("clean")),
                               replan=replan)
     audit.save()
     again = repeated_gaps(entry["gaps_text"], earlier)
@@ -195,9 +195,9 @@ def close_round(ctx, audit, report, replan=None):
     return out
 
 
-def accept(ctx, audit, early=None):
-    claim = audit.accept(ctx.head_ct, ctx.head, now(), early=early,
-                         survivors_after=lambda last: mutants_after_last_round(ctx, last))
+def accept(situation, audit, early=None):
+    claim = audit.accept(situation.head_ct, situation.head, now(), early=early,
+                         survivors_after=lambda last: mutants_after_last_round(situation, last))
     audit.save()
     summary = audit_summary(audit, claim.at)
     if early:
@@ -205,25 +205,25 @@ def accept(ctx, audit, early=None):
     return {"accepted": True, "rounds": len(audit.rounds), "early": early, "summary": summary}
 
 
-def decide(ctx, audit, finding, plan, chosen):
-    entry = audit.decide(finding, plan, chosen, ctx.head_ct, now())
+def decide(situation, audit, finding, plan, chosen):
+    entry = audit.decide(finding, plan, chosen, situation.head_ct, now())
     audit.save()
     return {"decided": True, "decision": entry, "plan_decisions": len(audit.decisions)}
 
 
-def mutants_after_last_round(ctx, last):
+def mutants_after_last_round(situation, last):
     """No audit round reads a fix made after the last one, so the last `clerk mutants` must."""
     from clerk.adapters import mutants
     sha = last.get("sha")
-    if not sha or not git_ok("cat-file", "-e", f"{sha}^{{commit}}", cwd=ctx.cwd):
+    if not sha or not git_ok("cat-file", "-e", f"{sha}^{{commit}}", cwd=situation.cwd):
         return None
-    sources = mutants.sources_changed_since(ctx.cwd, sha)
+    sources = mutants.sources_changed_since(situation.cwd, sha)
     if not sources:
         return None
-    findings, kind, _ = Survivors(ctx.run.dir).open_in(ctx.cwd, sources)
+    findings, kind, _ = Survivors(situation.run.dir).open_in(situation.cwd, sources)
     if not kind:
         return None
-    start = (ctx.run.meta.get("start_commit") or "")[:10] or "<the base of the run>"
+    start = (situation.run.meta.get("start_commit") or "")[:10] or "<the base of the run>"
     reason = {
         "tests_fail": "the tests of the last clerk mutants fail with the real code: make them pass, "
                       f"run clerk mutants --base {start} --since-last-run again, then accept again",
@@ -442,7 +442,7 @@ def settle_mutations(lv, cwd):
     Round(lv).settle(verdicts, tried, round(time.monotonic() - started))
 
 
-def next_phase(ctx, audit):
+def next_phase(situation, audit):
     """The batch of agents that the phase of the live round wants, with every prompt resolved."""
     live = audit.live
     if not live:
@@ -464,9 +464,9 @@ def next_phase(ctx, audit):
                 "record_with": "clerk audit record --phase scope --results <file>"}
 
     if phase == "review":
-        add_design_signal(lv["scope"], ctx.cwd)
-        add_mutants(lv["scope"], ctx.cwd, ctx.run.dir, prior=lv.get("prior_scope"), last_round=audit.last_round)
-        precedents, held_back = precedents_at_base(a.get("precedents") or [], lv["scope"], ctx.cwd)
+        add_design_signal(lv["scope"], situation.cwd)
+        add_mutants(lv["scope"], situation.cwd, situation.run.dir, prior=lv.get("prior_scope"), last_round=audit.last_round)
+        precedents, held_back = precedents_at_base(a.get("precedents") or [], lv["scope"], situation.cwd)
         lenses, not_run = panel.build_panel(
             lv["scope"], prompts, fixed_files=a["fixed_files"], lenses_override=a["lenses"],
             request=a["request"], brief=a["brief"], recheck=a["recheck"],
@@ -488,7 +488,7 @@ def next_phase(ctx, audit):
                 "record_with": "clerk audit record --phase dedupe --results <file>"}
 
     if phase == "refute":
-        settle_mutations(lv, ctx.cwd)
+        settle_mutations(lv, situation.cwd)
         audit.save()
         settled = {v["finding_id"] for v in lv["clerk_verdicts"]}
         jobs = panel.refute_jobs(lv["scope"], prompts, [f for f in lv["candidates"] if f["id"] not in settled],
@@ -527,7 +527,7 @@ def _read_results(pathish):
         raise ClerkError(f"--results is not JSON: {e}")
 
 
-def record_phase(ctx, audit, phase, results):
+def record_phase(situation, audit, phase, results):
     """Take the replies of the phase that the live round is on, and advance it."""
     if not audit.live:
         raise Refusal({"recorded": False, "reason": "no round is in flight — `clerk audit begin` first"}, 3)
@@ -535,4 +535,4 @@ def record_phase(ctx, audit, phase, results):
         raise ClerkError("record needs --phase <scope|review|dedupe|refute|report>")
     took = audit.take(phase, lambda: _read_results(results))
     audit.save()
-    return {"recorded": True, "phase": phase, "next": next_phase(ctx, audit), **took}
+    return {"recorded": True, "phase": phase, "next": next_phase(situation, audit), **took}

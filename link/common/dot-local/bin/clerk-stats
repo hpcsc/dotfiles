@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 from clerk.base.lib import Parser, call_main, die, emit  # noqa: E402
-from clerk.domain.ledger import build_ctx  # noqa: E402
+from clerk.domain.situation import Situation  # noqa: E402
 
 
 def main(argv):
@@ -30,7 +30,7 @@ def main(argv):
         sys.exit(0)
     if rest:
         die(f"unexpected argument '{rest[0]}'")
-    stats = st.run_stats(build_ctx(o.run, read_only=True, pick=True), o.session, o.pick)
+    stats = st.run_stats(Situation.here(o.run, read_only=True, pick=True), o.session, o.pick)
     if o.text or (not o.json and sys.stdout.isatty()):
         print(st.render(stats))
         sys.exit(0)

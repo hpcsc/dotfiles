@@ -22,31 +22,31 @@ import clerk.procedures.audit_panel as panel  # noqa: E402
 from clerk.procedures.audit_round import (accept, begin_round, close_round, decide, next_phase, open_audit,  # noqa: E402
                                record_phase)
 from clerk.procedures.audit_runner import drive, exit_recorded, launch, status, stop, wait  # noqa: E402
-from clerk.domain.ledger import build_ctx  # noqa: E402
+from clerk.domain.situation import Situation  # noqa: E402
 from clerk.procedures.steps import next_step  # noqa: E402
 
 
-def audit_decide(ctx, audit, o):
+def audit_decide(situation, audit, o):
     fid, plan, chosen = o.finding, (o.plan or "").strip(), (o.chosen or "").strip()
     if not fid or not plan or not chosen:
         die('decide needs --finding <id> --plan "<what the plan chose>" --chosen "<what the code does now>"')
-    return decide(ctx, audit, fid, plan, chosen)
+    return decide(situation, audit, fid, plan, chosen)
 
 
-def audit_status(ctx, audit, o):
-    return status(ctx, audit)
+def audit_status(situation, audit, o):
+    return status(situation, audit)
 
 
-def audit_round(ctx, audit, o):
+def audit_round(situation, audit, o):
     if not o.report:
         die("round needs --report <findings.json> (or - for stdin)")
     if o.replan and not o.replan.isdigit():
         die("--replan needs a number")
-    return close_round(ctx, audit, o.report, int(o.replan) if o.replan else None)
+    return close_round(situation, audit, o.report, int(o.replan) if o.replan else None)
 
 
-def audit_accept(ctx, audit, o):
-    return {**accept(ctx, audit, o.early), "next": next_step(ctx)}
+def audit_accept(situation, audit, o):
+    return {**accept(situation, audit, o.early), "next": next_step(situation)}
 
 
 def parse_recheck(raw):
@@ -95,38 +95,38 @@ def round_options(o):
             "precedents": precedents, "rounds": int(o.rounds) if o.rounds else None}
 
 
-def audit_begin(ctx, audit, o):
-    return begin_round(ctx, audit, restart=bool(o.restart), **round_options(o))
+def audit_begin(situation, audit, o):
+    return begin_round(situation, audit, restart=bool(o.restart), **round_options(o))
 
 
-def audit_next(ctx, audit, o):
-    return next_phase(ctx, audit)
+def audit_next(situation, audit, o):
+    return next_phase(situation, audit)
 
 
-def audit_record(ctx, audit, o):
-    return record_phase(ctx, audit, o.phase, o.results)
+def audit_record(situation, audit, o):
+    return record_phase(situation, audit, o.phase, o.results)
 
 
-def audit_run(ctx, audit, o):
+def audit_run(situation, audit, o):
     if o.quiet and o.raw:
         die("--quiet and --raw ask for different things; pass one")
-    drive(ctx, audit, "raw" if o.raw else ("quiet" if o.quiet else "default"),
+    drive(situation, audit, "raw" if o.raw else ("quiet" if o.quiet else "default"),
           dry_run=o.dry_run, harness_cmd=o.harness_cmd, model=o.model, restart=o.restart,
           round_options=round_options(o))
 
 
-def audit_launch(ctx, audit, argv):
+def audit_launch(situation, audit, argv):
     """`clerk audit run`: start this command again as the round's runner, detached, and
     relay it to the end."""
-    sys.exit(launch(ctx, audit, [sys.executable, str(Path(__file__).resolve()), *argv, "--no-detach"]))
+    sys.exit(launch(situation, audit, [sys.executable, str(Path(__file__).resolve()), *argv, "--no-detach"]))
 
 
-def audit_wait(ctx, audit, o):
-    sys.exit(wait(ctx, audit))
+def audit_wait(situation, audit, o):
+    sys.exit(wait(situation, audit))
 
 
-def audit_stop(ctx, audit, o):
-    return {**stop(ctx, audit), "next": "`clerk audit run` resumes the round, spawning only what had not landed"}
+def audit_stop(situation, audit, o):
+    return {**stop(situation, audit), "next": "`clerk audit run` resumes the round, spawning only what had not landed"}
 
 
 # Verbs that only need somewhere to keep a round. The rest record evidence the step
@@ -182,22 +182,22 @@ def main(argv):
     if rest:
         die(f"unknown argument '{rest[0]}' — `clerk audit {verb}` takes only flags; "
             f"`clerk audit -h` lists them")
-    ctx = build_ctx(o.run)
-    if ctx.run is None and verb not in ADHOC_VERBS:
+    situation = Situation.here(o.run)
+    if situation.run is None and verb not in ADHOC_VERBS:
         die(f"`clerk audit {verb}` records evidence against a run, and none is open "
             f"here — `clerk step start` first", 3)
-    audit = open_audit(ctx)
+    audit = open_audit(situation)
     if verb == "run" and not o.dry_run:
         if not o.no_detach:
-            audit_launch(ctx, audit, argv)
-        with exit_recorded(ctx):
-            emit(reply(handler, ctx, audit, o))
-    emit(reply(handler, ctx, audit, o))
+            audit_launch(situation, audit, argv)
+        with exit_recorded(situation):
+            emit(reply(handler, situation, audit, o))
+    emit(reply(handler, situation, audit, o))
 
 
-def reply(handler, ctx, audit, o):
+def reply(handler, situation, audit, o):
     try:
-        return handler(ctx, audit, o)
+        return handler(situation, audit, o)
     except Refusal as refusal:
         emit(refusal.reply, refusal.code)
 

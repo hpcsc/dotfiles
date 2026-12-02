@@ -227,13 +227,13 @@ def step_says(cwd=None):
     without recording: the real `clerk step` call is the one that caches a verify pass."""
     if not ledger_dir(cwd):
         return None
-    from clerk.domain.ledger import build_ctx
+    from clerk.domain.situation import Situation
     from clerk.procedures.steps import evaluate
     try:
-        ctx = build_ctx(read_only=True)
+        situation = Situation.here(read_only=True)
     except (ClerkError, Refusal):
         return {}
-    return evaluate(ctx) if ctx.run is not None else {}
+    return evaluate(situation) if situation.run is not None else {}
 
 
 def land(integrate=None, audit=False, name=None, tasks_override=None, check=False):

@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 from clerk.base.lib import Parser, VERSION, call_main, die, emit, usage_if_asked  # noqa: E402
-from clerk.base.repo import prepare  # noqa: E402
+from clerk.domain.situation import prepare  # noqa: E402
 
 
 def main(argv):

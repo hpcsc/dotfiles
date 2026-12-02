@@ -15,8 +15,8 @@ from pathlib import Path
 
 from clerk_lib import ClerkError, Refusal, copy_untracked_build_files, git, gitout
 from clerk_ledger import Run
-from clerk_repo import (Repo, archive_path, archive_record, common_dir, current_branch, default_branch,
-                        ledger_dir, now, repo_root, run_records_dir, task_record_for, tasks_hint)
+from clerk_repo import (Repo, archive_path, archive_record, ledger_dir, now, run_records_dir, task_record_for,
+                        tasks_hint)
 from clerk_settings import env_get, resolve_flag
 
 
@@ -73,7 +73,7 @@ def _usable_name(name):
 
 def make_worktree(name, base=None):
     _usable_name(name)
-    common = common_dir()
+    common = Repo().common_dir
     if not common:
         raise ClerkError("not a git repository")
     parent = str(Path(common).parent)
@@ -130,8 +130,8 @@ def make_branch(name):
     _usable_name(name)
     if not gitout("rev-parse", "--git-dir"):
         raise ClerkError("not a git repository")
-    default = default_branch()
-    cur = current_branch()
+    here = Repo()
+    default, cur = here.default_branch, here.current_branch
     if cur != default:
         return {"mode": "in-place", "branch": cur, "default_branch": default, "created": False, "switched": False,
                 "note": "already off the default branch; the work has somewhere of its own to land"}
@@ -150,7 +150,7 @@ def isolate(name, in_place=None, base=None):
     """A worktree, or a branch in the main checkout when `in_place` is on — from the
     flag typed here, else from the run's request and the repo's settings."""
     if in_place is None:
-        root = repo_root()
+        root = Repo().repo_root
         if not root:
             raise ClerkError("not a git repository")
         from clerk_repo import request_from_ledger

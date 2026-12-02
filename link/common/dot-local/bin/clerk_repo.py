@@ -272,22 +272,6 @@ def repo(cwd=None):
     return Repo(cwd)
 
 
-def work_tree(cwd=None):
-    return Repo(cwd).work_tree
-
-
-def common_dir(cwd=None):
-    return Repo(cwd).common_dir
-
-
-def repo_root(cwd=None):
-    return Repo(cwd).repo_root
-
-
-def state_dir(cwd=None):
-    return Repo(cwd).state_dir
-
-
 def _tasks_dir(path):
     """The tasks/ folder at the root of a checkout that holds `path`, or None."""
     for d in Path(path).parents:
@@ -350,22 +334,6 @@ def run_records_dir(state, tasks_file):
     return f"{state}/tasks/{Path(tasks_file).name.removesuffix('.md')}"
 
 
-def default_branch(cwd=None):
-    return Repo(cwd).default_branch
-
-
-def current_branch(cwd=None):
-    return Repo(cwd).current_branch
-
-
-def head_sha(cwd=None):
-    return Repo(cwd).head_sha
-
-
-def is_ignored(directory, rel):
-    return Repo().is_ignored(directory, rel)
-
-
 # --------------------------------------------------------------------------------
 # The run ledger: which run this tree belongs to, and the writers every command shares
 # --------------------------------------------------------------------------------
@@ -421,7 +389,7 @@ def ledger_log(directory, cmd, rc, argv, cwd=None, seconds=None):
     try:
         with (Path(directory) / "events.jsonl").open("a") as fh:
             fh.write(json.dumps({"cmd": cmd, "argv": list(argv), "exit": int(rc), "at": now(),
-                                 "head": head_sha(cwd) or "", "seconds": seconds}) + "\n")
+                                 "head": Repo(cwd).head_sha or "", "seconds": seconds}) + "\n")
     except OSError:
         pass
 
@@ -433,17 +401,9 @@ def ledger_log(directory, cmd, rc, argv, cwd=None, seconds=None):
 _BREAKDOWN_FILE = re.compile(r"\ttasks/.*\.(md|json|ya?ml)$")
 
 
-def receipt_state(state, head, cwd=None):
-    return Repo(cwd).receipt_state(state, head)
-
-
 # --------------------------------------------------------------------------------
 # Breakdowns: where they live, and which one a command works on
 # --------------------------------------------------------------------------------
-
-def tasks_home(cwd=None):
-    return Repo(cwd).tasks_home
-
 
 def breakdown_paths(home, include_archived=False):
     """Every breakdown under tasks/, found rather than globbed: deliverables live one per

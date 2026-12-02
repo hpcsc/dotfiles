@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from clerk_lib import git, gitout
-from clerk_repo import repo_root
+from clerk_repo import Repo
 from clerk_settings import resolve_mutants_env
 
 INSTALL = "mise install github:hpcsc/mutants"
@@ -174,7 +174,7 @@ def _read(stream, lines, echo):
 
 
 def _env(cwd):
-    root = repo_root(cwd)
+    root = Repo(cwd).repo_root
     return {**(resolve_mutants_env(root) if root else {}), **os.environ}
 
 

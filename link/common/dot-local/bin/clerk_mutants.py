@@ -12,7 +12,8 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from clerk_lib import git, gitout
-from clerk_repo import repo_root, resolve_mutants_env
+from clerk_repo import repo_root
+from clerk_settings import resolve_mutants_env
 
 INSTALL = "mise install github:hpcsc/mutants"
 NEEDED_FLAGS = ("--caller-gaps", "--proposals", "--proposals-anywhere")

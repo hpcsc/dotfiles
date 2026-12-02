@@ -96,7 +96,7 @@ def design_check_prompt(r, change_id):
     if change is None:
         raise ClerkError(f"no design change {change_id} in this run", 1)
     import clerk_audit_panel as panel
-    from clerk_repo import detect_languages
+    from clerk_settings import detect_languages
     prompts = panel.load_prompts()
     if "lens-design" not in prompts:
         raise ClerkError(f"no lens-design prompt under {panel.prompts_dir()} — set CLERK_AUDIT_PROMPTS or "

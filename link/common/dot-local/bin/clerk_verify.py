@@ -13,7 +13,8 @@ from pathlib import Path
 
 from clerk_durations import slow_findings
 from clerk_lib import gitout
-from clerk_repo import Repo, resolve_suite_limits, run_records_dir
+from clerk_repo import Repo, run_records_dir
+from clerk_settings import resolve_suite_limits
 
 VACUITY = re.compile(r"no files changed|no tests to run|no test files|\b0 passed|\b0 tests|skip running tests|no tests ran", re.I)
 _NOT_VACUOUS = re.compile(r"no test files|^ok\s.*no tests to run", re.I)

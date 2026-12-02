@@ -209,7 +209,7 @@ def detect_languages(cwd):
     """The same resolver `clerk prepare` reports from, so this agrees with what the rest
     of the run was told. Called here rather than through the command, which resolves
     every other fact a run reads to hand back this one."""
-    from clerk_repo import detect_languages as detect
+    from clerk_settings import detect_languages as detect
     root = repo(cwd).repo_root
     if not root:
         raise ClerkError("not a git repository — pass --language explicitly to skip detection")
@@ -217,7 +217,7 @@ def detect_languages(cwd):
 
 
 def project_guidelines(cwd):
-    from clerk_repo import resolve_project_guidelines
+    from clerk_settings import resolve_project_guidelines
     root = repo(cwd).repo_root
     if not root:
         return None, [], "none"

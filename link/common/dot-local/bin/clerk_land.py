@@ -16,8 +16,8 @@ from pathlib import Path
 from clerk_lib import ClerkError, Refusal, copy_untracked_build_files, git, gitout
 from clerk_ledger import Run
 from clerk_repo import (Repo, archive_path, archive_record, common_dir, current_branch, default_branch,
-                        env_get, ledger_dir, now, repo_root, resolve_flag, run_records_dir,
-                        task_record_for, tasks_hint)
+                        ledger_dir, now, repo_root, run_records_dir, task_record_for, tasks_hint)
+from clerk_settings import env_get, resolve_flag
 
 
 def run_breakdown():

@@ -465,3 +465,19 @@ def staged_findings(root):
     files, rng = clerk_lint.files_in(root, staged=True)
     return clerk_lint.records(clerk_lint.findings(root, files, rng)
                               + [x for f in files for x in check_certainty(root, f)])
+
+
+def open_task(repo):
+    """The number of the task in flight: the first unblocked task that is not done, in the
+    breakdown that a command works on. None when there is none, or when its record does
+    not read."""
+    tasks, rc = repo.breakdown_for(None)
+    if rc != 0:
+        return None
+    side = task_record_for(tasks)
+    try:
+        record = json.loads(Path(side).read_text()) if side else {}
+    except (OSError, json.JSONDecodeError):
+        return None
+    task = next_task(record.get("tasks") or []).get("task")
+    return task.get("n") if task else None

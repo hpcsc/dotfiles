@@ -1,30 +1,14 @@
 """Mutation testing of a branch: run the mutants tool over the lines that changed, keep the
 mutants that no test kills, and the accepts of the rows that no test is worth."""
 
-import json
 import sys
 from dataclasses import dataclass
-from pathlib import Path
 
 import clerk_mutants as mutants
 from clerk_lib import ClerkError, gitout
 from clerk_ledger import Run
-from clerk_repo import task_record_for
 from clerk_survivors import Survivors, keyed, keys
-from clerk_tasks import next_task
-
-
-def open_task(r):
-    tasks, rc = r.breakdown_for(None)
-    if rc != 0:
-        return None
-    side = task_record_for(tasks)
-    try:
-        record = json.loads(Path(side).read_text()) if side else {}
-    except (OSError, json.JSONDecodeError):
-        return None
-    task = next_task(record.get("tasks") or []).get("task")
-    return task.get("n") if task else None
+from clerk_tasks import open_task
 
 
 def accept_row(r, key, reason):

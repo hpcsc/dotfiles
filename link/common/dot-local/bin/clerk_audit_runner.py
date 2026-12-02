@@ -18,7 +18,7 @@ import clerk_audit_panel as panel
 from clerk_audit import Audit
 from clerk_audit_round import next_phase, record_phase
 from clerk_ledger import age_seconds, now, runner_alive, runner_view
-from clerk_lib import ClerkError, Refusal
+from clerk_lib import ClerkError, Refusal, process_alive
 from clerk_render import Out
 
 
@@ -381,16 +381,6 @@ def stop_requested(ctx):
     return (ctx.run.read("runner-stop.json", None) or {}).get("pid")
 
 
-def _alive(pid):
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
-
-
 def _detach(argv, ledger):
     """Start `argv` as a process no command owns, and return its pid.
 
@@ -472,12 +462,12 @@ def relay(ctx, pid, from_start):
     signal.signal(signal.SIGTERM, leave)
     signal.signal(signal.SIGHUP, leave)
     signal.signal(signal.SIGINT, stop)
-    while _alive(pid) and exit_code(ctx, pid) is None:
+    while process_alive(pid) and exit_code(ctx, pid) is None:
         pump()
         time.sleep(POLL_S)
     # The record lands just before the runner exits; what it printed last lands with it.
     for _ in range(50):
-        if not _alive(pid):
+        if not process_alive(pid):
             break
         time.sleep(POLL_S)
     pump()
@@ -548,9 +538,9 @@ def stop(ctx, audit):
     pid = int(r["pid"])
     _signal_stop(ctx, pid)
     for _ in range(150):
-        if not _alive(pid):
+        if not process_alive(pid):
             break
         time.sleep(POLL_S)
     v = runner_view(Audit(ctx.run).live) or {}
-    return {"stopped": not _alive(pid), "pid": pid, "round": lv["round"], "phase": v.get("phase"),
+    return {"stopped": not process_alive(pid), "pid": pid, "round": lv["round"], "phase": v.get("phase"),
             "kept": v.get("landed") or [], "lost": v.get("in_flight") or []}

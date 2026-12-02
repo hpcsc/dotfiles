@@ -556,15 +556,6 @@ def next_actions(feature, limit):
     }
 
 
-def compare_ref(r):
-    if not r.default_branch:
-        raise ClerkError("no default branch resolved, and every merged test is taken against one")
-    ref = r.default_branch
-    if gitout("rev-parse", "--verify", "--quiet", f"origin/{ref}^{{commit}}"):
-        ref = f"origin/{ref}"
-    return ref
-
-
 def every_plan(no_fetch):
     """Every plan and every breakdown that no plan holds, live and archived, from `clerk
     story`: an archived one is how a story with no ticket reads as merged."""

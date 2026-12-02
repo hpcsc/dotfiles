@@ -7,8 +7,7 @@ from pathlib import Path
 import clerk_design
 from clerk_lib import ClerkError, Refusal, git_ok, gitout
 from clerk_planned_design import PlannedDesign, load_planned, planned_dirs
-from clerk_repo import breakdown_side, ledger_read, run_section
-from clerk_tasks import load_task_record, next_task
+from clerk_repo import ledger_read
 
 
 def run_dir(r):
@@ -29,16 +28,6 @@ def default_base(r):
     if not base:
         raise ClerkError(f"no merge-base between HEAD and {r.default_branch} — pass --base <ref>")
     return base
-
-
-def open_task(ld):
-    """The task the run has in flight: the first unblocked one not done, or None."""
-    bd = run_section(ld, "breakdown")
-    side = breakdown_side(bd)
-    if not side or not Path(side).is_file():
-        return None
-    task = next_task(load_task_record(side).get("tasks") or []).get("task")
-    return task["n"] if task else None
 
 
 def built(r, base, head, **options):

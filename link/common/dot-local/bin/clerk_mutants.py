@@ -11,7 +11,7 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
-from clerk_lib import git, gitout
+from clerk_lib import git, gitout, process_alive
 from clerk_repo import Repo
 from clerk_settings import resolve_mutants_env
 
@@ -568,18 +568,8 @@ def _remove_stale_refs(cwd):
     """A run that a signal stopped leaves its replace ref, which names the process."""
     for ref in (gitout("for-each-ref", "--format=%(refname)", REPLACE_REFS, cwd=cwd) or "").split():
         pid = ref[len(REPLACE_REFS):].split("-", 1)[0]
-        if pid.isdigit() and not _alive(int(pid)):
+        if pid.isdigit() and not process_alive(int(pid)):
             git("update-ref", "-d", ref, cwd=cwd)
-
-
-def _alive(pid):
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
 
 
 def outside(items, files):

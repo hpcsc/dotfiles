@@ -24,10 +24,11 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_feature import (DEFAULT_LIMIT, archive, compare_ref, derive, every_plan, feature_named,  # noqa: E402
+from clerk_feature import (DEFAULT_LIMIT, archive, derive, every_plan, feature_named,  # noqa: E402
                            next_actions, summaries)
 from clerk_lib import Parser, call_main, die, emit, usage_if_asked  # noqa: E402
 from clerk_repo import repo  # noqa: E402
+from clerk_story import compare_ref  # noqa: E402
 
 
 def render_table(feature):
@@ -93,7 +94,9 @@ def main(argv):
     root = r.work_tree
     if not root:
         die("not inside a git repository")
-    ref = compare_ref(r)
+    if not r.default_branch:
+        die("no default branch resolved, and every merged test is taken against one")
+    ref = compare_ref(r.default_branch, no_fetch=True)
 
     if verb == "list":
         if words:

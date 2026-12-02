@@ -40,7 +40,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import clerk_design  # noqa: E402
 from clerk_design_changes import (built, changes_view, corrections, default_base, design_check_prompt,  # noqa: E402
-                                  open_task, planned_view, run_dir)
+                                  planned_view, run_dir)
+from clerk_tasks import open_task  # noqa: E402
 from clerk_planned_design import PlannedDesign  # noqa: E402
 from clerk_lib import Parser, call_main, die, emit, take_verb, usage_if_asked  # noqa: E402
 from clerk_repo import now, repo  # noqa: E402
@@ -108,7 +109,7 @@ def cmd_note(argv):
                 die(f"--affects takes task numbers, not '{part.strip()}'")
             affects.append(int(part))
     planned_design = PlannedDesign(ld)
-    note = planned_design.note(rest[0], rest[1].strip(), open_task(ld), affects, now())
+    note = planned_design.note(rest[0], rest[1].strip(), open_task(r), affects, now())
     planned_design.save()
     return {"recorded": note["id"], "note": note}
 

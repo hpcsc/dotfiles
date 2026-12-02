@@ -30,6 +30,16 @@ def die(msg, code=2):
     sys.exit(code)
 
 
+def process_alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
 def emit(obj, code=0):
     print(json.dumps(obj, indent=2))
     sys.exit(code)

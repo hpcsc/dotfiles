@@ -551,3 +551,35 @@ def land_of(plan_path, deliverable_id, no_fetch=False):
                                  "handle": d.get("handle"), "files": shared})
     return {"plan": plan["plan"], "deliverable": deliverable_id, "branch": mine["branch"],
             "range": f"{span[0]}..{span[1]}", "files": files, "affected": affected}
+
+
+def archive_story(plan_arg=None, force=False, no_fetch=False):
+    """Move the folder of a story to tasks/completed/, or a breakdown that no plan holds with
+    the files that share its name. Refuses while a deliverable is not merged, unless forced."""
+    r, tasks_home = checkout()
+    plans = plans_named(plan_arg, tasks_home)
+    if len(plans) > 1:
+        raise ClerkError(f"{len(plans)} live plans under {tasks_home}/tasks — name the one to archive")
+    plan = Path(plans[0]).resolve()
+    tasks_dir = (Path(tasks_home) / "tasks").resolve()
+    if plan.suffix == ".md":
+        files, folder = breakdown_files(plan, tasks_home, tasks_dir)
+    else:
+        folder = plan.parent
+        if tasks_dir not in folder.parents or "completed" in folder.relative_to(tasks_dir).parts:
+            raise ClerkError(f"{plan} is not in the folder of a story under {tasks_dir}")
+        files = sorted(p for p in folder.rglob("*") if p.is_file())
+
+    story = stories_of([str(plan)], r, tasks_home, compare_ref(r.default_branch, no_fetch))[0]
+    unmerged = [d for d in story["deliverables"] if not d["merged"]]
+    if unmerged and not force:
+        raise ClerkError("not archived, because " + ", ".join(f"{d['id']} is {d['state']}" for d in unmerged)
+                         + " — pass --force to archive it anyway")
+    move_to_archive(files, tasks_dir, story["story_slug"] or plan.parent.name)
+    if folder:
+        remove_folder(folder)
+    return {
+        "archived": str(tasks_dir / "completed" / (folder or plan).relative_to(tasks_dir)),
+        "story_slug": story["story_slug"],
+        "not_merged": [d["id"] for d in unmerged],
+    }

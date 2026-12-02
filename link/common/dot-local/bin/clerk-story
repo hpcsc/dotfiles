@@ -37,9 +37,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import Parser, call_main, die, emit  # noqa: E402
-from clerk_story import (breakdown_files, checkout, compare_ref, land_of, move_to_archive,  # noqa: E402
-                         plans_named, remove_folder, stories, stories_of)
+from clerk_lib import Parser, call_main, die, emit, take_verb  # noqa: E402
+from clerk_repo import repo  # noqa: E402
+import clerk_stack  # noqa: E402
+from clerk_story import archive_story, land_of, stories  # noqa: E402
 
 
 def pr_label(d, pr_error):
@@ -99,33 +100,7 @@ def archive(argv):
               "\n\nUSAGE\n  clerk story archive [<plan.yaml> | <breakdown.md>] [--force] [--no-fetch]")
         return 0
 
-    r, tasks_home = checkout()
-    plans = plans_named(args.plan, tasks_home)
-    if len(plans) > 1:
-        die(f"{len(plans)} live plans under {tasks_home}/tasks — name the one to archive")
-    plan = Path(plans[0]).resolve()
-    tasks_dir = (Path(tasks_home) / "tasks").resolve()
-    if plan.suffix == ".md":
-        files, folder = breakdown_files(plan, tasks_home, tasks_dir)
-    else:
-        folder = plan.parent
-        if tasks_dir not in folder.parents or "completed" in folder.relative_to(tasks_dir).parts:
-            die(f"{plan} is not in the folder of a story under {tasks_dir}")
-        files = sorted(p for p in folder.rglob("*") if p.is_file())
-
-    story = stories_of([str(plan)], r, tasks_home, compare_ref(r.default_branch, args.no_fetch))[0]
-    unmerged = [d for d in story["deliverables"] if not d["merged"]]
-    if unmerged and not args.force:
-        die("not archived, because " + ", ".join(f"{d['id']} is {d['state']}" for d in unmerged)
-            + " — pass --force to archive it anyway")
-    move_to_archive(files, tasks_dir, story["story_slug"] or plan.parent.name)
-    if folder:
-        remove_folder(folder)
-    emit({
-        "archived": str(tasks_dir / "completed" / (folder or plan).relative_to(tasks_dir)),
-        "story_slug": story["story_slug"],
-        "not_merged": [d["id"] for d in unmerged],
-    })
+    emit(archive_story(args.plan, args.force, args.no_fetch))
 
 
 def landed(argv):
@@ -144,10 +119,91 @@ def landed(argv):
     emit(land_of(args.plan, args.deliverable, args.no_fetch))
 
 
+def render_stack(story, rows, will_create):
+    head = "opening" if will_create else "would open"
+    print(f"{story.get('story_slug') or story['plan']}   ({story.get('story') or ''})")
+    print(f"  {head} onto {story['default_branch']}, bottom of the stack first\n")
+    wid = max((len(r["id"]) for r in rows), default=0)
+    wbr = max((len(r["branch"]) for r in rows), default=0)
+    for r in rows:
+        mark = {"create": "+", "retarget": "~", "current": "=", "skip": " ", "failed": "!", "unknown": "?"}[r["action"]]
+        line = f"  {mark} {r['id']:<{wid}}  {r['branch']:<{wbr}}  ->  {r['base']}"
+        if r["action"] == "skip":
+            line += f"   ({r['skip']})"
+        elif r["action"] == "retarget":
+            line += f"   (#{r['pr']} currently on {r['from_base']})"
+        elif r["action"] == "current":
+            line += f"   (#{r['pr']} already correct)"
+        elif r["action"] == "unknown":
+            line += f"   (gh: {r['error']})"
+        if r.get("base_note"):
+            line += f"   [{r['base_note']}]"
+        print(line)
+    counts = {}
+    for r in rows:
+        counts[r["action"]] = counts.get(r["action"], 0) + 1
+    print("\n  " + ", ".join(f"{v} {k}" for k, v in sorted(counts.items())))
+    if not will_create and (counts.get("create") or counts.get("retarget")):
+        print("  nothing was opened — pass --create to act on this")
+
+
+STACK_VERBS = ("create",)
+
+
+def stack(argv):
+    verb, argv = take_verb(argv, STACK_VERBS, {})
+    ap = Parser()
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("plan", nargs="?", help="a plan.yaml; default: every live plan under tasks/")
+    args = ap.parse_args(argv)
+    if args.help:
+        print(clerk_stack.__doc__.strip())
+        print("\nUSAGE\n  clerk story stack [<plan.yaml>] [--create] [--json]")
+        return 0
+    create, as_json, plan_arg = verb == "create", args.json, args.plan
+
+    repo_root = repo().repo_root
+    if not repo_root:
+        die("not a git repository")
+
+    stories = clerk_stack.stories_for(plan_arg)
+    if not stories:
+        die("no story to stack")
+
+    # Several plans at once is fine to look at and wrong to act on: the deliverables of
+    # two stories interleave in the printed order and a mis-typed --create would open
+    # someone else's PRs alongside yours.
+    if create and len(stories) > 1:
+        die(f"{len(stories)} plans found; name the one to open with `clerk stack <plan.yaml>`:\n"
+            + "\n".join(f"  {s['plan']}" for s in stories))
+
+    if create and clerk_stack.gh("--version")[0] != 0:
+        die("gh is not installed, and every PR here is opened through it")
+
+    origin = clerk_stack.has_origin(repo_root)
+    if create and not origin:
+        die("no `origin` remote, and a stacked PR needs its base branch pushed")
+
+    out, failed = [], 0
+    for story in stories:
+        rows = clerk_stack.annotate(clerk_stack.plan_stack(story), repo_root, origin)
+        if create:
+            rows = clerk_stack.apply(rows, repo_root)
+        failed += sum(1 for r in rows if r["action"] == "failed")
+        if as_json:
+            out.append({"plan": story["plan"], "deliverables": rows})
+        else:
+            render_stack(story, rows, create)
+            print()
+    if as_json:
+        print(json.dumps(out, indent=2))
+    # A row that failed is in the output either way; the exit code says so too, for a
+    # driver that reads nothing else.
+    return 1 if failed else 0
+
 def main(argv):
     if argv and argv[0] == "stack":
-        from clerk_stack import main as stack_main
-        return stack_main(argv[1:])
+        return stack(argv[1:])
     if argv and argv[0] == "archive":
         return archive(argv[1:])
     if argv and argv[0] == "landed":

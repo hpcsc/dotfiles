@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """clerk story stack — open a story's deliverables as stacked draft PRs, in dependency order.
 
 `plan.yaml` already says which deliverable branches off which: `base: <sibling-id>` is a
@@ -15,7 +14,8 @@ revert surgical — the risky deliverable sits alone at the bottom of the stack.
 Opening PRs is outward-facing and visible to a team, so it never happens by default. With
 no flag this prints the stack it would open; `--create` is the explicit go-ahead.
 
-Reached as `clerk story stack`; `clerk-story` hands the arguments after the verb to `main`.
+Reached as `clerk story stack`: clerk-story reads its arguments and prints its reply, and this
+module plans the stack and opens the PRs.
 """
 
 import json
@@ -24,10 +24,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import ClerkError, Parser, git, git_ok, gitout, take_verb  # noqa: E402
-from clerk_repo import find_archived, repo  # noqa: E402
-from clerk_story import stories  # noqa: E402
+from clerk_lib import ClerkError, git, git_ok, gitout
+from clerk_repo import find_archived
+from clerk_story import stories
 
 
 def gh(*args, cwd=None):
@@ -236,90 +235,3 @@ def apply(rows, repo_root):
                 continue
             print(f"  retargeted #{r['pr']} {r['from_base']} -> {r['base']}")
     return rows
-
-
-def render(story, rows, will_create):
-    head = "opening" if will_create else "would open"
-    print(f"{story.get('story_slug') or story['plan']}   ({story.get('story') or ''})")
-    print(f"  {head} onto {story['default_branch']}, bottom of the stack first\n")
-    wid = max((len(r["id"]) for r in rows), default=0)
-    wbr = max((len(r["branch"]) for r in rows), default=0)
-    for r in rows:
-        mark = {"create": "+", "retarget": "~", "current": "=", "skip": " ", "failed": "!", "unknown": "?"}[r["action"]]
-        line = f"  {mark} {r['id']:<{wid}}  {r['branch']:<{wbr}}  ->  {r['base']}"
-        if r["action"] == "skip":
-            line += f"   ({r['skip']})"
-        elif r["action"] == "retarget":
-            line += f"   (#{r['pr']} currently on {r['from_base']})"
-        elif r["action"] == "current":
-            line += f"   (#{r['pr']} already correct)"
-        elif r["action"] == "unknown":
-            line += f"   (gh: {r['error']})"
-        if r.get("base_note"):
-            line += f"   [{r['base_note']}]"
-        print(line)
-    counts = {}
-    for r in rows:
-        counts[r["action"]] = counts.get(r["action"], 0) + 1
-    print("\n  " + ", ".join(f"{v} {k}" for k, v in sorted(counts.items())))
-    if not will_create and (counts.get("create") or counts.get("retarget")):
-        print("  nothing was opened — pass --create to act on this")
-
-
-VERBS = ("create",)
-
-
-def main(argv):
-    verb, argv = take_verb(argv, VERBS, {})
-    ap = Parser()
-    ap.add_argument("--json", action="store_true")
-    ap.add_argument("plan", nargs="?", help="a plan.yaml; default: every live plan under tasks/")
-    args = ap.parse_args(argv)
-    if args.help:
-        print(__doc__.strip())
-        print("\nUSAGE\n  clerk story stack [<plan.yaml>] [--create] [--json]")
-        return 0
-    create, as_json, plan_arg = verb == "create", args.json, args.plan
-
-    repo_root = repo().repo_root
-    if not repo_root:
-        raise ClerkError("not a git repository")
-
-    stories = stories_for(plan_arg)
-    if not stories:
-        raise ClerkError("no story to stack")
-
-    # Several plans at once is fine to look at and wrong to act on: the deliverables of
-    # two stories interleave in the printed order and a mis-typed --create would open
-    # someone else's PRs alongside yours.
-    if create and len(stories) > 1:
-        raise ClerkError(f"{len(stories)} plans found; name the one to open with `clerk stack <plan.yaml>`:\n"
-                         + "\n".join(f"  {s['plan']}" for s in stories))
-
-    if create and gh("--version")[0] != 0:
-        raise ClerkError("gh is not installed, and every PR here is opened through it")
-
-    origin = has_origin(repo_root)
-    if create and not origin:
-        raise ClerkError("no `origin` remote, and a stacked PR needs its base branch pushed")
-
-    out, failed = [], 0
-    for story in stories:
-        rows = annotate(plan_stack(story), repo_root, origin)
-        if create:
-            rows = apply(rows, repo_root)
-        failed += sum(1 for r in rows if r["action"] == "failed")
-        if as_json:
-            out.append({"plan": story["plan"], "deliverables": rows})
-        else:
-            render(story, rows, create)
-            print()
-    if as_json:
-        print(json.dumps(out, indent=2))
-    # A row that failed is in the output either way; the exit code says so too, for a
-    # driver that reads nothing else.
-    return 1 if failed else 0
-
-
-if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))

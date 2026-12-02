@@ -89,7 +89,7 @@ The ledger lives in the common git dir, not in the git dir of the worktree:
                     {slug, request, started_at, launch_cwd, launch_branch, harness, finished}
                     done          the asserted completions: ground, pause, verify-run,
                                   verify-run, learn
-                    breakdown     {tasks_file, task_record, approved, lint_hash}
+                    breakdown     {tasks_file, task_record, lint_hash}
                     match_request {code_tree, at}
                     land          {archived, integrate, integrate_source, landed}
   events.jsonl      one line for each logged clerk command: {cmd, argv, exit, at, head}
@@ -191,7 +191,7 @@ category as well made a caller learn two words to reach the same line of the rep
 | 0 | `start` | `run.json` exists | `clerk step start <slug> --request "…"`. Refuses when an unfinished ledger exists for the slug | input |
 | 1 | `ground` | a `guidelines --caller <pattern>` run exited 0, or `--done ground --caller` for a repo with no guidelines directory. `prepare.clean` is true, else **blocked** | the event log. The output of `step` includes the `prepare` JSON as `facts`, so there is no prepare step to skip | derived |
 | 2 | `isolate` | the current branch is the slug. `mode` says worktree or in-place; `fallback` says in-place without `in_place` on | `clerk isolate <slug>`. From the main checkout, `step` prints "enter `<path>`" until the cwd is the worktree | derived |
-| 3 | `decompose` | the run's `breakdown` is bound, the task record exists, `lint certainty-unevidenced` is clean at the task record's present hash, and `approved` is set when `review_breakdown` is on | `clerk step done decompose --tasks-file <md> [--approved]`. It runs the lint itself and refuses on findings. On success it prints the task table. An archived breakdown reads from `tasks/completed/` | asserted for the bind, derived for the lint |
+| 3 | `decompose` | the run's `breakdown` is bound, the task record exists, `lint certainty-unevidenced` is clean at the task record's present hash | `clerk step done decompose --tasks-file <md>`. It runs the lint itself and refuses on findings. On success it prints the task table. An archived breakdown reads from `tasks/completed/` | asserted for the bind, derived for the lint |
 | 4 | `build N` (repeats) | `done` for N in the task record, and the tree is clean | `clerk finish N [--retried] -- <files>` lints the staged set before it sets `done` and refuses with exit 1 on findings. The commit makes the tree clean. The output carries `certainty`, `blast_radius`, `gear`, `pause_after_tests`, the last task's signals, and progress | derived |
 | 4a | `pause N` (gears on, and the task is `low` certainty, `high` blast radius, or the run downshifted) | `tests_shown` for N | `clerk step done pause N`. `step` prints `stop: true` before it | asserted, a pause |
 | 5 | `suite` | the receipt passed, and its code tree equals the HEAD code tree | `clerk receipt` | derived |

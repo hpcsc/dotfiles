@@ -50,7 +50,7 @@ A run is driven by `clerk step`: open it once with `clerk step start <slug> --re
 until it reports finished. Every command is a subcommand listed below; `clerk <name>
 --help` describes each. Every flag that takes a value is written --flag <value>.
 
-Per-repo flag defaults — in_place, integrate, review_breakdown, gears — come from
+Per-repo flag defaults — in_place, integrate, gears — come from
 tasks/clerk.json (tracked, a team decision) or tasks/.environment (gitignored,
 machine-local), in that order, and the request typed to `clerk step start` outranks
 both. `clerk prepare` reports the resolved values as `flags` and where each came from as

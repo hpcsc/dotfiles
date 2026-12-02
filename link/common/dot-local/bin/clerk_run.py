@@ -50,9 +50,8 @@ def start_run(slug, request, harness=None):
             **({"copied": copied} if copied else {}), "next": next_step(build_ctx(slug, harness))}
 
 
-def bind_breakdown(ctx, tasks_file, approved=False):
-    """Bind the breakdown to the run, with its task record and its planned design. A
-    breakdown that was approved once stays approved."""
+def bind_breakdown(ctx, tasks_file):
+    """Bind the breakdown to the run, with its task record and its planned design."""
     tf = Path(resolve_tasks_arg(tasks_file, ctx.prepare.get("tasks_home") or ctx.cwd))
     if not tf.exists():
         raise ClerkError(f"no breakdown at {tasks_file}", 1)
@@ -65,12 +64,10 @@ def bind_breakdown(ctx, tasks_file, approved=False):
         raise Refusal({"bound": False, "reason": "lint certainty-unevidenced reports findings — correct the assessment, do not delete the reference",
                        "findings": findings}, 1)
     planned, design_file = bind_planned_design(ctx, tf, side)
-    prev = ctx.run.section("breakdown") or {}
-    approved = bool(approved) or bool(prev.get("approved"))
-    ctx.run.put(breakdown={"tasks_file": str(tf), "task_record": str(side), "approved": approved,
+    ctx.run.put(breakdown={"tasks_file": str(tf), "task_record": str(side),
                            "lint_hash": file_hash(side), "at": now()})
     st = status_of(str(tf), str(side), False)
-    return {"bound": True, "tasks_file": str(tf), "approved": approved,
+    return {"bound": True, "tasks_file": str(tf),
             "design": planned["design"] if planned else "not planned: the task record names no design_file",
             "design_file": design_file, "breakdown": st.get("progress"), "gears": st.get("gears")}
 

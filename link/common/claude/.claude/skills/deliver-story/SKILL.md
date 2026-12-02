@@ -355,7 +355,7 @@ The heartbeat (below) runs this same command again every 30 minutes. When `CronL
    bash "$HOME/.claude/skills/deliver-story/deliver.sh" tasks/<slug>/plan.yaml --unattended --orchestrator <your name>
    ```
 
-With `--unattended`, the driver launches every ready deliverable, also one with `blast_radius: high`, and `--gears` has no effect. It adds `--no-gears --no-review-breakdown` to each launch prompt, because a pause waits for a reader. It starts each agent with `unattended.yaml`, beside the driver, which starts Claude Code in auto mode.
+With `--unattended`, the driver launches every ready deliverable, also one with `blast_radius: high`, and `--gears` has no effect. It adds `--no-gears` to each launch prompt, because a pause waits for a reader. It starts each agent with `unattended.yaml`, beside the driver, which starts Claude Code in auto mode.
 
 ### During the run
 

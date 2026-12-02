@@ -373,20 +373,20 @@ string is free; producing one that names a file really on disk is not.
 
 ### Per-repo flag defaults
 
-`--in-place`, `--integrate`, `--review-breakdown` and `--gears` are as often properties of the
+`--in-place`, `--integrate` and `--gears` are as often properties of the
 repo as of the run — a repo whose build cannot work from a worktree wants `--in-place`
 every time, and one whose work is mostly in a blast radius wants `--gears` — so each is
 also a setting. Two files, highest first:
 
 ```jsonc
 // tasks/clerk.json — tracked, a team decision. Written by hand; every key is optional.
-{ "in_place": true, "integrate": false, "review_breakdown": false, "gears": false }
+{ "in_place": true, "integrate": false, "gears": false }
 
 // tasks/.environment — gitignored, machine-local. JSON, or key=value. Hand-written.
 integrate=true
 ```
 
-`init` writes all four keys even when you name only one: JSON takes no comments, so
+`init` writes all three keys even when you name only one: JSON takes no comments, so
 listing them is the file's only way to say what it accepts. It refuses to overwrite
 without `--force`, and it tells you `tracked: false` in a repo that gitignores `tasks/`
 — there the tracked tier does not exist and the file is machine-local whatever it says.
@@ -400,10 +400,10 @@ and `trunk` lands each one on the local default branch. A request spells it
 `--delivery trunk`. `prepare` reports it as `delivery`, with `delivery_source`. A value that
 is not a mode comes back as it is, and the driver refuses it. `init` does not write it.
 
-**The request outranks both files, in both directions.** `--worktree`, `--no-integrate`,
-`--no-review-breakdown` and `--no-gears` turn off what a file switched on, which is what makes
+**The request outranks both files, in both directions.** `--worktree`, `--no-integrate`
+and `--no-gears` turn off what a file switched on, which is what makes
 defaulting one on safe to begin with. `land` is the only command that consumes a flag
-itself, so it applies `integrate` in code; the other three are resolved by `prepare` and
+itself, so it applies `integrate` in code; the other two are resolved by `prepare` and
 read by the prose, because they change what the model does rather than what a command
 does.
 

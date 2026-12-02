@@ -203,8 +203,8 @@ first_is in-progress false
 eq "--gears holds a deliverable with a high blast radius" 1 "$(pass --gears | grep -c '^deliver-story: hold: risky')"
 eq "--unattended launches it, with or without --gears" "1 1" \
    "$(pass --unattended | grep -c '^deliver-story: launch: risky') $(pass --unattended --gears | grep -c '^deliver-story: launch: risky')"
-eq "--unattended turns off both pauses of implement in the launch prompt" 1 \
-   "$(pass --unattended | grep -e 'add age-8-risky' | grep -c -F -- '--no-integrate\ --no-gears\ --no-review-breakdown\ ')"
+eq "--unattended turns off the gears pause of implement in the launch prompt" 1 \
+   "$(pass --unattended | grep -e 'add age-8-risky' | grep -c -F -- '--no-integrate\ --no-gears\ ')"
 eq "and starts the agent with the unattended workmux config" 1 \
    "$(pass --unattended | grep -e 'add age-8-risky' | grep -c -e '--config [^ ]*/deliver-story/unattended.yaml$')"
 eq "without --unattended, the launch ends with the prompt" 1 "$(pass | grep -e 'add age-8-risky' | grep -c -F 'for\ review\)')"

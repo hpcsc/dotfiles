@@ -116,8 +116,7 @@ fi
 # Without --window the global config decides the mode: one session per worktree. A caller
 # that starts several at once passes --window, because they are better read side by side.
 # --in-place because workmux is making the worktree: without it the run scaffolds a second
-# one for the work it is already standing in. No --review-breakdown: the deliverable already
-# has a breakdown, so there is nothing to decompose and nothing to approve.
+# one for the work it is already standing in.
 echo "starting ${id} on ${base:0:10} — /implement ${tasks}"
 background_flag=()
 [ "$background" -eq 1 ] && background_flag=(--background)

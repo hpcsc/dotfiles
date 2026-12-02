@@ -581,7 +581,7 @@ while IFS='|' read -r id branch base wave deps tasks status certainty blast; do
     flags="--in-place --integrate"
     agent=claude
     if [ "$UNATTENDED" -eq 1 ]; then
-      flags="$flags --no-gears --no-review-breakdown"
+      flags="$flags --no-gears"
       agent=$(yq -r '.agents.claude' "$UNATTENDED_CONFIG")
     fi
     prompt="/implement $tasks_abs $flags (adopt this task file; land it on $DEFAULT when it is done${ORCHESTRATOR:+; orchestrator: $ORCHESTRATOR})"
@@ -630,10 +630,10 @@ while IFS='|' read -r id branch base wave deps tasks status certainty blast; do
     flags="--in-place --no-integrate"
     end="leave the branch for review"
   fi
-  # Unattended, both pauses off as flags: a repo setting can turn either on, and a pause
+  # Unattended, the gears pause off as a flag: a repo setting can turn it on, and a pause
   # waits for a reader that an unattended run does not have.
   if [ "$UNATTENDED" -eq 1 ]; then
-    flags="$flags --no-gears --no-review-breakdown"
+    flags="$flags --no-gears"
   fi
   prompt="/implement $tasks_abs $flags (adopt this task file; $end${ORCHESTRATOR:+; orchestrator: $ORCHESTRATOR})"
 

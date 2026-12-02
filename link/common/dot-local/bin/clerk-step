@@ -38,12 +38,11 @@ def done_ground(ctx, argv):
 def done_decompose(ctx, argv):
     ap = Parser()
     ap.add_argument("--tasks-file")
-    ap.add_argument("--approved", action="store_true")
     ap.add_argument("rest", nargs="*")
     o = ap.parse_args(argv)
     if not o.tasks_file:
         die("--done decompose needs --tasks-file <tasks/<story>.md>")
-    return bind_breakdown(ctx, o.tasks_file, bool(o.approved))
+    return bind_breakdown(ctx, o.tasks_file)
 
 
 def done_pause(ctx, argv):

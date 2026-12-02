@@ -208,15 +208,13 @@ eq "a task record edited into a finding reopens decompose" "decompose|1" \
 jq '.tasks[1].patterns_to_follow = ["task:1"]' "$WT/tasks/w1.json" > "$WT/tasks/w1.tmp" && /bin/mv -f "$WT/tasks/w1.tmp" "$WT/tasks/w1.json"
 commit_all "$WT" "Breakdown"
 
+
 RP=$(new_repo)
-mkdir -p "$RP/tasks" && printf '{"review_breakdown": true, "in_place": true}\n' > "$RP/tasks/clerk.json" && commit_all "$RP" "Config"
-run "$RP" step start rp --request "Reviewed" >/dev/null; run "$RP" step done ground --caller ui >/dev/null; run "$RP" isolate rp --in-place >/dev/null
+mkdir -p "$RP/tasks" && printf '{"in_place": true}\n' > "$RP/tasks/clerk.json" && commit_all "$RP" "Config"
+run "$RP" step start rp --request "Plain" >/dev/null; run "$RP" step done ground --caller ui >/dev/null; run "$RP" isolate rp --in-place >/dev/null
 seed "$RP" rp
 run "$RP" step done decompose --tasks-file tasks/rp.md >/dev/null
-eq "with review_breakdown on the breakdown is a pause: bound but not approved" "decompose|true" \
-   "$(run "$RP" step | jq -r '[.step, (.stop|tostring)] | join("|")')"
-run "$RP" step done decompose --tasks-file tasks/rp.md --approved >/dev/null
-eq "--approved opens it" "build" "$(run "$RP" step | field .step)"
+eq "a bound breakdown with a clean task record opens the build" "build" "$(run "$RP" step | field .step)"
 
 # --------------------------------------------------------------------------------
 printf '\ntask — the first unblocked task, until none is open; gears pauses a hard one after its tests\n'

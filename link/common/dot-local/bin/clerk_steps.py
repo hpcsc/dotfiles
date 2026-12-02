@@ -221,7 +221,7 @@ def row_decompose(ctx):
         return row("decompose", False,
                    why_not_done="no breakdown is bound to this run",
                    resume=resume, breakdowns=ctx.prepare.get("breakdowns"),
-                   done_by="clerk step done decompose --tasks-file <tasks/<story>.md> [--approved]")
+                   done_by="clerk step done decompose --tasks-file <tasks/<story>.md>")
     tf, side, archived = breakdown_files(ctx)
     if archived:
         return row("decompose", True, tasks_file=str(tf), task_record=str(side), archived=True)
@@ -235,10 +235,6 @@ def row_decompose(ctx):
             return row("decompose", False, tasks_file=bd["tasks_file"], findings=findings,
                        why_not_done="the task record changed and `lint certainty-unevidenced` now reports findings",
                        done_by="correct the assessments, then clerk step done decompose --tasks-file again")
-    if ctx.flags.get("review_breakdown") and not bd.get("approved"):
-        return row("decompose", False, stop=True, tasks_file=bd["tasks_file"],
-                   why_not_done="review_breakdown is on and the breakdown is not approved",
-                   done_by=f"show the breakdown and wait for approval; then clerk step done decompose --tasks-file {bd['tasks_file']} --approved")
     return row("decompose", True, tasks_file=bd["tasks_file"], task_record=breakdown_side(bd))
 
 

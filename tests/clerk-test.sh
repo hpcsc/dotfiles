@@ -155,7 +155,7 @@ printf '\nrun flags\n'
 RF=$(new_repo)
 J=$(run "$RF" prepare)
 eq "every flag is off with nothing set" "false false false" \
-   "$(printf '%s' "$J" | jq -r '[.flags.in_place, .flags.integrate, .flags.review_breakdown] | join(" ")')"
+   "$(printf '%s' "$J" | jq -r '[.flags.in_place, .flags.integrate, .flags.gears] | join(" ")')"
 eq "and the source says so" "default" "$(printf '%s' "$J" | jq -r '.flag_sources.integrate')"
 
 mkdir -p "$RF/tasks"
@@ -169,9 +169,9 @@ eq "the request turns off what the config turned on" \
    "false" "$(printf '%s' "$J" | jq -r '.flags.integrate')"
 eq "and takes the credit for it" "request" "$(printf '%s' "$J" | jq -r '.flag_sources.integrate')"
 
-J=$(run "$RF" prepare --request 'add a widget --in-place --review-breakdown')
+J=$(run "$RF" prepare --request 'add a widget --in-place --gears')
 eq "several flags resolve from one request" "true true" \
-   "$(printf '%s' "$J" | jq -r '[.flags.in_place, .flags.review_breakdown] | join(" ")')"
+   "$(printf '%s' "$J" | jq -r '[.flags.in_place, .flags.gears] | join(" ")')"
 eq "a flag the request omits still falls through to the config" \
    "tasks/clerk.json" "$(printf '%s' "$J" | jq -r '.flag_sources.integrate')"
 

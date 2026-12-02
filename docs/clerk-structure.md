@@ -94,7 +94,7 @@ flowchart TD
   start["start<br/>run.json exists"] -->|"clerk step start"| ground
   ground["ground<br/>a guidelines --caller run is in the event log<br/>tree clean, else blocked"] -->|"clerk guidelines --caller"| isolate
   isolate["isolate<br/>the current branch is the slug"] -->|"clerk isolate"| decompose
-  decompose["decompose<br/>breakdown bound, task record lint clean<br/>approved when review_breakdown is on"] -->|"clerk step done decompose --tasks-file"| build
+  decompose["decompose<br/>breakdown bound, task record lint clean"] -->|"clerk step done decompose --tasks-file"| build
   build["build N, once per task<br/>done in the task record and the tree clean"] -->|"clerk finish N -- files, then the commit"| build
   build -. "gears on and the task is hard:<br/>pause N until --done pause N" .-> build
   build -->|"no task left open"| suite

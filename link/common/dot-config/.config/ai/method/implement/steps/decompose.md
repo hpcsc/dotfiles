@@ -57,13 +57,3 @@ Show the planned design too. It is Markdown with a Mermaid diagram, which a term
 Those two columns are the cheapest review the breakdown ever gets. A task the breakdown called routine that the user knows is not costs them one sentence to say so here, and costs a whole run to find out from the code. Say which tasks would pause were `gears` on, so that sentence can be "turn gears on" rather than a description of what to watch for.
 
 That follows from what this skill is for. Its whole claim is that at minutes per feature, building a version and looking at it is a cheaper way to find out whether a requirement is right than arguing about a task breakdown; stopping to debate the breakdown spends the advantage the speed was bought for. The branch is disposable, the audit reads the finished code against the request rather than against the breakdown, and a breakdown that turns out wrong costs one short run rather than a negotiation.
-
-**With `review_breakdown` on, it is a pause:**
-- Show the breakdown and ask the user to approve or request changes.
-- On changes, re-spawn the decompose agent with the feedback and present the revised plan. Repeat.
-- Do not write code until the breakdown is explicitly approved.
-
-Reach for it when decomposing is the expensive part rather than the code — a migration whose slicing decides how reviewable the result is, work whose surface you are unsure of, anything where being wrong costs more than one run.
-
-Do not pass it to a run nobody is watching. A launcher firing a wave of deliverables in parallel wants each one building, not each one holding a breakdown up to an empty pane.
-

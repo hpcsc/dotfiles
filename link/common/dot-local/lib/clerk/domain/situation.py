@@ -6,12 +6,12 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from clerk.base.lib import ClerkError, Refusal, gitout
-from clerk.base.repo import Repo, breakdown_paths, commit_skill_for, find_tasks_file
+from clerk.base.lib import ClerkError, Refusal, gitout, worktree_for
+from clerk.base.repo import Repo, archive_record, breakdown_paths, commit_skill_for, find_tasks_file
 from clerk.base.settings import (detect_languages, json_file, request_learnings_path, resolve_delivery,
                                  resolve_flags, resolve_go_prefix, resolve_learnings_path, resolve_mutants_env,
                                  resolve_project_guidelines, resolve_test_commands)
-from clerk.domain.ledger import Run, detect_harness, run_summary, runs_root
+from clerk.domain.ledger import Run, detect_harness, is_ancestor, ref_exists, run_summary, runs_root
 
 
 def list_breakdowns(home):
@@ -135,7 +135,7 @@ class Situation:
     read_only: bool = False  # --status: look without recording anything
     adhoc: bool = False  # an audit of a branch with no implement run behind it
     full: bool = False  # --full: print the step's text even if this session has seen it
-    branch_state: dict = None  # where the run's branch stands, resolved once by clerk.procedures.steps.run_branch
+    branch_state: dict = None  # where the run's branch stands, resolved once by run_branch
     @classmethod
     def here(cls, explicit_run=None, harness=None, read_only=False, full=False, pick=False):
         cwd = os.getcwd()
@@ -152,7 +152,7 @@ class Situation:
         situation = cls(cwd=cwd, common=common, git_dir=r.git_dir,
                   branch=prep.get("branch") or None, head=r.head_sha,
                   default=prep.get("default_branch"), facts=prep, read_only=read_only, full=full)
-        situation.run = resolve_run(situation, explicit_run, pick=pick)
+        situation.run = situation.resolve_run(explicit_run, pick=pick)
         if situation.run is not None and prep.get("run") != situation.run.slug:
             # The same checkout, so the same Repo: only the request differs.
             prep = prepare(cwd, situation.run.meta.get("request") or "", repo=r)
@@ -165,40 +165,61 @@ class Situation:
         situation.harness = harness or (situation.run.meta.get("harness") if situation.run else None) or detect_harness()
         return situation
 
+    def run_branch(self):
+        """Where the run's branch stands, resolved once per call: whether it still exists,
+        whether the default branch already contains it, and which worktree holds it."""
+        if self.branch_state is None:
+            slug = self.run.slug
+            self.branch_state = {"exists": ref_exists(slug, self.cwd),
+                                 "merged": bool(self.default) and is_ancestor(slug, self.default, self.cwd),
+                                 "worktree": worktree_for(slug, self.facts.get("worktrees"))}
+        return self.branch_state
 
-def resolve_run(situation, explicit, pick=False):
-    """Which ledger this call belongs to: `--run`, else the one `clerk prepare` resolved
-    (named by the branch, or the single open run from the default branch). Several open
-    runs from there is a choice the caller has to make, the way `prepare` refuses to
-    pick between breakdowns — unless the command has its own way of asking (`pick`)."""
-    if explicit:
-        run = Run(runs_root(situation.common) / explicit)
-        if not run.exists():
-            raise ClerkError(f"no run '{explicit}' — `clerk step status` from the default branch lists them")
-        return run
-    slug = situation.facts.get("run")
-    if slug:
-        return Run(runs_root(situation.common) / slug)
-    open_runs = situation.facts.get("runs_open") or []
-    on_feature = situation.branch and situation.branch not in (situation.default, "HEAD")
-    if len(open_runs) > 1 and not on_feature:
-        if pick:
-            return None
-        raise Refusal({"step": "start", "blocked": True,
-                       "reason": f"{len(open_runs)} runs are open; name the one this call is for with --run <slug>",
-                       "open_runs": open_run_summaries(situation)}, 3)
-    return None
+    def left_branch(self):
+        """True when the run has left its branch for a reason the step table accepts: the
+        branch was merged or deleted, or its worktree holds the archive record."""
+        bd = self.run.section("breakdown")
+        if not bd:
+            return False
+        b = self.run_branch()
+        if not b["exists"] or b["merged"]:
+            return True
+        if b["worktree"]:
+            gd = gitout("rev-parse", "--absolute-git-dir", cwd=b["worktree"])
+            return bool(gd) and bool(archive_record(Path(gd) / "clerk", bd["tasks_file"]))
+        return False
 
+    def resolve_run(self, explicit, pick=False):
+        """Which ledger this call belongs to: `--run`, else the one `clerk prepare` resolved
+        (named by the branch, or the single open run from the default branch). Several open
+        runs from there is a choice the caller has to make, the way `prepare` refuses to
+        pick between breakdowns — unless the command has its own way of asking (`pick`)."""
+        if explicit:
+            run = Run(runs_root(self.common) / explicit)
+            if not run.exists():
+                raise ClerkError(f"no run '{explicit}' — `clerk step status` from the default branch lists them")
+            return run
+        slug = self.facts.get("run")
+        if slug:
+            return Run(runs_root(self.common) / slug)
+        open_runs = self.facts.get("runs_open") or []
+        on_feature = self.branch and self.branch not in (self.default, "HEAD")
+        if len(open_runs) > 1 and not on_feature:
+            if pick:
+                return None
+            raise Refusal({"step": "start", "blocked": True,
+                           "reason": f"{len(open_runs)} runs are open; name the one this call is for with --run <slug>",
+                           "open_runs": self.open_runs()}, 3)
+        return None
 
-def open_run_summaries(situation):
-    return [run_summary(Run(runs_root(situation.common) / slug), situation.cwd)
-            for slug in situation.facts.get("runs_open") or []]
+    def open_runs(self):
+        return [run_summary(Run(runs_root(self.common) / slug), self.cwd)
+                for slug in self.facts.get("runs_open") or []]
 
-
-def all_run_summaries(situation):
-    """Every run this repository has kept, finished or not, newest first."""
-    root = runs_root(situation.common)
-    runs = [Run(d) for d in root.iterdir() if (d / "run.json").exists()] if root.is_dir() else []
-    rows = [run_summary(r, situation.cwd) for r in runs]
-    rows.sort(key=lambda r: r.get("started_at") or "", reverse=True)
-    return rows
+    def all_runs(self):
+        """Every run this repository has kept, finished or not, newest first."""
+        root = runs_root(self.common)
+        runs = [Run(d) for d in root.iterdir() if (d / "run.json").exists()] if root.is_dir() else []
+        rows = [run_summary(r, self.cwd) for r in runs]
+        rows.sort(key=lambda r: r.get("started_at") or "", reverse=True)
+        return rows

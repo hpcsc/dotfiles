@@ -19,9 +19,8 @@ from pathlib import Path
 
 from clerk.domain.audit import Audit
 from clerk.domain.evidence import fixup_ambiguities, gear, guidelines_read, learn_written, task_signals
-from clerk.domain.ledger import age_seconds, is_ancestor, now, receipt_state, ref_exists, session_id
-from clerk.domain.situation import open_run_summaries
-from clerk.base.lib import CLERK, gitout, worktree_for
+from clerk.domain.ledger import age_seconds, is_ancestor, now, receipt_state, session_id
+from clerk.base.lib import CLERK, gitout
 from clerk.procedures.method import Renderer
 from clerk.domain.planned_design import PlannedDesign
 from clerk.base.repo import archive_record, breakdown_side, find_archived
@@ -154,33 +153,6 @@ def row_ground(situation):
                done_by="clerk guidelines; then clerk guidelines --caller <pattern> --only [--dom] [--state]; then clerk step")
 
 
-def run_branch(situation):
-    """Where the run's branch stands, resolved once per call: whether it still exists,
-    whether the default branch already contains it, and which worktree holds it. The
-    isolate and land rows and `landed_elsewhere` each derived a part of this on their own."""
-    if situation.branch_state is None:
-        slug = situation.run.slug
-        situation.branch_state = {"exists": ref_exists(slug, situation.cwd),
-                            "merged": bool(situation.default) and is_ancestor(slug, situation.default, situation.cwd),
-                            "worktree": worktree_for(slug, situation.facts.get("worktrees"))}
-    return situation.branch_state
-
-
-def landed_elsewhere(situation):
-    """True when the run has left its branch for a reason the table accepts: the branch
-    was merged or deleted, or its worktree holds the archive record."""
-    bd = situation.run.section("breakdown")
-    if not bd:
-        return False
-    b = run_branch(situation)
-    if not b["exists"] or b["merged"]:
-        return True
-    if b["worktree"]:
-        gd = gitout("rev-parse", "--absolute-git-dir", cwd=b["worktree"])
-        return bool(gd) and bool(archive_record(Path(gd) / "clerk", bd["tasks_file"]))
-    return False
-
-
 def row_isolate(situation):
     slug = situation.run.slug
     if situation.branch == slug:
@@ -188,9 +160,9 @@ def row_isolate(situation):
         mode = "worktree" if situation.in_worktree else "in-place"
         fallback = (not situation.in_worktree) and (not in_place)
         return row("isolate", True, mode=mode, fallback=fallback, path=situation.build_tree)
-    if landed_elsewhere(situation):
+    if situation.left_branch():
         return row("isolate", True, mode="landed", note="the run has left its branch; it landed")
-    b = run_branch(situation)
+    b = situation.run_branch()
     if b["exists"]:
         wt = b["worktree"]
         if wt:
@@ -420,7 +392,7 @@ def row_land(situation):
                        why_not_done="archived; integration is on and cannot finish from inside the worktree",
                        done_by=f"leave the worktree keeping the branch (ExitWorktree keep on Claude Code), run the command `clerk land` printed in {situation.repo_root}, then clerk step --run {slug} there")
         return row("land", True, archived=True, integrated=False)
-    b = run_branch(situation)
+    b = situation.run_branch()
     if not b["exists"]:
         if stamp and stamp.get("integrate") and not situation.read_only:
             at = fast_forward_at(situation)
@@ -505,7 +477,7 @@ def active_rows(situation):
     the integration and the learnings remain, and both are read from the main checkout. A
     run whose branch merged before its land step stays at land, which names the steps that
     the merge skipped."""
-    if situation.branch != situation.run.slug and landed_elsewhere(situation):
+    if situation.branch != situation.run.slug and situation.left_branch():
         if not situation.run.section("land"):
             return [("land", row_merged_outside)]
         return [(n, f) for n, f in ROWS if n in ("land", "learn")]
@@ -620,7 +592,7 @@ def step_status(situation):
     row reads state the earlier ones produce, and verify runs git grep over the diff. The
     context is read-only, so looking records nothing."""
     if situation.run is None:
-        return {"run": None, "step": "start", "open_runs": open_run_summaries(situation)}
+        return {"run": None, "step": "start", "open_runs": situation.open_runs()}
     rows = []
     current = "finished"
     active = dict(active_rows(situation))
@@ -645,6 +617,6 @@ def current_step(situation):
         return {"run": None, "step": "start", "stop": False, "blocked": False,
                 "why_not_done": "no run is open for this branch",
                 "done_by": "clerk step start <slug> --request \"<the request, verbatim>\"",
-                "open_runs": open_run_summaries(situation), "resume": situation.facts.get("resume"),
+                "open_runs": situation.open_runs(), "resume": situation.facts.get("resume"),
                 "instructions": instructions_for("start", situation.harness), "facts": facts_for(situation)}
     return next_step(situation)

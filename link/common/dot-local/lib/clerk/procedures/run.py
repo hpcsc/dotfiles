@@ -11,7 +11,7 @@ from clerk.domain.ledger import Run, detect_harness, now, run_summary, runs_root
 from clerk.domain.planned_design import PlannedDesign, load_planned
 from clerk.base.repo import Repo, clear_archive_record, resolve_tasks_arg
 from clerk.domain.situation import Situation, prepare
-from clerk.procedures.steps import file_hash, next_step, run_branch, skipped_steps
+from clerk.procedures.steps import file_hash, next_step, skipped_steps
 from clerk.procedures.tasks import assessment_findings, status_of
 
 
@@ -128,7 +128,7 @@ def record_learn(situation, none):
 def record_merged_outside(situation, reason):
     """Close the land step of a run whose branch merged outside clerk, with the reason and
     the steps that the merge skipped."""
-    b = run_branch(situation)
+    b = situation.run_branch()
     if b["exists"] and not b["merged"]:
         raise Refusal({"done": False, "reason": f"{situation.run.slug} is not merged into {situation.default or 'the default branch'}; "
                                                 f"`clerk land` lands it"}, 3)

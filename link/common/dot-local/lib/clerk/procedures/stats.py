@@ -21,7 +21,6 @@ from pathlib import Path
 
 from clerk.domain.audit import PHASES
 from clerk.domain.ledger import Run, runs_root
-from clerk.domain.situation import all_run_summaries
 from clerk.base.lib import ClerkError, Refusal
 
 STEPS = ["ground", "decompose", "build", "suite", "audit", "match-request",
@@ -598,7 +597,7 @@ def run_stats(situation, session=None, pick=False):
     picks one; a caller with no terminal gets the list and must name one, so that a model
     never waits on a prompt."""
     if situation.run is None or pick:
-        runs = all_run_summaries(situation)
+        runs = situation.all_runs()
         if not runs:
             raise ClerkError("no runs in this repository", 3)
         slug = pick_run(runs) if interactive() else None

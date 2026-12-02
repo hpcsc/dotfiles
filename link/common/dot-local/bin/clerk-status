@@ -10,9 +10,9 @@ remain and how many are blocked, which is what the build row of `clerk step` rea
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import Parser, call_main, die, emit, usage_if_asked  # noqa: E402
-from clerk_tasks import breakdown_progress  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from clerk.base.lib import Parser, call_main, die, emit, usage_if_asked  # noqa: E402
+from clerk.procedures.tasks import breakdown_progress  # noqa: E402
 
 
 def main(argv):

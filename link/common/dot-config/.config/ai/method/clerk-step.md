@@ -58,8 +58,8 @@ clerk audit accept [--early "<why>"]                            record the accep
 ```
 
 `clerk step`, `clerk audit` and `clerk stats` are three executables over two shared
-modules: `clerk_ledger.py` holds the run ledger, the event-log readers and the context
-every call resolves, and `clerk_steps.py` holds the step table.
+modules: `lib/clerk/domain/ledger.py` holds the run ledger, the event-log readers and the context
+every call resolves, and `lib/clerk/procedures/steps.py` holds the step table.
 
 ## Run identity
 
@@ -235,7 +235,7 @@ readers use those files:
 - `clerk step` prints one step file, with the variants resolved at run time.
   `CLERK_METHOD_DIR` points it at another method directory, which the tests use.
 
-Both go through `clerk_method.py`, the one resolver for variant, include, quote and var
+Both go through `lib/clerk/procedures/method.py`, the one resolver for variant, include, quote and var
 markers. The generator runs it strict, so an unresolved marker fails the build; `clerk
 step` runs it lenient, so a missing fragment is named in place rather than ending a run.
 
@@ -260,7 +260,7 @@ machine of its own on the same shape as the step table.
 `clerk audit next` returns one phase's batch — the scope pass, then the lens panel, then
 dedupe, then the refuters, then the report — with every prompt resolved and every job's
 schema named. `clerk audit record --phase <p> --results <file>` takes the replies and
-advances. What to run is decided in `clerk_audit_panel.py`: the language table, remits,
+advances. What to run is decided in `lib/clerk/procedures/audit_panel.py`: the language table, remits,
 the `MIN_REMIT` fold, fix-scoped narrowing, refuter counts, and whether a claim needs a
 tree — one file, read by both harnesses, so a change to what a lens is owed cannot reach
 one of them and not the other.
@@ -310,9 +310,9 @@ Everything is Python, standard library only, stowed to `~/.local/bin` from
 `link/common/dot-local/bin/`. `clerk` itself is the dispatcher: it runs `clerk-<name>`,
 logs the ones whose exit is evidence, and computes the next step in its own process for
 the four replies that carry one. Each command is an executable that parses arguments and
-calls a module beside it — `clerk_repo` for the repo's facts and the event log,
-`clerk_tasks` for the task record, `clerk_verify` for the checks, `clerk_land` for isolating
-and landing, `clerk_ledger` for the run ledger, `clerk_steps` for the row table — so
+calls a module of `lib/clerk/` — `clerk.base.repo` for the repo's facts and the event log,
+`clerk.procedures.tasks` for the task record, `clerk.procedures.verify` for the checks, `clerk.procedures.land` for isolating
+and landing, `clerk.domain.ledger` for the run ledger, `clerk.procedures.steps` for the row table — so
 another command imports what it needs rather than running it. The subprocesses left are
 git, the harness, and a command another command deliberately runs as a program: `clerk
 lint` from `finish`, the executables from the dispatcher. Nothing calls back up the stack.
@@ -320,9 +320,9 @@ lint` from `finish`, the executables from the dispatcher. Nothing calls back up 
 `tests/clerk-test.sh` is black-box and was the contract for the port from bash, one
 built-in at a time. Rules that still hold:
 
-- One `git()` helper with `cwd`, captured output, and die() for the error — `clerk_lib`'s.
+- One `git()` helper with `cwd`, captured output, and die() for the error — `clerk.base.lib`'s.
 - Never `shell=True`. Argument lists keep the request and the paths out of a shell.
-- Logic goes in a `clerk_*.py` module and the executable stays thin, so the next command
+- Logic goes in a module of `lib/clerk/` and the executable stays thin, so the next command
   that needs the same answer imports it.
 
 ## Open questions

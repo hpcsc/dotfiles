@@ -28,8 +28,8 @@ import re
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "link" / "common" / "dot-local" / "bin"))
-from clerk_lib import Parser, die  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "link" / "common" / "dot-local" / "lib"))
+from clerk.base.lib import Parser, die  # noqa: E402
 
 HOME = Path.home()
 DEFAULT_REGISTRY = HOME / ".config/ai/method/agent-models.json"

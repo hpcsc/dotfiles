@@ -34,9 +34,9 @@ import re
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import Parser, call_main, die, emit, take_verb  # noqa: E402
-from clerk_learn import TYPES, add, drop, existing_titles, in_repo_history, index, matching, resolve_path, show  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from clerk.base.lib import Parser, call_main, die, emit, take_verb  # noqa: E402
+from clerk.procedures.learn import TYPES, add, drop, existing_titles, in_repo_history, index, matching, resolve_path, show  # noqa: E402
 
 VERBS = ("add", "list", "index", "show", "drop")
 VALUE_FLAGS = ("--type", "--title", "--learning", "--apply-when", "--task", "--feature", "--path",

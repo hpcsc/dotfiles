@@ -3,22 +3,22 @@
 
 Each file of clerk sits in one layer, from the top down:
 
-    entry        clerk, the dispatcher
-    commands     clerk-<name>: the arguments and the replies of one command
-    procedures   the work of the commands, and the step table
-    domain       a record, and the rules over it
-    adapters     the code reader, the mutants tool, the harness
-    base         git, replies, arguments, settings, and the claim value
+    entry        bin/clerk, the dispatcher
+    commands     bin/clerk-<name>: the arguments and the replies of one command
+    procedures   lib/clerk/procedures/: the work of the commands, and the step table
+    domain       lib/clerk/domain/: a record, and the rules over it
+    adapters     lib/clerk/adapters/: the code reader, the mutants tool, the harness
+    base         lib/clerk/base/: git, replies, arguments, settings, and the claim value
 
-A file can use the files of its own layer and of the layers below it, and never a file
-of a layer above. The rules:
+The folder of a module is its layer. A file can use the files of its own layer and of the
+layers below it, and never a file of a layer above. The rules:
 
-    layer       every clerk file has a layer in LAYERS
+    layer       every module of the package is in the folder of a layer
     import-up   no import, also not inside a function, names a file of a higher layer
     cycle       the top-level imports of the modules have no cycle
     exit        a module does not end the process (die, emit, sys.exit, os._exit, exit),
                 except in ALLOWED_EXITS and under `if __name__ == "__main__":`
-    git         only clerk_lib runs git; the others call its git, gitout or git_ok
+    git         only clerk.base.lib runs git; the others call its git, gitout or git_ok
     process     no file starts a clerk command as a process, except in ALLOWED_PROCESS
     main        the dispatcher and each command define main(argv) and end in
                 call_main(main)
@@ -27,7 +27,7 @@ of a layer above. The rules:
     command-write   a command writes no ledger itself: it calls no save(), and no
                 method of a run that writes (RUN_WRITES)
 
-Usage: scripts/lint-clerk-layers.py [<bin dir>]
+Usage: scripts/lint-clerk-layers.py [<dot-local dir>], the folder that holds bin/ and lib/
 """
 
 import ast
@@ -36,38 +36,24 @@ from pathlib import Path
 
 ENTRY, COMMANDS, PROCEDURES, DOMAIN, ADAPTERS, BASE = range(6)
 NAMES = ["entry", "commands", "procedures", "domain", "adapters", "base"]
-
-# Every module, by layer. A new module fails `layer` until it is placed here.
-LAYERS = {
-    "clerk_steps": PROCEDURES, "clerk_run": PROCEDURES, "clerk_land": PROCEDURES, "clerk_tasks": PROCEDURES,
-    "clerk_verify": PROCEDURES, "clerk_lint": PROCEDURES, "clerk_learn": PROCEDURES,
-    "clerk_fixup": PROCEDURES, "clerk_guidelines": PROCEDURES, "clerk_story": PROCEDURES,
-    "clerk_stack": PROCEDURES, "clerk_feature": PROCEDURES, "clerk_design_changes": PROCEDURES,
-    "clerk_mutation": PROCEDURES, "clerk_audit_round": PROCEDURES, "clerk_audit_runner": PROCEDURES,
-    "clerk_audit_panel": PROCEDURES, "clerk_stats": PROCEDURES, "clerk_progress": PROCEDURES,
-    "clerk_method": PROCEDURES, "clerk_render": PROCEDURES, "clerk_durations": PROCEDURES,
-    "clerk_ledger": DOMAIN, "clerk_audit": DOMAIN, "clerk_survivors": DOMAIN,
-    "clerk_planned_design": DOMAIN, "clerk_evidence": DOMAIN,
-    "clerk_design": ADAPTERS, "clerk_mutants": ADAPTERS, "clerk_harness": ADAPTERS,
-    "clerk_repo": BASE, "clerk_lib": BASE, "clerk_claim": BASE, "clerk_settings": BASE,
-}
+FOLDERS = {"procedures": PROCEDURES, "domain": DOMAIN, "adapters": ADAPTERS, "base": BASE}
 
 # The functions of a module that can end the process, and why.
 ALLOWED_EXITS = {
-    "clerk_lib": {"die", "emit", "call_main", "Parser.error", "usage_if_asked", "take_verb"},  # how a command ends
-    "clerk_render": {"Out.final"},  # the summary that a round's process ends on
-    "clerk_audit_runner": {"drive.on_signal", "relay.leave", "_detach"},  # the runner's own process
+    "clerk.base.lib": {"die", "emit", "call_main", "Parser.error", "usage_if_asked", "take_verb"},  # how a command ends
+    "clerk.procedures.render": {"Out.final"},  # the summary that a round's process ends on
+    "clerk.procedures.audit_runner": {"drive.on_signal", "relay.leave", "_detach"},  # the runner's own process
 }
 
 # The functions that start a clerk command as a process, and why.
 ALLOWED_PROCESS = {
     "clerk": {"main", "run_logged"},  # the dispatcher finds and runs each command
-    "clerk_steps": {"command_usage"},  # reads the usage of a command from its --help
+    "clerk.procedures.steps": {"command_usage"},  # reads the usage of a command from its --help
 }
 
 # The names that a command can import from the domain or the adapters, and why.
 COMMAND_IMPORTS = {
-    "clerk_ledger": {"build_ctx"},  # the context of a call
+    "clerk.domain.ledger": {"build_ctx"},  # the context of a call
 }
 
 RUN_WRITES = {"mark", "record_claim", "put", "write", "append"}
@@ -75,15 +61,20 @@ RUN_WRITES = {"mark", "record_claim", "put", "write", "append"}
 EXITS = {"die", "emit", "sys.exit", "os._exit", "exit"}
 
 
-def files_in(bin_dir):
+def files_in(root):
+    bin_dir, lib = root / "bin", root / "lib"
     out = [bin_dir / "clerk"] if (bin_dir / "clerk").is_file() else []
     out += sorted(p for p in bin_dir.glob("clerk-*") if p.is_file())
-    out += sorted(bin_dir.glob("clerk_*.py"))
+    out += sorted(p for p in (lib / "clerk").rglob("*.py") if p.name != "__init__.py")
     return out
 
 
-def name_of(path):
-    return path.name.removesuffix(".py")
+def name_of(path, root):
+    """The name a file is imported by: a module as its dotted name, the dispatcher and
+    each command as its file name."""
+    if path.suffix != ".py":
+        return path.name
+    return ".".join(path.relative_to(root / "lib").with_suffix("").parts)
 
 
 def layer_of(name):
@@ -91,7 +82,25 @@ def layer_of(name):
         return ENTRY
     if name.startswith("clerk-"):
         return COMMANDS
-    return LAYERS.get(name)
+    parts = name.split(".")
+    if len(parts) == 3 and parts[0] == "clerk" and parts[1] in FOLDERS:
+        return FOLDERS[parts[1]]
+    return None
+
+
+def targets_of(node):
+    """The clerk modules that an import names: `from clerk.domain import ledger` names the
+    module clerk.domain.ledger."""
+    if isinstance(node, ast.Import):
+        out = [a.name for a in node.names]
+    elif isinstance(node, ast.ImportFrom) and node.module:
+        if node.module == "clerk" or (node.module.startswith("clerk.") and node.module.count(".") == 1):
+            out = [f"{node.module}.{a.name}" for a in node.names]
+        else:
+            out = [node.module]
+    else:
+        return []
+    return [t for t in out if t.startswith("clerk.")]
 
 
 def call_name(call):
@@ -132,32 +141,41 @@ def walk(tree):
     yield from visit(tree, [], False)
 
 
-def check(bin_dir):
+def command_imports(node, rel, name):
+    """The findings of one import in a command: each name from the domain or the adapters
+    that COMMAND_IMPORTS does not allow."""
+    out = []
+    for target in targets_of(node):
+        to = layer_of(target)
+        if to not in (DOMAIN, ADAPTERS):
+            continue
+        if isinstance(node, ast.ImportFrom) and node.module == target:
+            what = [f"{a.name} from {target}" for a in node.names if a.name not in COMMAND_IMPORTS.get(target, ())]
+        else:
+            what = [f"the module {target}"]
+        out += [f"{rel}:{node.lineno}: command-import: {name} imports {w} ({NAMES[to]}); "
+                f"call a procedure that does the work" for w in what]
+    return out
+
+
+def check(root):
     findings = []
-    files = files_in(bin_dir)
+    files = files_in(root)
     top_imports = {}
     for path in files:
-        name, rel = name_of(path), path.name
+        name, rel = name_of(path, root), str(path.relative_to(root))
         layer = layer_of(name)
         if layer is None:
-            findings.append(f"{rel}:1: layer: {name} has no layer; add it to LAYERS in {Path(__file__).name}")
+            findings.append(f"{rel}:1: layer: {name} is in no layer; put it in lib/clerk/<"
+                            f"{'|'.join(FOLDERS)}>/")
             continue
         tree = ast.parse(path.read_text(), filename=rel)
         top_imports[name] = set()
         for node, scope, guarded in walk(tree):
-            targets = []
-            if isinstance(node, ast.Import):
-                targets = [a.name for a in node.names]
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                targets = [node.module]
-            if layer == COMMANDS and targets and layer_of(targets[0]) in (DOMAIN, ADAPTERS):
-                module = targets[0]
-                what = [f"{a.name} from {module}" for a in node.names if a.name not in COMMAND_IMPORTS.get(module, ())] \
-                    if isinstance(node, ast.ImportFrom) else [f"the module {module}"]
-                for w in what:
-                    findings.append(f"{rel}:{node.lineno}: command-import: {name} imports {w} "
-                                    f"({NAMES[layer_of(module)]}); call a procedure that does the work")
-            for target in (t for t in targets if t.startswith("clerk_")):
+            targets = targets_of(node)
+            if layer == COMMANDS and targets:
+                findings += command_imports(node, rel, name)
+            for target in targets:
                 if node in tree.body and layer > COMMANDS:
                     top_imports[name].add(target)
                 to = layer_of(target)
@@ -166,8 +184,8 @@ def check(bin_dir):
                                     f"({NAMES[to]}), a layer above it")
             if not isinstance(node, ast.Call):
                 if isinstance(node, ast.List) and node.elts and isinstance(node.elts[0], ast.Constant) \
-                        and node.elts[0].value == "git" and name != "clerk_lib":
-                    findings.append(f"{rel}:{node.lineno}: git: runs git directly; call git, gitout or git_ok of clerk_lib")
+                        and node.elts[0].value == "git" and name != "clerk.base.lib":
+                    findings.append(f"{rel}:{node.lineno}: git: runs git directly; call git, gitout or git_ok of clerk.base.lib")
                 continue
             called = call_name(node)
             written = ledger_write(node) if layer == COMMANDS else None
@@ -210,14 +228,13 @@ def check(bin_dir):
                 visit(nxt, path + [nxt])
     for start in sorted(top_imports):
         visit(start, [start])
-    findings += [f"{c.split(' -> ')[0]}.py:1: cycle: {c}" for c in sorted(cycles)]
+    findings += [f"{c.split(' -> ')[0]}:1: cycle: {c}" for c in sorted(cycles)]
     return files, findings
 
 
 def main(argv):
-    root = Path(__file__).resolve().parent.parent
-    bin_dir = Path(argv[0]) if argv else root / "link" / "common" / "dot-local" / "bin"
-    files, findings = check(bin_dir)
+    root = Path(argv[0]) if argv else Path(__file__).resolve().parent.parent / "link" / "common" / "dot-local"
+    files, findings = check(root)
     for f in findings:
         print(f)
     if findings:

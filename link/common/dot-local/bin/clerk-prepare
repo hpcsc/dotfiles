@@ -12,9 +12,9 @@ applies the request's layer too; inside an open run it reads the request from th
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import Parser, VERSION, call_main, die, emit, usage_if_asked  # noqa: E402
-from clerk_repo import prepare  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from clerk.base.lib import Parser, VERSION, call_main, die, emit, usage_if_asked  # noqa: E402
+from clerk.base.repo import prepare  # noqa: E402
 
 
 def main(argv):

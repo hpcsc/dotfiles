@@ -30,9 +30,9 @@ Dispatched to by `clerk` when invoked as `clerk fixup`, and runnable on its own.
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_fixup import mark, replay  # noqa: E402
-from clerk_lib import Parser, call_main, die, emit, git, take_verb  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from clerk.procedures.fixup import mark, replay  # noqa: E402
+from clerk.base.lib import Parser, call_main, die, emit, git, take_verb  # noqa: E402
 
 VERBS = ("mark", "replay")
 

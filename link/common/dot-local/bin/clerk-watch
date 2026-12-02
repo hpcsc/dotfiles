@@ -14,7 +14,7 @@ watching costs the run nothing and stopping it interrupts nothing.
 What it reads is `progress.jsonl`, the records the runner writes beside the log: one line
 per thing that happened, with the parts already apart. Before those existed this had to
 recognise the drawn line instead — indentation for the shape, a regex for the cost — which
-is a second copy of a grammar that lives in clerk_render, and a prefix changed there would
+is a second copy of a grammar that lives in clerk.procedures.render, and a prefix changed there would
 have cost this a screen with every test still green. Before the runner writes its first
 record, the screen is empty.
 """
@@ -25,9 +25,9 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import Parser, call_main, emit  # noqa: E402
-from clerk_progress import find_log, read_records  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from clerk.base.lib import Parser, call_main, emit  # noqa: E402
+from clerk.procedures.progress import find_log, read_records  # noqa: E402
 
 DIM, BOLD, RESET = "\033[2m", "\033[1m", "\033[0m"
 GREEN, RED, CYAN = "\033[32m", "\033[31m", "\033[36m"

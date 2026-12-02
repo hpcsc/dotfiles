@@ -24,17 +24,17 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import clerk_lint  # noqa: E402
-from clerk_lib import Parser, call_main, die  # noqa: E402
-from clerk_repo import repo  # noqa: E402
-from clerk_tasks import check_certainty  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from clerk.procedures import lint  # noqa: E402
+from clerk.base.lib import Parser, call_main, die  # noqa: E402
+from clerk.base.repo import repo  # noqa: E402
+from clerk.procedures.tasks import check_certainty  # noqa: E402
 
 
 
 # ---------------------------------------------------------------------------
 
-RULES = clerk_lint.RULES + ("certainty-unevidenced",)
+RULES = lint.RULES + ("certainty-unevidenced",)
 
 
 def main(argv):
@@ -60,12 +60,12 @@ def main(argv):
     if not root:
         die("not a git repository")
 
-    files, rng = clerk_lint.files_in(root, base, staged, paths)
+    files, rng = lint.files_in(root, base, staged, paths)
     wanted = set(only or RULES)
-    found = clerk_lint.findings(root, files, rng, wanted)
+    found = lint.findings(root, files, rng, wanted)
     if "certainty-unevidenced" in wanted:
         found += [x for f in files for x in check_certainty(root, f)]
-    found = clerk_lint.records(found)
+    found = lint.records(found)
 
     if as_json:
         print(json.dumps(found, indent=2))
@@ -80,7 +80,7 @@ def main(argv):
 if __name__ == "__main__":
     try:
         call_main(main)
-    except clerk_lint.LintError as e:
+    except lint.LintError as e:
         die(str(e))
     except Exception as e:  # noqa: BLE001
         # A traceback exits 1, and exit 1 is this command's "a finding". Anything unplanned is 2.

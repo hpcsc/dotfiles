@@ -29,8 +29,8 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-from clerk_lib import VERSION, call_main, plugin_bin  # noqa: E402
+sys.path.insert(0, str(HERE.parent / "lib"))
+from clerk.base.lib import VERSION, call_main, plugin_bin  # noqa: E402
 
 # Commands whose running is evidence `clerk step` reads. Listed rather than "all of
 # them": the reads — step itself, status, prepare, audit, stack, story, feature — run many times a
@@ -98,8 +98,8 @@ def list_plugins():
 def next_for(key):
     """The step that follows, computed here: what `clerk step` would print."""
     try:
-        from clerk_ledger import build_ctx
-        from clerk_steps import next_step
+        from clerk.domain.ledger import build_ctx
+        from clerk.procedures.steps import next_step
         return {key: next_step(build_ctx())}
     except SystemExit:
         return {}
@@ -108,7 +108,7 @@ def next_for(key):
 
 
 def run_logged(name, exe, argv):
-    from clerk_repo import ledger_dir, ledger_log
+    from clerk.base.repo import ledger_dir, ledger_log
     # Resolved BEFORE the command runs: `land --integrate` ends on the default branch,
     # where the run can no longer be named by the branch it just merged.
     ldir = ledger_dir()

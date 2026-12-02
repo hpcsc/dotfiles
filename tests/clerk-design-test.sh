@@ -7,6 +7,7 @@
 # skipped and say so, the way clerk itself reports a design it could not read.
 set -uo pipefail
 BIN="$(cd "$(dirname "$0")/.." && pwd)/link/common/dot-local/bin"
+LIB="$(cd "$BIN/../lib" && pwd)"
 CLERK="$BIN/clerk"
 export PATH="$BIN:$PATH"
 unset CLAUDECODE CLAUDE_CODE_SESSION_ID
@@ -444,9 +445,9 @@ eq "an unknown design change cannot be closed" "1" "$(run "$R" step done design-
 printf '\naudit — a design lens runs when the change has a design to judge\n'
 
 panel() {  # scope-json
-  (cd "$BIN" && python3 -c '
+  (cd "$LIB" && python3 -c '
 import json, sys
-import clerk_audit_panel as p
+import clerk.procedures.audit_panel as p
 lenses, not_run = p.build_panel(json.loads(sys.argv[1]), p.load_prompts())
 print(json.dumps({"lenses": [{"key": l["key"], "agent": l["agent"], "prompt": l["prompt"]} for l in lenses], "not_run": not_run}))
 ' "$1")
@@ -466,7 +467,7 @@ eq "a change without one names the lens it did not run, and why" "design — cle
 R=$(new_repo)
 feature "$R"
 commit_all "$R" "Add refunds"
-signal() { (cd "$BIN" && python3 -c 'import json, sys, clerk_design as d; print(json.dumps(d.audit_signal(*sys.argv[1:4])))' "$@"); }
+signal() { (cd "$LIB" && python3 -c 'import json, sys; import clerk.adapters.design_reader as d; print(json.dumps(d.audit_signal(*sys.argv[1:4])))' "$@"); }
 eq "the signal is read from the code between the scope's base and head" "true" \
    "$(signal "$R" main refunds | jq -r '.[0]|tostring')"
 git -C "$R" checkout -q -b docs main
@@ -486,8 +487,8 @@ printf '# refunds\n\n## Story Reference\nRefund a payment.\n\n## Boundaries\nNo 
 mkdir -p "$R/.git/clerk/runs/refunds"
 jq -n '{notes: [{id: "D1", task: 1, name: "Ledger", reason: "the batch totals need one owner", check: {fixed: false}}]}' \
   > "$R/.git/clerk/runs/refunds/design.json"
-describe() { (cd "$BIN" && python3 -c '
-import sys, clerk_stack as s
+describe() { (cd "$LIB" && python3 -c '
+import sys; import clerk.procedures.stack as s
 print(s.pr_description({"tasks_file": sys.argv[1], "base": sys.argv[2], "branch": sys.argv[3]}, sys.argv[4]))' "$@"); }
 D=$(describe "$TF" main refunds "$R")
 has "the description keeps the breakdown's story reference" "Refund a payment." "$D"

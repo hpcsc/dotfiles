@@ -1,5 +1,5 @@
 // Command design reads the design of Go packages for clerk: the types with their fields
-// and methods, the package functions, and the names declared inside them. clerk_design.py
+// and methods, the package functions, and the names declared inside them. lib/clerk/adapters/design_reader.py
 // builds it on first use and compares two of its outputs. It reads syntax only, so it
 // needs no build of the code it reads and no module download.
 //

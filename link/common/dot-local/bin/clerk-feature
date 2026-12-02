@@ -23,12 +23,12 @@ done. So a story there that no plan and no ticket accounts for reads as merged.
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_feature import (DEFAULT_LIMIT, archive, derive, every_plan, feature_named,  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from clerk.procedures.feature import (DEFAULT_LIMIT, archive, derive, every_plan, feature_named,  # noqa: E402
                            next_actions, summaries)
-from clerk_lib import Parser, call_main, die, emit, usage_if_asked  # noqa: E402
-from clerk_repo import repo  # noqa: E402
-from clerk_story import compare_ref  # noqa: E402
+from clerk.base.lib import Parser, call_main, die, emit, usage_if_asked  # noqa: E402
+from clerk.base.repo import repo  # noqa: E402
+from clerk.procedures.story import compare_ref  # noqa: E402
 
 
 def render_table(feature):

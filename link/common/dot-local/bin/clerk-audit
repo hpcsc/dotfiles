@@ -16,14 +16,14 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import Parser, Refusal, call_main, die, emit  # noqa: E402
-import clerk_audit_panel as panel  # noqa: E402
-from clerk_audit_round import (accept, begin_round, close_round, decide, next_phase, open_audit,  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from clerk.base.lib import Parser, Refusal, call_main, die, emit  # noqa: E402
+import clerk.procedures.audit_panel as panel  # noqa: E402
+from clerk.procedures.audit_round import (accept, begin_round, close_round, decide, next_phase, open_audit,  # noqa: E402
                                record_phase)
-from clerk_audit_runner import drive, exit_recorded, launch, status, stop, wait  # noqa: E402
-from clerk_ledger import build_ctx  # noqa: E402
-from clerk_steps import next_step  # noqa: E402
+from clerk.procedures.audit_runner import drive, exit_recorded, launch, status, stop, wait  # noqa: E402
+from clerk.domain.ledger import build_ctx  # noqa: E402
+from clerk.procedures.steps import next_step  # noqa: E402
 
 
 def audit_decide(ctx, audit, o):

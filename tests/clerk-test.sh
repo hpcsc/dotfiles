@@ -361,7 +361,7 @@ git -C "$RX" worktree add -q -b by-hand "$XH"
 eq "a run started in a worktree that another tool made copies them too" "deps,_build,.env" \
    "$(cd "$XH" && "$CLERK" step start by-hand --request "x" | jq -r '.copied | join(",")')"
 eq "and so does the checkout an audit gives a verifier" "deps,_build,.env" \
-   "$(cd "$(dirname "$CLERK")" && python3 -c 'import os, sys, clerk_harness as h
+   "$(cd "$(dirname "$CLERK")/../lib" && python3 -c 'import os, sys; import clerk.adapters.harness as h
 p = h._make_worktree(sys.argv[1])
 print(",".join(n for n in ("deps", "_build", ".env") if os.path.exists(os.path.join(p, n))))
 h._remove_worktree(sys.argv[1], p)' "$RX")"
@@ -380,7 +380,7 @@ echo $! > "$(dirname "$0")/tool"
 sleep 30
 SH
 chmod +x "$HS/agent"
-HT=$(cd "$(dirname "$CLERK")" && python3 -c 'import sys, time, clerk_harness as h
+HT=$(cd "$(dirname "$CLERK")/../lib" && python3 -c 'import sys, time; import clerk.adapters.harness as h
 start = time.monotonic()
 text, cost, sid, err = h._run_streamed("claude", [sys.argv[1]], "ask", sys.argv[2], None, 1)
 print(f"{err}|{sid}|{time.monotonic() - start < 10}")' "$HS/agent" "$HS")
@@ -2925,7 +2925,7 @@ eq "and the story still reads the progress of each from its archive" "awaiting-m
 eq "and reads each as archived" "true,true" \
    "$(run "$RD" story tasks/pair/plan.yaml | jq -r '[.[0].deliverables[].archived | tostring] | join(",")')"
 eq "and the pull request text of each from its own breakdown" "The alpha part." \
-   "$(cd "$(dirname "$CLERK")" && python3 -c 'import sys, clerk_stack; print(clerk_stack.pr_body(sys.argv[1]))' "$RD/tasks/pair/alpha/tasks.md" | tail -1)"
+   "$(cd "$(dirname "$CLERK")/../lib" && python3 -c 'import sys; from clerk.procedures import stack; print(stack.pr_body(sys.argv[1]))' "$RD/tasks/pair/alpha/tasks.md" | tail -1)"
 rm -rf "$RD"
 
 # --------------------------------------------------------------------------------

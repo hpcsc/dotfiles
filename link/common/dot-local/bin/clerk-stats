@@ -9,13 +9,13 @@ never left waiting on a prompt.
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import Parser, call_main, die, emit  # noqa: E402
-from clerk_ledger import build_ctx  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from clerk.base.lib import Parser, call_main, die, emit  # noqa: E402
+from clerk.domain.ledger import build_ctx  # noqa: E402
 
 
 def main(argv):
-    import clerk_stats as st
+    import clerk.procedures.stats as st
     ap = Parser()
     ap.add_argument("--run")
     ap.add_argument("--session")

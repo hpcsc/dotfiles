@@ -21,9 +21,9 @@ times come from `go test` and gotestsum lines; the time of each test needs `go t
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import Parser, call_main, die, emit, usage_if_asked  # noqa: E402
-from clerk_verify import verify  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from clerk.base.lib import Parser, call_main, die, emit, usage_if_asked  # noqa: E402
+from clerk.procedures.verify import verify  # noqa: E402
 
 
 def main(argv):

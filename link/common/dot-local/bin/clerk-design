@@ -37,11 +37,11 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_design_changes import (built, built_view, changes_view, corrections, design_check_prompt,  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from clerk.procedures.design_changes import (built, built_view, changes_view, corrections, design_check_prompt,  # noqa: E402
                                   note_design_change, planned_view, record_words)
-from clerk_lib import Parser, call_main, die, emit, take_verb, usage_if_asked  # noqa: E402
-from clerk_repo import repo  # noqa: E402
+from clerk.base.lib import Parser, call_main, die, emit, take_verb, usage_if_asked  # noqa: E402
+from clerk.base.repo import repo  # noqa: E402
 
 VERBS = ("show", "note", "words", "prompt", "corrections")
 # The flags of every verb that take a value, so that a value is never read as the verb.

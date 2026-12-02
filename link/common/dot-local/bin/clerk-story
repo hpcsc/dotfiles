@@ -18,7 +18,7 @@ Each story carries the `story_id` that its plan or its task record names: the ke
 story in its stories file, for a story with no ticket.
 
 `clerk story stack create [<plan.yaml>]` opens the deliverables as stacked draft PRs,
-in dependency order; see clerk_stack.py.
+in dependency order; see lib/clerk/procedures/stack.py.
 
 `clerk story archive [<plan.yaml>]` moves the folder of a story to tasks/completed/. Given a
 breakdown that no plan holds, it moves the folder of the breakdown, or, at the top of
@@ -36,11 +36,11 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import Parser, call_main, die, emit  # noqa: E402
-from clerk_repo import repo  # noqa: E402
-import clerk_stack  # noqa: E402
-from clerk_story import archive_story, land_of, stories  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from clerk.base.lib import Parser, call_main, die, emit  # noqa: E402
+from clerk.base.repo import repo  # noqa: E402
+from clerk.procedures import stack  # noqa: E402
+from clerk.procedures.story import archive_story, land_of, stories  # noqa: E402
 
 
 def pr_label(d, pr_error):
@@ -147,14 +147,14 @@ def render_stack(story, rows, will_create):
         print("  nothing was opened — pass --create to act on this")
 
 
-def stack(argv):
+def cmd_stack(argv):
     ap = Parser()
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--create", action="store_true", help="open and retarget the PRs; the same as the verb create")
     ap.add_argument("words", nargs="*", help="create, then a plan.yaml; default: every live plan under tasks/")
     args = ap.parse_args(argv)
     if args.help:
-        print(clerk_stack.__doc__.strip())
+        print(stack.__doc__.strip())
         print("\nUSAGE\n  clerk story stack [create] [<plan.yaml>] [--create] [--json]")
         return 0
     words = list(args.words)
@@ -169,7 +169,7 @@ def stack(argv):
     if not repo_root:
         die("not a git repository")
 
-    stories = clerk_stack.stories_for(plan_arg)
+    stories = stack.stories_for(plan_arg)
     if not stories:
         die("no story to stack")
 
@@ -180,18 +180,18 @@ def stack(argv):
         die(f"{len(stories)} plans found; name the one to open with `clerk stack <plan.yaml>`:\n"
             + "\n".join(f"  {s['plan']}" for s in stories))
 
-    if create and clerk_stack.gh("--version")[0] != 0:
+    if create and stack.gh("--version")[0] != 0:
         die("gh is not installed, and every PR here is opened through it")
 
-    origin = clerk_stack.has_origin(repo_root)
+    origin = stack.has_origin(repo_root)
     if create and not origin:
         die("no `origin` remote, and a stacked PR needs its base branch pushed")
 
     out, failed = [], 0
     for story in stories:
-        rows = clerk_stack.annotate(clerk_stack.plan_stack(story), repo_root, origin)
+        rows = stack.annotate(stack.plan_stack(story), repo_root, origin)
         if create:
-            rows = clerk_stack.apply(rows, repo_root)
+            rows = stack.apply(rows, repo_root)
         failed += sum(1 for r in rows if r["action"] == "failed")
         if as_json:
             out.append({"plan": story["plan"], "deliverables": rows})
@@ -206,7 +206,7 @@ def stack(argv):
 
 def main(argv):
     if argv and argv[0] == "stack":
-        return stack(argv[1:])
+        return cmd_stack(argv[1:])
     if argv and argv[0] == "archive":
         return archive(argv[1:])
     if argv and argv[0] == "landed":

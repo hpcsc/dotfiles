@@ -1,6 +1,6 @@
 # The design of Elixir code for clerk: the modules of each directory with their struct or
 # schema fields and their functions, and the names declared inside the functions.
-# clerk_design.py runs it with the Elixir of the repository and compares two of its outputs.
+# lib/clerk/adapters/design_reader.py runs it with the Elixir of the repository and compares two of its outputs.
 # It reads syntax only, so it needs no build of the code it reads and no dependency.
 #
 #     elixir design.exs design <root> <dir>...    the design of the .ex files in each directory

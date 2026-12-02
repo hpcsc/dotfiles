@@ -17,7 +17,7 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 METHOD="$ROOT/link/common/dot-config/.config/ai/method"
-RENDER="$ROOT/link/common/dot-local/bin/clerk_method.py"
+LIB="$ROOT/link/common/dot-local/lib"
 
 CHECK=false
 [ "${1:-}" = "--check" ] && CHECK=true
@@ -82,7 +82,7 @@ render() {
   # implement/steps/ are read here for the whole document and by `clerk step` one at a
   # time, and one resolver is what keeps the two readings the same. It exits 3 naming an
   # unresolved marker rather than leaving a silent hole.
-  python3 "$RENDER" "$METHOD" "$variants" "$body" | stamp_header "${body#$ROOT/}"
+  PYTHONPATH="$LIB" python3 -m clerk.procedures.method "$METHOD" "$variants" "$body" | stamp_header "${body#$ROOT/}"
 }
 
 printf '%s\n' "$TARGETS" | while read -r method tool out; do

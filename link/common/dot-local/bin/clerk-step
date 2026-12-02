@@ -6,8 +6,8 @@ model's reading of it. clerk enforced a rule inside a few steps — one task in 
 receipt at HEAD before landing — and nothing enforced the transitions between them, so a
 model that does not hold long instructions well skipped a step and nothing noticed.
 
-This command holds the order: the table in clerk_steps.py, evaluated against the ledger
-in clerk_ledger.py. Steps whose completion is a judgment — the breakdown is bound, the request
+This command holds the order: the table in lib/clerk/procedures/steps.py, evaluated against the ledger
+in lib/clerk/domain/ledger.py. Steps whose completion is a judgment — the breakdown is bound, the request
 was re-read — are recorded here with `--done`, the way `land` takes `--audit-accepted`:
 asserted and stamped with the code tree it applies to, never inferred.
 """
@@ -15,12 +15,12 @@ asserted and stamped with the code tree it applies to, never inferred.
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import Parser, call_main, die, emit, take_verb  # noqa: E402
-from clerk_ledger import build_ctx  # noqa: E402
-from clerk_run import (bind_breakdown, record_design_check, record_learn, record_merged_outside,  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from clerk.base.lib import Parser, call_main, die, emit, take_verb  # noqa: E402
+from clerk.domain.ledger import build_ctx  # noqa: E402
+from clerk.procedures.run import (bind_breakdown, record_design_check, record_learn, record_merged_outside,  # noqa: E402
                        record_match_request, record_pause, record_verify_run, remove_run, start_run)
-from clerk_steps import current_step, next_step, step_status  # noqa: E402
+from clerk.procedures.steps import current_step, next_step, step_status  # noqa: E402
 
 
 def done_decompose(ctx, argv):

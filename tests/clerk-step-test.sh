@@ -8,6 +8,7 @@
 # shows what holds it closed and what opens it.
 set -uo pipefail
 BIN="$(cd "$(dirname "$0")/.." && pwd)/link/common/dot-local/bin"
+LIB="$(cd "$BIN/../lib" && pwd)"
 CLERK="$BIN/clerk"
 # The dispatcher finds clerk-step on PATH; a fresh checkout has not stowed it yet.
 export PATH="$BIN:$PATH"
@@ -1835,10 +1836,10 @@ printf '\nclerk watch — the same log drawn as groups and rows, not as a scroll
 # A round half done, from the writer that a runner uses, so a half-finished round can be
 # rendered without waiting for one.
 WLOG=$(cd "$(mktemp -d)" && pwd -P)/progress.log
-python3 - "$BIN" "$WLOG" <<'PY'
+python3 - "$LIB" "$WLOG" <<'PY'
 import sys
 sys.path.insert(0, sys.argv[1])
-from clerk_render import Out
+from clerk.procedures.render import Out
 o = Out("quiet", log_path=sys.argv[2])
 o.step("scope · round 2 · 1 agent, one at a time")
 o.started("scope")
@@ -1875,10 +1876,10 @@ rm -rf "$(dirname "$WLOG")"
 # writes is what watch actually reads. This drives the writer and reads the result, so the
 # two cannot drift apart with the suite still green.
 PLOG=$(cd "$(mktemp -d)" && pwd -P)/progress.log
-python3 - "$BIN" "$PLOG" <<'PY'
+python3 - "$LIB" "$PLOG" <<'PY'
 import sys
 sys.path.insert(0, sys.argv[1])
-from clerk_render import Out
+from clerk.procedures.render import Out
 o = Out("quiet", log_path=sys.argv[2])
 o.step("review · round 2 · 2 agents, concurrently")
 o.started("semantic:Go")

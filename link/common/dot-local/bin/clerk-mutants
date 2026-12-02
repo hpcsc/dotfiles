@@ -53,10 +53,10 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import Parser, call_main, die  # noqa: E402
-from clerk_mutation import accept_row, rerun, run_mutants  # noqa: E402
-from clerk_repo import repo  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from clerk.base.lib import Parser, call_main, die  # noqa: E402
+from clerk.procedures.mutation import accept_row, rerun, run_mutants  # noqa: E402
+from clerk.base.repo import repo  # noqa: E402
 
 USAGE = """\
   clerk mutants [--base <ref>] [--json] [--operators <list>]

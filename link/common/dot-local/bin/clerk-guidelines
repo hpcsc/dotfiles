@@ -35,9 +35,9 @@ import os
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_guidelines import CALLERS, OPTIONAL_FILES, required_reading  # noqa: E402
-from clerk_lib import Parser, call_main  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from clerk.procedures.guidelines import CALLERS, OPTIONAL_FILES, required_reading  # noqa: E402
+from clerk.base.lib import Parser, call_main  # noqa: E402
 
 
 def main(argv):

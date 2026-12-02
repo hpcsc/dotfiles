@@ -142,17 +142,16 @@ def task_record_tasks(ctx):
 
 
 def row_ground(ctx):
-    rec = guidelines_read(ctx.run) or ctx.run.done.get("ground")
-    if rec and rec.get("caller"):
-        return row("ground", True, caller=rec["caller"], source=rec.get("source", "asserted"))
+    rec = guidelines_read(ctx.run)
+    if rec:
+        return row("ground", True, caller=rec["caller"], source=rec["source"])
     if not ctx.prepare.get("clean"):
         return row("ground", False, blocked=True, stop=True,
                    reason="the tree is dirty — never build on top of someone else's loose work; stop and ask",
                    why_not_done="tree dirty")
     return row("ground", False,
                why_not_done="no `clerk guidelines --caller <pattern>` has run for this run",
-               done_by="clerk guidelines; then clerk guidelines --caller <pattern> --only [--dom] [--state]; then clerk step. "
-                       "(A repo with no guidelines directory: clerk step done ground --caller <pattern>)")
+               done_by="clerk guidelines; then clerk guidelines --caller <pattern> --only [--dom] [--state]; then clerk step")
 
 
 def run_branch(ctx):

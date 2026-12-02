@@ -137,12 +137,11 @@ G=$(run "$R" step)
 eq "a dirty tree at ground is blocked, not skipped" "ground|true|true" \
    "$(printf '%s' "$G" | jq -r '[.step, (.blocked|tostring), (.stop|tostring)] | join("|")')"
 rm "$R/loose.txt"
-eq "--done ground needs a known caller pattern" "2" "$(rc "$R" step done ground --caller sideways)"
-eq "--done ground with one is recorded" "ground|ui" \
-   "$(run "$R" step done ground --caller ui | jq -r '[.done, .caller] | join("|")')"
-eq "--done returns the step that follows under next, as clerk step would print it" "isolate|worktree" \
-   "$(run "$R" step done ground --caller ui | jq -r '[.next.step, .next.action] | join("|")')"
-eq "and the run moves to isolate" "isolate" "$(run "$R" step | field .step)"
+eq "step done takes no ground: a guidelines run closes it" "2" "$(rc "$R" step done ground --caller ui)"
+eq "a guidelines run with no caller pattern does not close it" "ground" \
+   "$(run "$R" guidelines >/dev/null; run "$R" step | field .step)"
+eq "a guidelines run that names a caller pattern closes it, and the run moves to isolate" "isolate|worktree" \
+   "$(run "$R" guidelines --caller ui --only >/dev/null; run "$R" step | jq -r '[.step, .action] | join("|")')"
 
 # --------------------------------------------------------------------------------
 printf '\nisolate — the run gets a branch of its own, and step follows it there\n'
@@ -172,7 +171,7 @@ eq "--rm removes a ledger" "false" "$([ -d "$R/.git/clerk/runs/w2" ] && echo tru
 RI=$(new_repo)
 mkdir -p "$RI/tasks" && printf '{"in_place": true}\n' > "$RI/tasks/clerk.json" && commit_all "$RI" "Config"
 run "$RI" step start ip --request "In place" >/dev/null
-run "$RI" step done ground --caller inbound >/dev/null
+run "$RI" guidelines --caller inbound --only >/dev/null
 eq "with in_place on the action is a branch" "branch" "$(run "$RI" step | field .action)"
 run "$RI" isolate ip --in-place >/dev/null
 eq "on that branch isolate is done in place" "true|in-place|false" \
@@ -211,7 +210,7 @@ commit_all "$WT" "Breakdown"
 
 RP=$(new_repo)
 mkdir -p "$RP/tasks" && printf '{"in_place": true}\n' > "$RP/tasks/clerk.json" && commit_all "$RP" "Config"
-run "$RP" step start rp --request "Plain" >/dev/null; run "$RP" step done ground --caller ui >/dev/null; run "$RP" isolate rp --in-place >/dev/null
+run "$RP" step start rp --request "Plain" >/dev/null; run "$RP" guidelines --caller ui --only >/dev/null; run "$RP" isolate rp --in-place >/dev/null
 seed "$RP" rp
 run "$RP" step done decompose --tasks-file tasks/rp.md >/dev/null
 eq "a bound breakdown with a clean task record opens the build" "build" "$(run "$RP" step | field .step)"
@@ -250,7 +249,7 @@ eq "a run without gears never pauses, and says when a task was not assessed" "bu
    "$(run "$RP" step | jq -r '[.step, (.pause_after_tests|tostring), (.unassessed|tostring)] | join("|")')"
 
 RC=$(new_repo)
-run "$RC" step start cyc --request "Cycle" >/dev/null; run "$RC" step done ground --caller ui >/dev/null
+run "$RC" step start cyc --request "Cycle" >/dev/null; run "$RC" guidelines --caller ui --only >/dev/null
 git -C "$RC" checkout -q -b cyc
 seed "$RC" cyc '{"depends_on": [2]}'
 run "$RC" step done decompose --tasks-file tasks/cyc.md >/dev/null
@@ -415,13 +414,13 @@ eq "status is read-only and lists every row" "10" "$(run "$RV" step --run v1 sta
 eq "the verb reads the same either side of a modifier" "ground|ground" \
    "$(printf '%s|%s' "$(run "$RV" step --run v1 status | field .current)" \
                      "$(run "$RV" step status --run v1 | field .current)")"
-eq "done takes the step id positionally, and its own flags stay its own" "ui" \
-   "$(run "$RV" step --run v1 done ground --caller ui | field .caller)"
+eq "done takes the step id positionally, and its own flags stay its own" "TestWidget" \
+   "$(run "$RV" step --run v1 done match-request --guarded-by TestWidget | field .guarded_by)"
 eq "an unknown verb names the four rather than guessing" "2" "$(rc "$RV" step bogus)"
 eq "and done with no step names the six" "2" "$(rc "$RV" step done)"
 # The flag spelling is gone, and gone loudly: a silently ignored --done would report a
 # step as asserted that never was.
-eq "the old flag spelling is refused, not ignored" "2" "$(rc "$RV" step --done ground --caller ui)"
+eq "the old flag spelling is refused, not ignored" "2" "$(rc "$RV" step --done learn --none)"
 eq "a request that is itself a verb word is still the request" "status" \
    "$(run "$RV" step start v3 --request "status" | field .request)"
 eq "rm abandons a run" "v3" "$(run "$RV" step rm v3 | field .removed)"
@@ -655,7 +654,7 @@ run "$WT" step rm w1 >/dev/null
 
 # Integration from a worktree finishes in the main checkout, and step follows.
 RL=$(new_repo)
-run "$RL" step start lz --request "Land it" >/dev/null; run "$RL" step done ground --caller ui >/dev/null
+run "$RL" step start lz --request "Land it" >/dev/null; run "$RL" guidelines --caller ui --only >/dev/null
 WL=$(run "$RL" isolate lz --worktree | field .path)
 seed "$WL" lz; run "$WL" step done decompose --tasks-file tasks/lz.md >/dev/null; commit_all "$WL" "Breakdown"
 build_tasks "$WL"
@@ -707,7 +706,7 @@ eq "whose learnings path is reported" "$RL/tasks/learnings.md" "$(run "$RL" step
 # The request typed to `clerk step start` outranks the repo's files for every flag, so a
 # bare land reads it from the ledger, as step and isolate do.
 reach_land() {  # repo slug request
-  run "$1" step start "$2" --request "$3" >/dev/null; run "$1" step done ground --caller ui >/dev/null
+  run "$1" step start "$2" --request "$3" >/dev/null; run "$1" guidelines --caller ui --only >/dev/null
   run "$1" isolate "$2" --in-place >/dev/null
   seed "$1" "$2"; run "$1" step done decompose --tasks-file "tasks/$2.md" >/dev/null; commit_all "$1" "Breakdown"
   build_tasks "$1"
@@ -778,7 +777,7 @@ REAL="$(cd "$BIN/../../dot-config/.config/ai/method/implement" && pwd -P)"
 eq "ground prints its step file, with the shared prepare fragment resolved" "true|true" \
    "$(CLERK_METHOD_DIR="$REAL" run "$RM" step --full | jq -r '[(.instructions | contains("## Load the guidelines") | tostring), (.instructions | contains("### Read the environment off the step") | tostring)] | join("|")')"
 eq "a step change prints the new step's text in full, unasked" "isolate|false" \
-   "$(CLERK_METHOD_DIR="$REAL" run "$RM" step done ground --caller ui | jq -r '[.next.step, (.next.instructions_elided|tostring)] | join("|")')"
+   "$(run "$RM" guidelines --caller ui --only >/dev/null; CLERK_METHOD_DIR="$REAL" run "$RM" step | jq -r '[.step, (.instructions_elided|tostring)] | join("|")')"
 eq "isolate prints the claude worktree variant" "true" \
    "$(CLERK_METHOD_DIR="$REAL" run "$RM" step --full | jq -r '.instructions | contains("call **EnterWorktree** with its `path`")')"
 eq "or the opencode one" "true" \
@@ -830,7 +829,7 @@ eq "two open runs from the default branch: nothing is logged rather than the wro
 # land leaves a stamp with what it decided, before and after integration.
 RJ=$(new_repo)
 mkdir -p "$RJ/tasks" && printf '{"in_place": true, "integrate": true}\n' > "$RJ/tasks/clerk.json" && commit_all "$RJ" "Config"
-run "$RJ" step start ij --request "In place, integrated" >/dev/null; run "$RJ" step done ground --caller ui >/dev/null
+run "$RJ" step start ij --request "In place, integrated" >/dev/null; run "$RJ" guidelines --caller ui --only >/dev/null
 run "$RJ" isolate ij --in-place >/dev/null
 seed "$RJ" ij; run "$RJ" step done decompose --tasks-file tasks/ij.md >/dev/null; commit_all "$RJ" "Breakdown"
 build_tasks "$RJ"
@@ -893,7 +892,7 @@ seed_chain() {  # repo slug n
 }
 RS=$(new_repo)
 mkdir -p "$RS/tasks" && printf '{"in_place": true, "gears": true}\n' > "$RS/tasks/clerk.json" && commit_all "$RS" "Config"
-run "$RS" step start sg --request "Shifting" >/dev/null; run "$RS" step done ground --caller ui >/dev/null; run "$RS" isolate sg --in-place >/dev/null
+run "$RS" step start sg --request "Shifting" >/dev/null; run "$RS" guidelines --caller ui --only >/dev/null; run "$RS" isolate sg --in-place >/dev/null
 seed_chain "$RS" sg 5; run "$RS" step done decompose --tasks-file tasks/sg.md >/dev/null; commit_all "$RS" "Breakdown"
 eq "an unassessed task in a gears run builds straight through, gear normal" "build|1|normal|false" \
    "$(run "$RS" step | jq -r '[.step, (.n|tostring), .gear, (.pause_after_tests|tostring)] | join("|")')"

@@ -94,11 +94,6 @@ def bind_planned_design(ctx, tf, side):
     return planned, str(path)
 
 
-def record_ground(ctx, caller, dom, state):
-    ctx.run.mark("ground", {"caller": caller, "dom": dom, "state": state, "at": now(), "code_tree": ctx.head_ct})
-    return {"done": "ground", "caller": caller}
-
-
 def record_pause(ctx, n):
     taken = ctx.run.done.get("pause") or {}
     taken[str(n)] = {"at": now(), "code_tree": ctx.head_ct}

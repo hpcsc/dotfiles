@@ -34,12 +34,12 @@ For those steps there are two options: trust the model in silence, or ask the mo
 flowchart TD
   Q{"can the repository<br/>show this step was done?"}:::plain
   Q -->|yes| D["derived — clerk looks:<br/>git, a file, or the log<br/>of commands that have run"]:::clerk
-  Q -->|no| A["asserted — the model states it:<br/>clerk step done ground"]:::you
+  Q -->|no| A["asserted — the model states it:<br/>clerk step done verify-run"]:::you
   D --> DR["finished, and worked out<br/>again on every call"]:::plain
   A --> W["written down, with the code<br/>it was said about"]:::plain
   W --> T{"is the claim<br/>about the code?"}:::plain
   T -->|"the audit · the request re-read · verify"| E["the code changes,<br/>the claim expires,<br/>the step comes back"]:::clerk
-  T -->|"guidelines read · a pause shown"| K["it stays finished"]:::plain
+  T -->|"a pause shown · nothing to learn"| K["it stays finished"]:::plain
   classDef clerk fill:#D8E6E0,stroke:#2F5D50,stroke-width:1.5px,color:#132520
   classDef you fill:#F2DFD3,stroke:#A8501E,stroke-width:1.5px,color:#3A1A08
   classDef plain fill:#EEF0EC,stroke:#5C645F,stroke-width:1px,color:#1B1F1D
@@ -212,7 +212,7 @@ clerk keeps a log, and not one flag for each question, because new questions arr
 
 A log is slow to read at a glance. The question "where is this run?" needs one look, not a replay. So clerk writes what the model claims into `run.json`. It reads that record straight back. Each side pays for the other. The log answers questions nobody asked yet. The record answers the question asked now.
 
-Two steps accept either source. The ground step finishes when a `clerk guidelines --caller` run appears in the log. In a repository with no guidelines to read, it finishes when the model says so. The learn step at the end works the same way. The reply names the source, so nobody must guess whether clerk saw the evidence or was told.
+The ground step finishes when a `clerk guidelines --caller` run appears in the log. The learn step at the end accepts either source: a `clerk learn add` in the log, or the model's word that the run has nothing to learn. The reply names the source, so nobody must guess whether clerk saw the evidence or was told.
 
 `verify-log.jsonl` is a second log. It answers a question the first log cannot. The event log records that `clerk verify` ran and its exit code, but not which checks reported a problem. The question "is this step worth what it blocks?" needs those checks. Nothing in clerk reads this log. It is there for a person who compares many runs.
 

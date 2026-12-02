@@ -404,7 +404,7 @@ printf '\ndesign check — a design change is judged before the next task builds
 
 R=$(new_repo)
 planned_run "$R"
-run "$R" step done ground --caller inbound >/dev/null
+run "$R" guidelines --caller inbound --only >/dev/null
 run "$R" step done decompose --tasks-file tasks/refunds.md >/dev/null
 eq "with no design change, the run builds the first task" "build|1" "$(run "$R" step | jq -r '[.step, (.n|tostring)] | join("|")')"
 cat > "$R/billing/refund.go" <<'EOF2'

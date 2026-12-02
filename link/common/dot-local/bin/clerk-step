@@ -17,22 +17,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from clerk_lib import Parser, call_main, die, emit, take_verb  # noqa: E402
-from clerk_ledger import CALLERS, build_ctx  # noqa: E402
-from clerk_run import (bind_breakdown, record_design_check, record_ground, record_learn,  # noqa: E402
+from clerk_ledger import build_ctx  # noqa: E402
+from clerk_run import (bind_breakdown, record_design_check, record_learn,  # noqa: E402
                        record_match_request, record_pause, record_verify_run, remove_run, start_run)
 from clerk_steps import current_step, next_step, step_status  # noqa: E402
-
-
-def done_ground(ctx, argv):
-    ap = Parser()
-    ap.add_argument("--caller")
-    ap.add_argument("--dom", action="store_true")
-    ap.add_argument("--state", action="store_true")
-    ap.add_argument("rest", nargs="*")
-    o = ap.parse_args(argv)
-    if o.caller not in CALLERS:
-        die(f"--caller must be one of {', '.join(CALLERS)}")
-    return record_ground(ctx, o.caller, o.dom, o.state)
 
 
 def done_decompose(ctx, argv):
@@ -95,7 +83,7 @@ def done_learn(ctx, argv):
 
 
 # The steps whose completion is a judgment: recorded with `--done`, never derived.
-DONE = {"ground": done_ground, "decompose": done_decompose, "pause": done_pause,
+DONE = {"decompose": done_decompose, "pause": done_pause,
         "design-check": done_design_check, "match-request": done_match_request,
         "verify-run": done_verify_run, "learn": done_learn}
 

@@ -1,25 +1,15 @@
 """The progress of a round, read back from the log that the audit runner writes.
 
 The runner writes `progress.jsonl`, one record for each thing that happened, beside the
-drawn `progress.log`. `read_records` reads the records. `parse` reads the drawn log, for a
-log written by an older runner.
+drawn `progress.log`. `read_records` reads the records; the drawn log is for a person.
 """
 
 import json
 import os
-import re
 from pathlib import Path
 
 from clerk_lib import ClerkError
 from clerk_repo import repo
-
-GROUP = re.compile(r"^(?! )(?P<title>.+?)\s*$")
-STARTED = re.compile(r"^  · (?P<row>\S+) started\s*$")
-NOTE = re.compile(r"^  · (?P<text>.+?)\s*$")
-ACTIVITY = re.compile(r"^   ⋯ (?:(?P<row>\S+)\s{2,})?(?P<what>.+?)\s*$")
-RESULT = re.compile(r"^  (?P<mark>[✓✗]) (?P<rest>.+?)\s*$")
-LABELLED = re.compile(r"^(?P<row>\S+)\s{2,}(?P<detail>.+)$")
-
 
 class Group:
     def __init__(self, title):
@@ -76,53 +66,6 @@ def read_records(lines):
             row["cost"] = r.get("cost_usd")
         elif kind in ("note", "reply"):
             g.lines.append(text)
-    return groups, tail
-
-
-def parse(lines):
-    """(groups, tail) from the drawn log, for a run started before the records existed.
-    Drop it once no such log is being watched.
-
-    The tail is whatever came after the last group, which is where a runner's closing
-    JSON lands."""
-    groups, tail = [], []
-    for raw in lines:
-        line = raw.rstrip("\n")
-        if not line.strip():
-            continue
-        if line.startswith("{") or (groups is not None and tail):
-            tail.append(line)
-            continue
-        m = STARTED.match(line)
-        if m and groups:
-            groups[-1].row(m.group("row"))
-            continue
-        m = ACTIVITY.match(line)
-        if m and groups:
-            g = groups[-1]
-            if m.group("row"):
-                g.row(m.group("row"))["doing"] = m.group("what")
-            elif g.order:
-                g.rows[g.order[-1]]["doing"] = m.group("what")
-            else:
-                g.lines.append(m.group("what"))
-            continue
-        m = RESULT.match(line)
-        if m and groups:
-            g, rest = groups[-1], m.group("rest")
-            lm = LABELLED.match(rest)
-            name = lm.group("row") if lm else rest
-            r = g.row(name)
-            r["state"] = "ok" if m.group("mark") == "✓" else "bad"
-            r["detail"] = lm.group("detail") if lm else ""
-            r["doing"] = ""
-            continue
-        m = NOTE.match(line)
-        if m and groups:
-            groups[-1].lines.append(m.group("text"))
-            continue
-        if GROUP.match(line):
-            groups.append(Group(line.strip()))
     return groups, tail
 
 

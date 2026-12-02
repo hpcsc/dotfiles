@@ -1872,20 +1872,24 @@ rm -rf "$FAKE2"
 # --------------------------------------------------------------------------------
 printf '\nclerk watch — the same log drawn as groups and rows, not as a scroll\n'
 
-# A hand-written log, so a half-finished round can be rendered without waiting for one.
+# A round half done, from the writer that a runner uses, so a half-finished round can be
+# rendered without waiting for one.
 WLOG=$(cd "$(mktemp -d)" && pwd -P)/progress.log
-cat > "$WLOG" <<'LOG'
-scope · round 2 · 1 agent, one at a time
-  · scope started
-  ✓ scope                12 file(s), Go               8s · $0.31
-review · round 2 · 3 agents, concurrently  (1 held back)
-  · semantic:Go started
-  · tests:Go started
-  · guidelines:Go started
-   ⋯ semantic:Go        Read   internal/inbox/service.go
-  ✓ guidelines:Go        pass                         64s · $0.28
-   ⋯ tests:Go           Bash   task test:unit
-LOG
+python3 - "$BIN" "$WLOG" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+from clerk_render import Out
+o = Out("quiet", log_path=sys.argv[2])
+o.step("scope · round 2 · 1 agent, one at a time")
+o.started("scope")
+o.result("12 file(s), Go", row="scope", ok=True, seconds=8, cost_usd=0.31)
+o.step("review · round 2 · 3 agents, concurrently  (1 held back)")
+for row in ("semantic:Go", "tests:Go", "guidelines:Go"):
+    o.started(row)
+o.event({"kind": "tool", "name": "Read", "input": {"file_path": "internal/inbox/service.go"}}, "semantic:Go")
+o.result("pass", row="guidelines:Go", ok=True, seconds=64, cost_usd=0.28)
+o.event({"kind": "tool", "name": "Bash", "input": {"command": "task test:unit"}}, "tests:Go")
+PY
 W=$(run "$R" watch "$WLOG" --json)
 # Rows keep the order they were first seen in, so a lens that finished early does not
 # jump to the top and move the ones still running out from under the eye.
@@ -1898,7 +1902,7 @@ eq "a round still in flight is not reported finished" "false" \
    "$(printf '%s' "$W" | jq -r '.finished | tostring')"
 eq "every phase is a group, in the order it ran" "scope|review" \
    "$(printf '%s' "$W" | jq -r '[.groups[] | .title | split(" ")[0]] | join("|")')"
-printf 'round 2 done · $0.59\n{"ran": true}\n' >> "$WLOG"
+printf '{"kind":"summary","ran":true}\n' >> "${WLOG%.log}.jsonl"
 eq "the closing summary marks it finished" "true" \
    "$(run "$R" watch "$WLOG" --json | jq -r '.finished | tostring')"
 eq "--once renders and exits rather than following" "0" \

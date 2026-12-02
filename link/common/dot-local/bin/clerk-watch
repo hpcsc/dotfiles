@@ -19,7 +19,6 @@ have cost this a screen with every test still green. `parse` is that reader, kep
 log written by an older runner.
 """
 
-import json
 import os
 import re
 import sys
@@ -27,123 +26,11 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clerk_lib import call_main, die, emit  # noqa: E402
-from clerk_repo import repo  # noqa: E402
-
-GROUP = re.compile(r"^(?! )(?P<title>.+?)\s*$")
-STARTED = re.compile(r"^  · (?P<row>\S+) started\s*$")
-NOTE = re.compile(r"^  · (?P<text>.+?)\s*$")
-ACTIVITY = re.compile(r"^   ⋯ (?:(?P<row>\S+)\s{2,})?(?P<what>.+?)\s*$")
-RESULT = re.compile(r"^  (?P<mark>[✓✗]) (?P<rest>.+?)\s*$")
-LABELLED = re.compile(r"^(?P<row>\S+)\s{2,}(?P<detail>.+)$")
+from clerk_lib import call_main, emit  # noqa: E402
+from clerk_progress import find_log, parse, read_records  # noqa: E402
 
 DIM, BOLD, RESET = "\033[2m", "\033[1m", "\033[0m"
 GREEN, RED, CYAN = "\033[32m", "\033[31m", "\033[36m"
-
-
-class Group:
-    def __init__(self, title):
-        self.title = title
-        self.rows = {}      # row -> {"state", "detail", "doing", "cost"}
-        self.order = []
-        self.lines = []     # anything that belongs to the group rather than a row
-
-    def row(self, name):
-        if name not in self.rows:
-            self.rows[name] = {"state": "run", "detail": "", "doing": "", "cost": None}
-            self.order.append(name)
-        return self.rows[name]
-
-
-def read_records(lines):
-    """The same groups and rows, from the records a runner writes beside its log. Each
-    line is one `clerk_render.Progress`, so nothing here has to recognise a prefix or
-    read a number back out of a rendered figure."""
-    groups, tail = [], []
-    for raw in lines:
-        raw = raw.strip()
-        if not raw:
-            continue
-        try:
-            r = json.loads(raw)
-        except json.JSONDecodeError:
-            # A line still being written. The next frame is 0.3s away and will have it.
-            continue
-        kind, text = r.get("kind"), r.get("text", "")
-        if kind == "summary":
-            tail.append(raw)
-            continue
-        if kind == "step":
-            groups.append(Group(text))
-            continue
-        if not groups:
-            continue
-        g = groups[-1]
-        if kind == "started":
-            g.row(r["row"])
-        elif kind == "activity":
-            if r.get("row"):
-                g.row(r["row"])["doing"] = text
-            elif g.order:
-                g.rows[g.order[-1]]["doing"] = text
-            else:
-                g.lines.append(text)
-        elif kind == "result":
-            row = g.row(r.get("row") or text)
-            row["state"] = "ok" if r.get("ok") else "bad"
-            row["detail"] = text if r.get("row") else ""
-            row["doing"] = ""
-            row["cost"] = r.get("cost_usd")
-        elif kind in ("note", "reply"):
-            g.lines.append(text)
-    return groups, tail
-
-
-def parse(lines):
-    """(groups, tail) from the drawn log, for a run started before the records existed.
-    Drop it once no such log is being watched.
-
-    The tail is whatever came after the last group, which is where a runner's closing
-    JSON lands."""
-    groups, tail = [], []
-    for raw in lines:
-        line = raw.rstrip("\n")
-        if not line.strip():
-            continue
-        if line.startswith("{") or (groups is not None and tail):
-            tail.append(line)
-            continue
-        m = STARTED.match(line)
-        if m and groups:
-            groups[-1].row(m.group("row"))
-            continue
-        m = ACTIVITY.match(line)
-        if m and groups:
-            g = groups[-1]
-            if m.group("row"):
-                g.row(m.group("row"))["doing"] = m.group("what")
-            elif g.order:
-                g.rows[g.order[-1]]["doing"] = m.group("what")
-            else:
-                g.lines.append(m.group("what"))
-            continue
-        m = RESULT.match(line)
-        if m and groups:
-            g, rest = groups[-1], m.group("rest")
-            lm = LABELLED.match(rest)
-            name = lm.group("row") if lm else rest
-            r = g.row(name)
-            r["state"] = "ok" if m.group("mark") == "✓" else "bad"
-            r["detail"] = lm.group("detail") if lm else ""
-            r["doing"] = ""
-            continue
-        m = NOTE.match(line)
-        if m and groups:
-            groups[-1].lines.append(m.group("text"))
-            continue
-        if GROUP.match(line):
-            groups.append(Group(line.strip()))
-    return groups, tail
 
 
 def render(groups, tail, started, path, width):
@@ -182,27 +69,6 @@ def render(groups, tail, started, path, width):
     return out
 
 
-def resolve(explicit):
-    """The log this call watches: the one named, else the open run's, else the branch's
-    ad-hoc audit. Read-only — watching never opens a ledger that was not there."""
-    if explicit:
-        return explicit
-    r = repo(os.getcwd())
-    common = r.common_dir
-    if not common:
-        die("not a git repository")
-    ldir = r.ledger_dir
-    slug = Path(ldir).name if ldir else None
-    branch = r.current_branch
-    for p in ([Path(common) / "clerk" / "runs" / slug / "progress.log"] if slug else []) + \
-             ([Path(common) / "clerk" / "audits" / str(branch).replace("/", "-") / "progress.log"]
-              if branch else []):
-        if p.exists():
-            return str(p)
-    die("no progress log here — `clerk audit status` prints the path a round will write to, "
-        "and one appears when a run or a round starts", 3)
-
-
 def main(argv):
     once = "--once" in argv
     as_json = "--json" in argv
@@ -213,7 +79,7 @@ def main(argv):
               "--once renders the current state and exits. --json reports it as data\n"
               "instead of a screen.")
         return
-    path = resolve(rest[0] if rest else None)
+    path = find_log(rest[0] if rest else None)
     # When the log was opened, not when it was last written to: mtime is the last line,
     # which would report a round that has been running for four minutes as new.
     st = os.stat(path)

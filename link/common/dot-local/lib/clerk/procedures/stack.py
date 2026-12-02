@@ -24,8 +24,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+from clerk.domain.delivery import Deliverable, order
 from clerk.domain.ledger import Run, runs_root
-from clerk.base.lib import ClerkError, git, git_ok, gitout
+from clerk.base.lib import git, git_ok, gitout
 from clerk.base.repo import find_archived
 from clerk.procedures.story import stories
 
@@ -41,41 +42,6 @@ def gh(*args, cwd=None):
 def stories_for(plan_arg):
     """What `clerk story` derives, so what stack stacks is exactly what story reports."""
     return stories(plan_arg, warn=False)
-
-
-def order(deliverables):
-    """Dependency order, so a PR is never opened before the branch it targets exists on
-    the remote. Ties break on wave then id, which keeps the printed stack stable between
-    runs. A cycle cannot be ordered; plan.yaml is validated acyclic, so treat one as a
-    corrupt plan rather than silently emitting a partial stack."""
-    by_id = {d["id"]: d for d in deliverables}
-    done, out = set(), []
-    remaining = sorted(deliverables, key=lambda d: (d.get("wave", 1), d["id"]))
-    while remaining:
-        ready = [d for d in remaining if all(x in done or x not in by_id for x in d["depends_on"])]
-        if not ready:
-            raise ClerkError("dependency cycle among " + ", ".join(d["id"] for d in remaining))
-        for d in ready:
-            out.append(d)
-            done.add(d["id"])
-        remaining = [d for d in remaining if d["id"] not in done]
-    return out
-
-
-def pr_base(d, by_id, default_branch):
-    """A stacked deliverable targets its prerequisite's branch — but only while that
-    prerequisite is still unmerged. Once it lands, its branch is the mainline plus
-    nothing, and a PR still pointing at it shows an empty or misleading diff. That is
-    the retarget every stack needs and nobody remembers to do."""
-    base = d.get("base") or ""
-    prereq = by_id.get(base)
-    if prereq is None:
-        return default_branch, None
-    if prereq.get("merged"):
-        return default_branch, f"{base} has merged"
-    if not prereq.get("branch_exists"):
-        return default_branch, f"{base} has no branch yet"
-    return prereq.get("branch_alias") or prereq["branch"], None
 
 
 SECTIONS = ("Story Reference", "Boundaries")
@@ -163,7 +129,7 @@ def plan_stack(story):
     rows = []
     for d in order(story["deliverables"]):
         branch = d.get("branch_alias") or d["branch"]
-        base, note = pr_base(d, by_id, default_branch)
+        base, note = Deliverable(d).pr_base(by_id, default_branch)
         if d.get("merged"):
             skip = "already merged"
         elif not d.get("branch_exists"):

@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 
+from clerk.domain.delivery import settle
 from clerk.domain.breakdown import Breakdown
 from clerk.base.lib import ClerkError, git, git_ok, gitout, worktree_for
 from clerk.base.repo import archive_path, breakdown_paths, find_archived, repo, resolve_tasks_arg, run_section
@@ -340,50 +341,6 @@ def describe(deliverable, tasks_home, ref, checkout, branches, prefix):
     }
 
 
-def merge_evidence(d):
-    """Why the deliverable counts as merged, or None when it does not. A branch deleted after
-    merging leaves nothing to compare, so its task record answers for it."""
-    landed_by_pr = d.pop("landed_by_pr", False)
-    finished = d["total"] > 0 and d["done"] >= d["total"]
-    if not d["branch_exists"]:
-        return f"branch {d['branch']} is gone and the task record reports {d['done']}/{d['total']}" if finished else None
-    if d["ahead"] == 0:
-        return "branch carries no commit the default branch lacks" if finished else None
-    if d["unmerged_commits"] == 0:
-        return "every commit on the branch is patch-present in the default branch"
-    if landed_by_pr:
-        return f"PR #{d['pr']['number']} is merged on GitHub"
-    return None
-
-
-def settle(deliverables):
-    """Merged first, because it decides what unblocks everything else."""
-    for d in deliverables:
-        d["evidence"] = merge_evidence(d)
-        d["merged"] = d["evidence"] is not None
-
-    landed = {d["id"] for d in deliverables if d["merged"]}
-    for d in deliverables:
-        blocked = [dep for dep in d["depends_on"] if dep not in landed]
-        d["blocked_by"] = blocked
-        deferred = d.pop("deferred")
-        if d["merged"]:
-            d["state"] = "merged"
-        elif deferred:
-            d["state"] = "deferred"
-        elif d["total"] > 0 and d["done"] >= d["total"]:
-            d["state"] = "awaiting-merge"
-        elif d["done"] > 0 or d["ahead"] > 0:
-            d["state"] = "in-progress"
-        elif blocked:
-            d["state"] = "blocked"
-        elif d["worktree"] is not None:
-            d["state"] = "scaffolded"
-        else:
-            d["state"] = "ready"
-    return deliverables
-
-
 def checkout():
     r = repo()
     if not r.default_branch:
@@ -504,7 +461,6 @@ def remove_folder(folder):
             d.rmdir()
         except OSError:
             pass
-
 
 
 def stories(plan_arg=None, breakdowns=False, archived=False, no_fetch=False, warn=True):

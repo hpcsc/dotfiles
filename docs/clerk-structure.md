@@ -45,7 +45,7 @@ flowchart TB
     p3["story · stack · feature · stats · progress · method · render · durations"]
   end
   subgraph D["Domain · lib/clerk/domain/"]
-    d["situation: Situation · ledger: Run · breakdown: Breakdown, Task<br/>audit: Audit, Round, Finding · survivors · planned_design · evidence"]
+    d["situation: Situation · ledger: Run · breakdown: Breakdown, Task<br/>audit: Audit, Round, Finding · receipt: Receipt · evidence: EvidenceLog<br/>survivors · planned_design · delivery: Feature, Deliverable"]
   end
   subgraph A["Adapters · lib/clerk/adapters/"]
     a["design_reader · mutants · harness"]
@@ -112,6 +112,7 @@ The ledger is under `.git`, so that a write never makes the tree dirty, and a re
 | Record a new fact of a run | A procedure calls `Run.put`, `Run.mark` or `Run.record_claim`, or a method of a part of the run: `run.audit`, `run.breakdown`, `run.planned_design`, `run.survivors` | the suite of that command |
 | Read a fact from the commands that ran | A method of `EvidenceLog` in `lib/clerk/domain/evidence.py`, and the command in `LOGGED` | `tests/clerk-step-test.sh` |
 | Change an audit rule | `Audit`, `Round` and `Finding` in `lib/clerk/domain/audit.py`, and the prompts in `method/audit-implement/prompts/` | `tests/clerk-step-test.sh` |
+| Change the state of a story, a goal or a deliverable | `Feature`, `Deliverable` and `settle` in `lib/clerk/domain/delivery.py` | `tests/clerk-feature-test.sh` |
 | Change how an agent starts | `_argv` and `_envelope` in `lib/clerk/adapters/harness.py` | `tests/clerk-test.sh` |
 | Ask git something new | A member of `Repo` in `lib/clerk/base/repo.py`. Every git call goes through `git`, `gitout` or `git_ok` in `lib/clerk/base/lib.py` | the suite of the caller |
 

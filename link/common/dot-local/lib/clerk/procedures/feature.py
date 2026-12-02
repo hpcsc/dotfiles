@@ -7,6 +7,8 @@ import shutil
 from pathlib import Path
 
 from clerk.base.lib import ClerkError, git_ok, gitout
+from clerk.domain.delivery import (Feature, FeatureError, files_of_unmerged_deliverables, plans_index,
+                                   plans_of, state_from_plans)
 from clerk.procedures.story import stories
 
 PROPOSAL_DIRS = ("docs/proposals", ".scratches/propose-feature")
@@ -24,15 +26,7 @@ LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+\.)\s")
 GOAL_DECISION = re.compile(r"\s*\((deferred|moved to\s+`?([^`()\s]+)`?)\)\s*$")
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 STARTED = {"in-progress", "scaffolded"}
-IN_FLIGHT = {"planned", "approved", "in-progress", "awaiting-merge"}
-ADVANCE = ["blocked", "ready", "planned", "approved", "in-progress", "awaiting-merge", "merged"]
-CLOSED = {"merged", "moved", "deferred"}
 DEFAULT_LIMIT = 2
-
-
-
-class FeatureError(ClerkError):
-    """A feature that clerk cannot read, or whose files a check refuses."""
 
 
 def rel(path, root):
@@ -197,108 +191,6 @@ def feature_named(arg, root):
     raise ClerkError(f"{arg} is neither a proposal with **G1:** goal lines nor a stories file with '### US-001: Title' headings")
 
 
-def find_cycle(stories):
-    deps = {s["key"]: s["depends_on"] for s in stories}
-    state = {}
-
-    def visit(node, trail):
-        state[node] = "open"
-        for dep in deps[node]:
-            if state.get(dep) == "open":
-                return trail[trail.index(dep):] + [dep]
-            if dep not in state:
-                found = visit(dep, trail + [dep])
-                if found:
-                    return found
-        state[node] = "closed"
-        return None
-
-    for node in deps:
-        if node not in state:
-            found = visit(node, [node])
-            if found:
-                return found
-    return None
-
-
-def check(f, stories, goals):
-    name = f["feature"]
-    keys = [s["key"] for s in stories]
-    repeated = sorted({k for k in keys if keys.count(k) > 1})
-    if repeated:
-        raise FeatureError(f"{name} names {', '.join(repeated)} more than once")
-    tickets = [s["ticket"] for s in stories if s["ticket"]]
-    shared = sorted({t for t in tickets if tickets.count(t) > 1})
-    if shared:
-        raise FeatureError(f"{name} gives {', '.join(shared)} to more than one story")
-    unknown = [f"{s['key']} -> {d}" for s in stories for d in s["depends_on"] if d not in keys]
-    if unknown:
-        raise FeatureError(f"{name} has stories that depend on stories it does not hold: {', '.join(unknown)}")
-    cycle = find_cycle(stories)
-    if cycle:
-        raise FeatureError(f"{name} has a dependency cycle: {' -> '.join(cycle)}")
-    ids = {g["id"] for g in goals}
-    for s in stories:
-        missing = [g for g in s["goals"] if g not in ids]
-        if missing and not f["proposal"]:
-            raise FeatureError(f"{s['key']} names {', '.join(missing)}, and {s['stories_file']} names no proposal")
-        if missing:
-            raise FeatureError(f"{s['key']} names {', '.join(missing)}, and {f['proposal']} has no such goal")
-
-
-def direct_dependents(stories):
-    waiting = {s["key"]: [] for s in stories}
-    for s in stories:
-        for dep in s["depends_on"]:
-            waiting[dep].append(s["key"])
-    return waiting
-
-
-def dependents_count(stories):
-    """For each story, how many stories wait on it, directly or through another story."""
-    waiting = direct_dependents(stories)
-
-    def reach(node, seen):
-        for nxt in waiting[node]:
-            if nxt not in seen:
-                seen.add(nxt)
-                reach(nxt, seen)
-        return seen
-
-    return {node: len(reach(node, set())) for node in waiting}
-
-
-def dependencies_first(stories):
-    by_key = {s["key"]: s for s in stories}
-    done, order = set(), []
-
-    def visit(story):
-        if story["key"] in done:
-            return
-        done.add(story["key"])
-        for dep in story["depends_on"]:
-            visit(by_key[dep])
-        order.append(story)
-
-    for s in stories:
-        visit(s)
-    return order
-
-
-def delivery_steps(stories):
-    """{key: (step, critical)}. A story's step is one more than the step of its deepest
-    dependency, and a story is critical when it is on a longest chain."""
-    order = dependencies_first(stories)
-    waiting = direct_dependents(stories)
-    step, height = {}, {}
-    for s in order:
-        step[s["key"]] = 1 + max((step[d] for d in s["depends_on"]), default=0)
-    for s in reversed(order):
-        height[s["key"]] = 1 + max((height[w] for w in waiting[s["key"]]), default=0)
-    longest = max(step.values(), default=0)
-    return {k: (step[k], step[k] + height[k] - 1 == longest) for k in step}
-
-
 def ticket_pattern(tickets):
     return rf"(^|[^A-Z0-9-])({'|'.join(re.escape(t) for t in tickets)})([^0-9]|$)"
 
@@ -329,49 +221,6 @@ def ticket_branch(ref, ticket):
     return None, 0
 
 
-def files_of_unmerged_deliverables(plans):
-    return sorted({f for p in plans for d in p["deliverables"] if d["state"] != "merged"
-                   for f in d.get("affected_files") or []})
-
-
-def shared_files(stories):
-    active = [s for s in stories if s["state"] in IN_FLIGHT and s["files"]]
-    overlaps = []
-    for i, a in enumerate(active):
-        for b in active[i + 1:]:
-            shared = sorted(set(a["files"]) & set(b["files"]))
-            if shared:
-                overlaps.append({"stories": [a["key"], b["key"]], "files": shared})
-    return overlaps
-
-
-def count_states(deliverables):
-    counts = {}
-    for d in deliverables:
-        counts[d["state"]] = counts.get(d["state"], 0) + 1
-    return ", ".join(f"{n} {state}" for state, n in sorted(counts.items()))
-
-
-def state_from_plans(plans, blocked_by):
-    every = [d for p in plans for d in p["deliverables"]]
-    deliverables = [d for d in every if d["state"] != "deferred"]
-    deferred = len(every) - len(deliverables)
-    states = {d["state"] for d in deliverables}
-    if deliverables and states == {"merged"}:
-        merged = f"every deliverable is merged ({len(deliverables)})"
-        return "merged", f"{merged}, except {deferred} deferred" if deferred else merged
-    if deliverables and states <= {"merged", "awaiting-merge"}:
-        return "awaiting-merge", count_states(every)
-    if states - {"ready", "blocked"}:
-        return "in-progress", count_states(every)
-    if blocked_by:
-        return "blocked", f"{', '.join(blocked_by)} not merged"
-    unapproved = [p["plan"] for p in plans if not p.get("approved")]
-    if unapproved:
-        return "planned", f"no approved: line in {', '.join(unapproved)}"
-    return "approved", f"approved on {', '.join(sorted({str(p['approved']) for p in plans}))}"
-
-
 def state_without_plan(story, blocked_by, ref, history):
     ticket = story["ticket"]
     if ticket:
@@ -387,33 +236,15 @@ def state_without_plan(story, blocked_by, ref, history):
     return "ready", f"no plan names {ticket or story['key']}"
 
 
-def plans_index(plans):
-    by_ticket, by_story = {}, {}
-    for p in plans:
-        if p.get("ticket"):
-            by_ticket.setdefault(p["ticket"], []).append(p)
-        if p.get("story_id"):
-            by_story.setdefault(p["story_id"], []).append(p)
-    return by_ticket, by_story
-
-
-def plans_of(story, index):
-    by_ticket, by_story = index
-    found = (by_ticket.get(story["ticket"], []) if story["ticket"] else []) + by_story.get(story["key"], [])
-    unique = {}
-    for p in found:
-        unique.setdefault(p["plan"], p)
-    return list(unique.values())
-
-
 def derive_stories(stories, plans, ref):
     index = plans_index(plans)
     history = tickets_in_history(ref, [s["ticket"] for s in stories if s["ticket"] and not plans_of(s, index)])
-    unblocks = dependents_count(stories)
-    steps = delivery_steps(stories)
-    waiting = direct_dependents(stories)
+    feature = Feature(stories)
+    unblocks = feature.unblocks()
+    steps = feature.steps()
+    waiting = feature.dependents()
     by_key = {}
-    for s in dependencies_first(stories):
+    for s in feature.in_order():
         blocked_by = [d for d in s["depends_on"] if by_key[d]["state"] != "merged"]
         mine = plans_of(s, index)
         if mine:
@@ -436,45 +267,6 @@ def derive_stories(stories, plans, ref):
     return [by_key[s["key"]] for s in stories]
 
 
-def derive_goals(goals, stories):
-    state_of = {s["key"]: s["state"] for s in stories}
-    derived = []
-    for g in goals:
-        serving = [s["key"] for s in stories if g["id"] in s["goals"]]
-        if g["decision"]:
-            state = g["decision"]
-        elif not serving:
-            state = "no-story"
-        else:
-            state = min((state_of[k] for k in serving), key=ADVANCE.index)
-        derived.append({"id": g["id"], "text": g["text"], "state": state, "stories": serving, "moved_to": g["moved_to"]})
-    return derived
-
-
-def plural(names, one, many):
-    return f"{', '.join(names)} {one if len(names) == 1 else many}"
-
-
-def feature_state(f, stories, goals, outside):
-    merged = sum(1 for s in stories if s["state"] == "merged")
-    no_story = [g["id"] for g in goals if g["state"] == "no-story"]
-    parts = [f"{merged}/{len(stories)} stories merged"] if stories else [f"no stories file names {f['proposal']}"]
-    if goals:
-        parts.append(f"{sum(1 for g in goals if g['state'] in CLOSED)}/{len(goals)} goals done")
-    if no_story and stories:
-        parts.append(plural(no_story, "has no story", "have no story"))
-    if outside:
-        parts.append(plural(outside, "serves no goal", "serve no goal"))
-    evidence = "; ".join(parts)
-    if not stories:
-        return "proposed", evidence
-    if merged == len(stories) and all(g["state"] in CLOSED for g in goals):
-        return "merged", evidence
-    if all(s["state"] in ("ready", "blocked") for s in stories):
-        return "ready", evidence
-    return "in-progress", evidence
-
-
 def derive(f, root, plans, ref):
     proposal = f["proposal"]
     goals = []
@@ -484,11 +276,11 @@ def derive(f, root, plans, ref):
     if proposal:
         goals = read_goals(Path(root) / proposal, root)
     stories = [s for d in f["stories_files"] for s in d["stories"]]
-    check(f, stories, goals)
+    Feature(stories, goals).check(f)
     stories = derive_stories(stories, plans, ref)
-    goals = derive_goals(goals, stories)
+    goals = Feature(stories, goals).goal_states()
     outside = [s["key"] for s in stories if goals and not s["goals"]]
-    state, evidence = feature_state(f, stories, goals, outside)
+    state, evidence = Feature(stories, goals).state(f, outside)
     title = title_of(read(Path(root) / proposal)) if proposal else None
     return {
         "feature": f["feature"],
@@ -506,54 +298,12 @@ def derive(f, root, plans, ref):
     }
 
 
-def summary(feature):
-    return {
-        **{k: feature[k] for k in ("feature", "proposal", "title", "state", "evidence", "archived", "stories_files")},
-        "stories_total": len(feature["stories"]),
-        "stories_merged": sum(1 for s in feature["stories"] if s["state"] == "merged"),
-        "goals_total": len(feature["goals"]),
-        "goals_done": sum(1 for g in feature["goals"] if g["state"] in CLOSED),
-        "story_keys": [s["key"] for s in feature["stories"]],
-        "story_tickets": [s["ticket"] for s in feature["stories"] if s["ticket"]],
-    }
-
-
 def refused_summary(f, message):
     return {"feature": f["feature"], "proposal": f["proposal"], "title": f["feature"], "state": "refused",
             "evidence": message, "archived": in_completed(f["feature"]),
             "stories_files": [d["path"] for d in f["stories_files"]],
             "stories_total": 0, "stories_merged": 0, "goals_total": 0, "goals_done": 0,
             "story_keys": [], "story_tickets": []}
-
-
-def next_actions(feature, limit):
-    stories = feature["stories"]
-    position = {s["key"]: i for i, s in enumerate(stories)}
-    by_priority = sorted(stories, key=lambda s: (-s["unblocks"], position[s["key"]]))
-    budget = max(0, limit - len(feature["running"]))
-
-    def brief(s):
-        return {"id": s["id"], "key": s["key"], "ticket": s["ticket"], "title": s["title"],
-                "stories_file": s["stories_file"], "unblocks": s["unblocks"]}
-
-    start, left = [], budget
-    for s in by_priority:
-        if s["blocked_by"] or s["state"] not in ("approved", "in-progress") or not left:
-            continue
-        for plan in s["plans"]:
-            ready = [d["id"] for d in s["deliverables"] if d["plan"] == plan and d["state"] == "ready"][:left]
-            if ready:
-                start.append({**brief(s), "plan": plan, "deliverables": ready})
-                left -= len(ready)
-    return {
-        "limit": limit,
-        "running": feature["running"],
-        "budget": budget,
-        "plan": [brief(s) for s in by_priority if s["state"] == "ready"],
-        "approve": [{**brief(s), "plans": s["plans"]} for s in by_priority if s["state"] == "planned"],
-        "start": start,
-        "shared_files": shared_files(stories),
-    }
 
 
 def every_plan(no_fetch):
@@ -600,8 +350,6 @@ def archive(f, root, feature):
     return {"feature": proposal or stories_files[0], "archived": sorted(moved.values())}
 
 
-
-
 def summaries(root, ref, no_fetch=False, archived=False):
     """One summary for each feature of the repository, and for a feature that a check
     refuses, a summary that says why."""
@@ -613,7 +361,13 @@ def summaries(root, ref, no_fetch=False, archived=False):
         if in_completed(name) and not archived:
             continue
         try:
-            out.append(summary(derive(f, root, plans, ref)))
+            out.append(Feature.of(derive(f, root, plans, ref)).summary())
         except FeatureError as e:
             out.append(refused_summary(f, str(e)))
     return out
+
+
+def next_actions(feature, limit):
+    """What to plan, approve and start next, within the limit on runs at the same time."""
+    return Feature.of(feature).next_actions(limit)
+

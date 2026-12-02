@@ -8,7 +8,7 @@ from pathlib import Path
 
 from clerk.base.lib import ClerkError, Refusal, copy_untracked_build_files, git, gitout
 from clerk.domain.ledger import Run, detect_harness, now, run_summary, runs_root, session_id
-from clerk.domain.planned_design import PlannedDesign, load_planned
+from clerk.domain.planned_design import load_planned
 from clerk.base.repo import Repo, clear_archive_record, resolve_tasks_arg
 from clerk.domain.situation import Situation, prepare
 from clerk.procedures.steps import file_hash, next_step, skipped_steps
@@ -80,7 +80,7 @@ def bind_planned_design(situation, tf, side):
     against it, and nothing else keeps it once the file changes."""
     record = json.loads(Path(side).read_text())
     name = record.get("design_file")
-    planned_design = PlannedDesign(situation.run.dir)
+    planned_design = situation.run.planned_design
     if not name:
         planned_design.bind_none()
         planned_design.save()
@@ -104,7 +104,7 @@ def record_pause(situation, n):
 
 
 def record_design_check(situation, change, fixed):
-    planned_design = PlannedDesign(situation.run.dir)
+    planned_design = situation.run.planned_design
     if planned_design.confirm(change, fixed, situation.head_ct, now()) is None:
         raise ClerkError(f"no design change {change} in this run", 1)
     planned_design.save()

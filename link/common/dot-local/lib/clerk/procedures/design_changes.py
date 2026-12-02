@@ -4,9 +4,10 @@ records, the prompt of a design check, and the corrections made after the run fi
 
 from pathlib import Path
 
+from clerk.domain.ledger import Run
 from clerk.adapters import design_reader
 from clerk.base.lib import ClerkError, Refusal, git_ok, gitout
-from clerk.domain.planned_design import PlannedDesign, load_planned, planned_dirs
+from clerk.domain.planned_design import load_planned, planned_dirs
 from clerk.base.repo import ledger_read, now
 from clerk.procedures.tasks import open_task
 
@@ -52,7 +53,7 @@ def note_design_change(r, name, reason, affects):
     ld = run_dir(r)
     if not ld:
         raise ClerkError("no run is open on this branch — a design change is recorded against a run")
-    planned_design = PlannedDesign(ld)
+    planned_design = Run(ld).planned_design
     note = planned_design.note(name, reason, open_task(r), affects, now())
     planned_design.save()
     return {"recorded": note["id"], "note": note}
@@ -62,7 +63,7 @@ def record_words(r, text):
     ld = run_dir(r)
     if not ld:
         raise ClerkError("no run is open on this branch — the words table belongs to a run's design view")
-    planned_design = PlannedDesign(ld)
+    planned_design = Run(ld).planned_design
     planned_design.record_words(text.strip() + "\n")
     planned_design.save()
     return {"recorded": "words", "lines": len(text.strip().splitlines())}
@@ -77,7 +78,7 @@ def planned_view(r, path=None):
         title = f"Planned design: {Path(path).name}"
     else:
         ld = run_dir(r)
-        planned = PlannedDesign(ld).planned if ld else None
+        planned = Run(ld).planned_design.planned if ld else None
         if not planned:
             raise ClerkError("no planned design is bound to a run here — name the file: "
                              "clerk design show --planned <design.yaml>")
@@ -92,7 +93,7 @@ def changes_view(r):
     if not ld:
         raise ClerkError("no run is open on this branch — --changes compares the code with the planned design "
                          "a run bound")
-    planned_design = PlannedDesign(ld)
+    planned_design = Run(ld).planned_design
     planned = planned_design.planned
     base = default_base(r)
     extra = planned_dirs(planned, r.work_tree) if planned else ()
@@ -110,7 +111,7 @@ def design_check_prompt(r, change_id):
     ld = run_dir(r)
     if not ld:
         raise ClerkError("no run is open on this branch")
-    change = PlannedDesign(ld).find_note(change_id)
+    change = Run(ld).planned_design.find_note(change_id)
     if change is None:
         raise ClerkError(f"no design change {change_id} in this run", 1)
     import clerk.procedures.audit_panel as panel
@@ -147,7 +148,7 @@ def corrections(r, slug=None, head=None):
         raise ClerkError(f"'{head}' does not resolve")
     design = built(r, finished, head_sha)
     design.pop("names", None)
-    planned_design = PlannedDesign(ld)
+    planned_design = Run(ld).planned_design
     return {"run": slug, "finished_commit": finished, "head": head, "head_commit": head_sha,
             "commits": (gitout("log", "--format=%h %s", f"{finished}..{head_sha}", cwd=r.work_tree) or "").splitlines(),
             "files": (gitout("diff", "--name-only", finished, head_sha, cwd=r.work_tree) or "").splitlines(),

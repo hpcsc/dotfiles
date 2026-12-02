@@ -17,9 +17,9 @@ import time
 from pathlib import Path
 
 import clerk.procedures.audit_panel as panel
-from clerk.domain.audit import Audit
 from clerk.procedures.audit_round import begin_round, next_phase, record_phase
-from clerk.domain.ledger import age_seconds, now, runner_alive
+from clerk.domain.audit import runner_alive
+from clerk.domain.ledger import age_seconds, now
 from clerk.base.lib import ClerkError, Refusal, process_alive
 from clerk.procedures.render import Out
 
@@ -195,7 +195,7 @@ def drive(situation, audit, mode, dry_run=False, harness_cmd=None, model=None, r
 
     if not audit.live or restart:
         begin_round(situation, audit, restart=True, **(round_options or {}))
-        audit = Audit(situation.run)
+        audit = situation.run.audit
 
     runner = Runner(situation, out)
     runner.bind(audit)
@@ -292,7 +292,7 @@ def drive(situation, audit, mode, dry_run=False, harness_cmd=None, model=None, r
         tmp.write_text(json.dumps(payload), encoding="utf-8")
         with runner.lock:
             record_phase(situation, audit, nxt["phase"], str(tmp))
-            audit = Audit(situation.run)
+            audit = situation.run.audit
             runner.bind(audit)
 
     runner.finish()
@@ -498,7 +498,7 @@ def relay(situation, pid, from_start):
     pump()
     code = exit_code(situation, pid)
     if code is None:
-        audit = Audit(situation.run)
+        audit = situation.run.audit
         died = note_runner_dead(audit) if audit.live else None
         raise Refusal({"ran": False, "reason": f"the runner (pid {pid}) ended without saying how — "
                                                f"`clerk audit status` says what it kept, `clerk audit run` resumes it",
@@ -565,6 +565,6 @@ def stop(situation, audit):
         if not process_alive(pid):
             break
         time.sleep(POLL_S)
-    v = Audit(situation.run).runner() or {}
+    v = situation.run.audit.runner() or {}
     return {"stopped": not process_alive(pid), "pid": pid, "round": number, "phase": v.get("phase"),
             "kept": v.get("landed") or [], "lost": v.get("in_flight") or []}

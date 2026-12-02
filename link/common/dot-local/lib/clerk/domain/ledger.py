@@ -14,18 +14,20 @@ belongs to.
 import fcntl
 import json
 import os
-import subprocess
 import threading
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+from clerk.domain.audit import Audit
+from clerk.domain.evidence import EvidenceLog
+from clerk.domain.planned_design import PlannedDesign
+from clerk.domain.survivors import Survivors
 from clerk.domain.breakdown import Breakdown
 from clerk.base.claim import Claim
 from clerk.base.lib import git
 from clerk.base.repo import breakdown_side, find_archived, ledger_read, now, run_section
 
-CALLERS = ("ui", "inbound", "outbound", "async", "exported")
 # The request match has its own key in run.json, and the shell suites read it there.
 CLAIM_SECTIONS = {"match-request": "match_request"}
 _FILE_LOCKS = {}
@@ -125,6 +127,28 @@ class Run:
     def done(self):
         return self.section("done", {})
 
+    @property
+    def audit(self):
+        """The audit of the run, as audit.json holds it now."""
+        return Audit(self)
+
+    @property
+    def planned_design(self):
+        return PlannedDesign(self.dir)
+
+    @property
+    def survivors(self):
+        return Survivors(self.dir)
+
+    @property
+    def breakdown(self):
+        """The breakdown that the run bound, or None."""
+        return Breakdown.of(self)
+
+    @property
+    def log(self):
+        return EvidenceLog(self)
+
     def mark(self, key, record):
         d = dict(self.done)
         d[key] = record
@@ -178,19 +202,3 @@ def age_seconds(at):
     return (datetime.now(timezone.utc) - then).total_seconds()
 
 
-# --------------------------------------------------------------------------------
-# The live audit round's runner
-# --------------------------------------------------------------------------------
-
-
-def runner_alive(pid):
-    """Whether the process a live round names is still the one driving it. The pid alone
-    does not say: numbers are reused, and a stranger's process would read as a runner."""
-    try:
-        os.kill(int(pid), 0)
-    except (ProcessLookupError, TypeError, ValueError):
-        return False
-    except PermissionError:
-        return True
-    ps = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True)
-    return "clerk" in ps.stdout

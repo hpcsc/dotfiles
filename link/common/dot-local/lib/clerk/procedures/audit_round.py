@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 import clerk.procedures.audit_panel as panel
-from clerk.domain.audit import SEVERITY_RANK, Audit, Round, content_words, earns_another
+from clerk.domain.audit import SEVERITY_RANK, Round, content_words, earns_another
 from clerk.domain.ledger import Run, age_seconds, now
 from clerk.base.lib import ClerkError, Refusal, git, git_ok
 from clerk.procedures.stats import finding_rows, span, unwrap_report
@@ -145,7 +145,7 @@ def open_audit(situation):
     if situation.run is None:
         situation.run = adhoc_ledger(situation)
         situation.adhoc = True
-    return Audit(situation.run)
+    return situation.run.audit
 
 
 def begin_round(situation, audit, target=None, base=None, brief=None, request=None, depth=None, fixed_files=None,
@@ -220,7 +220,7 @@ def mutants_after_last_round(situation, last):
     sources = mutants.sources_changed_since(situation.cwd, sha)
     if not sources:
         return None
-    findings, kind, _ = Survivors(situation.run.dir).open_in(situation.cwd, sources)
+    findings, kind, _ = situation.run.survivors.open_in(situation.cwd, sources)
     if not kind:
         return None
     start = (situation.run.meta.get("start_commit") or "")[:10] or "<the base of the run>"

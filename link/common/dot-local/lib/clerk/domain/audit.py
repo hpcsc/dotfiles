@@ -1,10 +1,11 @@
 import copy
+import os
 import re
+import subprocess
 from pathlib import Path
 
 from clerk.base.claim import Claim
 from clerk.base.lib import ClerkError, Refusal
-from clerk.domain.ledger import runner_alive
 
 SEVERITY_RANK = {"high": 0, "medium": 1, "low": 2}
 
@@ -21,6 +22,19 @@ def content_words(text):
     other words. Agents write that prose fresh every round, so exact matching sees two
     unrelated texts."""
     return frozenset(w for w in re.findall(r"[a-z0-9_]+", str(text).lower()) if w not in NOISE)
+
+
+def runner_alive(pid):
+    """Whether the process a live round names is still the one driving it. The pid alone
+    does not say: numbers are reused, and a stranger's process would read as a runner."""
+    try:
+        os.kill(int(pid), 0)
+    except (ProcessLookupError, TypeError, ValueError):
+        return False
+    except PermissionError:
+        return True
+    ps = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True)
+    return "clerk" in ps.stdout
 
 
 class Finding:

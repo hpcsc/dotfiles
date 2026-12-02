@@ -24,6 +24,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from clerk.domain.ledger import Run, runs_root
 from clerk.base.lib import ClerkError, git, git_ok, gitout
 from clerk.base.repo import find_archived
 from clerk.procedures.story import stories
@@ -115,7 +116,6 @@ def design_section(repo_root, base, branch):
     recorded, so a reviewer sees the types and names before the diff. None when the
     deliverable changes no type or function in Go or Elixir, or the design could not be read."""
     from clerk.adapters import design_reader
-    from clerk.domain.planned_design import PlannedDesign
     start = gitout("merge-base", base, branch, cwd=repo_root)
     if not start:
         return None
@@ -126,7 +126,7 @@ def design_section(repo_root, base, branch):
     if design.get("not_checked") or not design["packages"]:
         return None
     common = gitout("rev-parse", "--path-format=absolute", "--git-common-dir", cwd=repo_root)
-    notes = PlannedDesign(Path(common) / "clerk" / "runs" / branch).notes if common else None
+    notes = Run(runs_root(common) / branch).planned_design.notes if common else None
     sections = [("Design changes", design_reader.changes_table(notes))] if notes else []
     return design_reader.render_built(design, title="Design", sections=sections, level=2)
 

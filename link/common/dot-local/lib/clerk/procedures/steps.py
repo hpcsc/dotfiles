@@ -16,12 +16,9 @@ import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
-from clerk.domain.audit import Audit
-from clerk.domain.evidence import fixup_ambiguities, gear, guidelines_read, learn_written, task_signals
 from clerk.domain.ledger import age_seconds, is_ancestor, now, session_id
 from clerk.base.lib import CLERK, gitout
 from clerk.procedures.method import Renderer
-from clerk.domain.planned_design import PlannedDesign
 from clerk.base.repo import archive_record, breakdown_side
 from clerk.procedures.tasks import assessment_findings
 from clerk.domain.breakdown import Breakdown, Task
@@ -116,7 +113,7 @@ def row(step_id, done, **fields):
 
 
 def row_ground(situation):
-    rec = guidelines_read(situation.run)
+    rec = situation.run.log.guidelines_read()
     if rec:
         return row("ground", True, caller=rec["caller"], source=rec["source"])
     if not situation.facts.get("clean"):
@@ -186,7 +183,7 @@ def row_decompose(situation):
 
 def pending_design_check(situation, breakdown):
     """The first design change whose task is done and that no design check has judged."""
-    return PlannedDesign(situation.run.dir).unconfirmed(breakdown.done)
+    return situation.run.planned_design.unconfirmed(breakdown.done)
 
 
 def row_build(situation):
@@ -217,8 +214,9 @@ def row_build(situation):
     gears = bool(situation.flags.get("gears"))
     assessment = Task(cur).assessment
     certainty, blast = assessment.certainty, assessment.blast_radius
-    signals, order = task_signals(situation.run)
-    g = gear(signals, order)
+    log = situation.run.log
+    signals, order = log.task_signals()
+    g = log.gear()
     reasons = assessment.pause_reasons() + (["the run downshifted"] if g == "low" else [])
     pauses = gears and bool(reasons)
     shown = str(n) in (situation.run.done.get("pause") or {})
@@ -248,7 +246,7 @@ def row_suite(situation):
 
 
 def row_audit(situation):
-    audit = Audit(situation.run)
+    audit = situation.run.audit
     rounds = audit.rounds
     accepted = audit.acceptance
     fields = dict(request=situation.run.meta.get("request"), base=situation.facts.get("base"),
@@ -400,19 +398,19 @@ def breakdown_signals(situation):
     called routine that were not, the ones it called hard that were, and the fixups that
     found a task boundary drawn across one file."""
     breakdown = Breakdown.of(situation.run)
-    signals, order = task_signals(situation.run)
+    signals, order = situation.run.log.task_signals()
     by_n = {t.n: t.record for t in breakdown.tasks} if breakdown else {}
     hard = lambda n: bool(signals.get(n, {}).get("retried") or signals.get(n, {}).get("lint_findings"))
     return {
         "signals": {str(n): signals[n] for n in sorted(signals)},
         "high_certainty_but_hard": [n for n in order if by_n.get(n, {}).get("certainty") == "high" and hard(n)],
         "low_certainty_but_clean": [n for n in order if by_n.get(n, {}).get("certainty") == "low" and not hard(n)],
-        "fixup_ambiguous": fixup_ambiguities(situation.run),
+        "fixup_ambiguous": situation.run.log.fixup_ambiguities(),
     }
 
 
 def row_learn(situation):
-    rec = learn_written(situation.run) or situation.run.done.get("learn")
+    rec = situation.run.log.learn_written() or situation.run.done.get("learn")
     if rec:
         return row("learn", True, none=bool(rec.get("none")), source=rec.get("source", "asserted"))
     return row("learn", False, why_not_done="no learning was written for this run",
@@ -429,7 +427,7 @@ ROWS = [("ground", row_ground), ("isolate", row_isolate), ("decompose", row_deco
 def skipped_steps(situation):
     """The steps after the build that have no record in the ledger. After a merge, the
     rows before them read files that were on the branch, so they cannot be checked."""
-    have = {"audit": bool(Audit(situation.run).acceptance), "match-request": bool(situation.run.claim("match-request")),
+    have = {"audit": bool(situation.run.audit.acceptance), "match-request": bool(situation.run.claim("match-request")),
             "verify-run": bool(situation.run.claim("verify-run") or situation.run.claim("verify-clean"))}
     return [step for step, recorded in have.items() if not recorded]
 

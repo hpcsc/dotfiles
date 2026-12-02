@@ -1,6 +1,8 @@
 """Fold a fix into the commit that it corrects: mark it as a fixup of that commit, then
 replay the branch so that git squashes each mark into its target."""
 
+from pathlib import Path
+
 from clerk.base.lib import ClerkError, Refusal, git, gitout
 from clerk.base.repo import repo
 
@@ -90,14 +92,56 @@ def confirm_marker(subject):
                              f"the message which commit it corrects."})
 
 
-def commits_touching(base, path):
-    r = git("log", "--format=%H\t%s", f"{base}..HEAD", "--", path)
+def commits_touching(base, *paths, end="HEAD"):
+    r = git("log", "--format=%H\t%s", f"{base}..{end}", "--", *paths)
     rows = []
     for line in r.stdout.splitlines():
         if "\t" in line:
             sha, subject = line.split("\t", 1)
             rows.append({"sha": sha[:12], "full": sha, "subject": subject})
     return rows
+
+
+REBASE_STEPS = {"pick": "pick", "p": "pick", "fixup": "fixup", "f": "fixup",
+                "squash": "squash", "s": "squash"}
+FOLD_SUBJECTS = ("fixup!", "squash!", "amend!")
+
+
+def rebase_steps_done():
+    done = gitout("rev-parse", "--git-path", "rebase-merge/done")
+    try:
+        lines = Path(done).read_text().splitlines() if done else []
+    except OSError:
+        return []
+    steps = []
+    for line in lines:
+        words = line.split()
+        if not words or words[0] not in REBASE_STEPS:
+            continue
+        rest = words[1:]
+        if rest and rest[0] in ("-C", "-c"):
+            rest = rest[1:]
+        if rest:
+            steps.append((REBASE_STEPS[words[0]], rest[0]))
+    return steps
+
+
+def stopped_fold(conflicted):
+    """The target of the fold that the rebase stopped in, and the commits after that
+    target, up to the stopped step, that change a conflicted file."""
+    steps = rebase_steps_done()
+    folds = [i for i, (command, _) in enumerate(steps) if command in ("fixup", "squash")]
+    if not folds:
+        return {}
+    picks = [sha for command, sha in steps[:folds[-1]] if command == "pick"]
+    if not picks:
+        return {}
+    target, stopped = picks[-1], steps[-1][1]
+    subject = gitout("log", "-1", "--format=%s", target) or ""
+    blocking = [c for c in commits_touching(target, *conflicted, end=stopped)
+                if not c["subject"].startswith(FOLD_SUBJECTS)] if conflicted else []
+    return {"target": f"{target[:12]} {subject}",
+            "conflicts_with": [f"{c['sha']} {c['subject']}" for c in blocking]}
 
 
 def mark(base_ref, files, onto=None, dry_run=False):
@@ -227,12 +271,15 @@ def replay(base_ref, force=False, autostash=False):
         # Read the conflict before aborting throws it away: which paths failed is the
         # whole of what tells you how to regroup.
         conflicted = [l for l in git("diff", "--name-only", "--diff-filter=U").stdout.splitlines() if l]
+        fold = stopped_fold(conflicted)
         git("rebase", "--abort")
-        raise Refusal({"ok": False, "reason": "conflicted", "conflicted": conflicted,
+        raise Refusal({"ok": False, "reason": "conflicted", "conflicted": conflicted, **fold,
                        "git": r.stderr.strip().splitlines()[-1] if r.stderr.strip() else "conflict",
                        "detail": "the replay conflicted and was aborted; the branch is exactly as it was. "
                                  "Keep the fix as its own commit — untangling a conflicted replay of your "
-                                 "own branch costs more than the tidier history is worth."})
+                                 "own branch costs more than the tidier history is worth. Say in its "
+                                 "message which commit it corrects (target) and which later commits "
+                                 "block the fold (conflicts_with), so that nobody tries the fold again."})
 
     return {"ok": True, "folded": len(pending), "autostashed": autostash,
             "was": before[:12],

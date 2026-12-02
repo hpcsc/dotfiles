@@ -2185,6 +2185,11 @@ eq "a conflicted replay exits 3" "3" \
 eq "and leaves the branch exactly as it was" "$BEFORE" "$(git -C "$RX" rev-parse HEAD)"
 eq "and names where it conflicted, which is how to regroup" "conflicted|catalog.txt" \
    "$(run "$RX" fixup replay --base "$BASE"  2>/dev/null | jq -r '[.reason, (.conflicted | join(","))] | join("|")')"
+C=$(run "$RX" fixup replay --base "$BASE" 2>/dev/null)
+eq "and names the commit that the fold was for" "Add task 1" \
+   "$(printf '%s' "$C" | jq -r '.target | sub("^[0-9a-f]+ "; "")')"
+eq "and the later commits that change the conflicted file, which block the fold" "Add task 3|Add task 2" \
+   "$(printf '%s' "$C" | jq -r '[.conflicts_with[] | sub("^[0-9a-f]+ "; "")] | join("|")')"
 eq "with no rebase left half-done" "false" \
    "$([ -d "$RX/.git/rebase-merge" ] || [ -d "$RX/.git/rebase-apply" ] && echo true || echo false)"
 git -C "$RX" reset -q --hard HEAD~1

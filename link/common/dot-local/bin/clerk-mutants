@@ -55,8 +55,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from clerk_lib import Parser, call_main, die  # noqa: E402
-import clerk_mutants as mutants  # noqa: E402
-from clerk_mutation import accept_row, no_change_reason, nothing_changed, rerun, run_mutants  # noqa: E402
+from clerk_mutation import accept_row, rerun, run_mutants  # noqa: E402
 from clerk_repo import repo  # noqa: E402
 
 USAGE = """\
@@ -95,14 +94,6 @@ def accept(argv):
     return 0
 
 
-def no_change(args, reason):
-    if args.json:
-        print(json.dumps(mutants.not_run(reason), indent=2))
-    else:
-        print(f"clerk: mutants: {reason}")
-    return mutants.NO_CHANGE
-
-
 def main(argv):
     if argv[:1] == ["accept"] and not any(a in ("-h", "--help") for a in argv):
         return accept(argv[1:])
@@ -134,15 +125,9 @@ def main(argv):
     if args.id:
         return rerun(r, root, args.id, args.base)
 
-    if not args.proposals and nothing_changed(root, args.base):
-        return no_change(args, no_change_reason(r, args.base))
-
     proposals = str(Path(args.proposals).resolve()) if args.proposals else None
     outcome = run_mutants(r, root, args.base, args.operators, proposals, args.proposals_anywhere,
                           args.since_last_run, echo=not args.json)
-    if outcome is None:
-        return no_change(args, "no Go, Python or Elixir file changed after the last clerk mutants run, "
-                               "so its rows stand")
     result = outcome.result
     if args.json:
         print(json.dumps(result, indent=2))
@@ -152,9 +137,7 @@ def main(argv):
         print(f"clerk: mutants: {result['reason']}")
     else:
         print_accepts(outcome)
-    if outcome.code == mutants.ROWS_TO_CLOSE and outcome.rows and not outcome.still_open:
-        return 0
-    return outcome.code
+    return outcome.exit_code
 
 
 def print_accepts(outcome):

@@ -63,10 +63,23 @@ class Outcome:
     closed: list
     reopened: list
 
+    @property
+    def exit_code(self):
+        if self.code == mutants.ROWS_TO_CLOSE and self.rows and not self.still_open:
+            return 0
+        return self.code
+
+
+def not_run(reason):
+    return Outcome(mutants.NO_CHANGE, mutants.not_run(reason), 0, [], [], [])
+
 
 def run_mutants(r, root, base, operators=None, proposals=None, anywhere=False, since_last_run=False, echo=True):
-    """Run the mutants tool and keep its rows for the run. None when --since-last-run finds
-    no file changed after the last run, so its rows stand."""
+    """Run the mutants tool and keep its rows for the run. Nothing runs when no source file
+    changes against base, or when --since-last-run finds no file changed after the last run,
+    so its rows stand."""
+    if not proposals and nothing_changed(root, base):
+        return not_run(no_change_reason(r, base))
     survivors = Survivors(r.ledger_dir)
     only, plan = None, None
     if since_last_run:
@@ -74,7 +87,8 @@ def run_mutants(r, root, base, operators=None, proposals=None, anywhere=False, s
         if only is None:
             print(f"clerk: mutants: {why}, so this run reads every changed file", file=sys.stderr)
         elif not only:
-            return None
+            return not_run("no Go, Python or Elixir file changed after the last clerk mutants run, "
+                           "so its rows stand")
         else:
             plan = survivors.lines_since_last_run(root, base, only)
     code, result = mutants.run(root, base, proposals=proposals, anywhere=anywhere,

@@ -647,8 +647,6 @@ eq "declining that finding leaves nothing to earn a round, and it is refused" "3
    "$(rc "$WT" audit begin --base main --restart --recheck "$DECL")"
 eq "with the reason saying what would earn one" "true" \
    "$(run "$WT" audit begin --base main --restart --recheck "$DECL" 2>/dev/null | jq -r '.reason | contains("earns another round")')"
-eq "--another runs one anyway, and keeps the reason on the round" "true|checking the fold" \
-   "$(run "$WT" audit begin --base main --restart --recheck "$DECL" --another "checking the fold" | jq -r '.began')|$(run "$WT" audit status | jq -r '.live.args.another')"
 eq "a decision that is neither fixed nor declined is refused before anything is spawned" "2" \
    "$(rc "$WT" audit begin --base main --restart --recheck '[{"id":"f1","claim":"boom","decision":"maybe"}]')"
 

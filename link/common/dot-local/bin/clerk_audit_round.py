@@ -166,7 +166,7 @@ def open_audit(ctx):
 
 
 def begin_round(ctx, audit, target=None, base=None, brief=None, request=None, depth=None, fixed_files=None,
-                lenses=None, recheck=(), another=None, test_commands=None, precedents=(), restart=False,
+                lenses=None, recheck=(), test_commands=None, precedents=(), restart=False,
                 rounds=None):
     """Open a round with what its agents are told, and return its first phase."""
     tasks_file, record, _ = breakdown_files(ctx)
@@ -179,14 +179,13 @@ def begin_round(ctx, audit, target=None, base=None, brief=None, request=None, de
         "fixed_files": fixed_files or [],
         "lenses": lenses or [],
         "recheck": recheck,
-        "another": another or None,
         "test_commands": test_commands if test_commands is not None else
                          (ctx.prepare.get("test_commands") or {}),
         "breakdown": str(tasks_file) if tasks_file else None,
         "precedents": panel.group_precedents(list(precedents) + record_precedents(record)),
         "project_guidelines": ctx.prepare.get("project_guidelines") or [],
     }
-    live = audit.begin(args, now(), restart=restart, rounds=rounds, another=another,
+    live = audit.begin(args, now(), restart=restart, rounds=rounds,
                        declined_ids=[r["id"] for r in recheck if r.get("decision") == "declined"])
     audit.save()
     return {"began": True, "round": live["round"], "phase": "scope", "next": next_phase(ctx, audit)}

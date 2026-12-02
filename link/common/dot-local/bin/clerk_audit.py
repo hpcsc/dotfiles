@@ -112,7 +112,7 @@ class Audit:
     def incidents(self):
         return self.data.get("incidents") or []
 
-    def begin(self, args, at, restart=False, rounds=None, another=None, declined_ids=()):
+    def begin(self, args, at, restart=False, rounds=None, declined_ids=()):
         live = self.live
         if live and not restart:
             raise Refusal({"began": False, "phase": live["phase"], "round": live["round"],
@@ -121,14 +121,13 @@ class Audit:
         if rounds is not None:
             self.data["rounds_planned"] = rounds
         last = self.last_round
-        if last and last.get("findings_list") is not None and not another:
+        if last and last.get("findings_list") is not None:
             if not earns_another(last["findings_list"], declined_ids):
                 raise Refusal({
                     "began": False, "round": last.get("n"),
                     "reason": f"round {last.get('n')} upheld nothing that earns another round: no finding was "
                               f"high, or medium and runtime, that you did not decline. Fix what it found, prove "
-                              f"the fixes by hand, run the suite, and `clerk audit accept --early \"<why>\"`. "
-                              f"To run one anyway, say why with --another \"<why>\"; the reason is recorded.",
+                              f"the fixes by hand, run the suite, and `clerk audit accept --early \"<why>\"`.",
                     "findings": last["findings_list"]})
         prior = None
         if self.rounds:
@@ -165,7 +164,6 @@ class Audit:
         n = len(self.rounds) + 1
         entry = {"n": n, "at": at, "sha": sha, "code_tree": code_tree,
                  "started_at": live.get("started_at"), "ended_at": ended or (at if live else None),
-                 "another_reason": (live.get("args") or {}).get("another"),
                  "suppressed": live.get("suppressed") or [],
                  "report": report, **summary,
                  "incidents": [i for i in self.incidents if i.get("round") == n],

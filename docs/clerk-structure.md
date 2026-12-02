@@ -265,7 +265,7 @@ flowchart LR
     dchm["clerk_design_changes<br/>the built design against the planned one"]
     designm["clerk_design<br/>reads the built design, compares, draws"]
     steps["clerk_steps<br/>the row table, instructions, the status of a run"]
-    runm["clerk_run<br/>start a run, bind its breakdown, remove it"]
+    runm["clerk_run<br/>start a run, bind its breakdown,<br/>record the judged steps, remove it"]
     evid["clerk_evidence<br/>the readers of the evidence log"]
     method["clerk_method<br/>variant and include renderer"]
     panel["clerk_audit_panel<br/>lenses, remits, refuters"]

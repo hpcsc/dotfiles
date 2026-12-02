@@ -1,5 +1,6 @@
 """The life of a run: start it on a branch, bind its breakdown with the planned design,
-and remove it. The step table in clerk_steps says what the run does next."""
+record the steps whose completion is a judgment, and remove it. The step table in
+clerk_steps says what the run does next."""
 
 import json
 import os
@@ -94,6 +95,41 @@ def bind_planned_design(ctx, tf, side):
     planned_design.bind(planned, str(path), now())
     planned_design.save()
     return planned, str(path)
+
+
+def record_ground(ctx, caller, dom, state):
+    ctx.run.mark("ground", {"caller": caller, "dom": dom, "state": state, "at": now(), "code_tree": ctx.head_ct})
+    return {"done": "ground", "caller": caller}
+
+
+def record_pause(ctx, n):
+    taken = ctx.run.done.get("pause") or {}
+    taken[str(n)] = {"at": now(), "code_tree": ctx.head_ct}
+    ctx.run.mark("pause", taken)
+    return {"done": "pause", "n": n}
+
+
+def record_design_check(ctx, change, fixed):
+    planned_design = PlannedDesign(ctx.run.dir)
+    if planned_design.confirm(change, fixed, ctx.head_ct, now()) is None:
+        raise ClerkError(f"no design change {change} in this run", 1)
+    planned_design.save()
+    return {"done": "design-check", "id": change, "fixed": fixed}
+
+
+def record_match_request(ctx, guarded_by=None, no_guard=None):
+    ctx.run.record_claim("match-request", ctx.head_ct, guarded_by=guarded_by, no_guard=no_guard)
+    return {"done": "match-request", **({"guarded_by": guarded_by} if guarded_by else {"no_guard": no_guard})}
+
+
+def record_verify_run(ctx):
+    ctx.run.record_claim("verify-run", ctx.head_ct)
+    return {"done": "verify-run"}
+
+
+def record_learn(ctx, none):
+    ctx.run.mark("learn", {"none": none, "at": now()})
+    return {"done": "learn", "none": none}
 
 
 def remove_run(slug):

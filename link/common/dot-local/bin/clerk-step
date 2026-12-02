@@ -17,9 +17,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from clerk_lib import Parser, call_main, die, emit, take_verb  # noqa: E402
-from clerk_ledger import CALLERS, build_ctx, now  # noqa: E402
-from clerk_planned_design import PlannedDesign  # noqa: E402
-from clerk_run import bind_breakdown, remove_run, start_run  # noqa: E402
+from clerk_ledger import CALLERS, build_ctx  # noqa: E402
+from clerk_run import (bind_breakdown, record_design_check, record_ground, record_learn,  # noqa: E402
+                       record_match_request, record_pause, record_verify_run, remove_run, start_run)
 from clerk_steps import current_step, next_step, step_status  # noqa: E402
 
 
@@ -32,9 +32,7 @@ def done_ground(ctx, argv):
     o = ap.parse_args(argv)
     if o.caller not in CALLERS:
         die(f"--caller must be one of {', '.join(CALLERS)}")
-    ctx.run.mark("ground", {"caller": o.caller, "dom": o.dom, "state": o.state,
-                            "at": now(), "code_tree": ctx.head_ct})
-    return {"done": "ground", "caller": o.caller}
+    return record_ground(ctx, o.caller, o.dom, o.state)
 
 
 def done_decompose(ctx, argv):
@@ -55,10 +53,7 @@ def done_pause(ctx, argv):
     rest = o.rest
     if len(rest) != 1 or not rest[0].isdigit():
         die("--done pause <n>")
-    taken = ctx.run.done.get("pause") or {}
-    taken[rest[0]] = {"at": now(), "code_tree": ctx.head_ct}
-    ctx.run.mark("pause", taken)
-    return {"done": "pause", "n": int(rest[0])}
+    return record_pause(ctx, int(rest[0]))
 
 
 def done_design_check(ctx, argv):
@@ -69,11 +64,7 @@ def done_design_check(ctx, argv):
     rest = o.rest
     if len(rest) != 1:
         die("clerk step done design-check <id> [--fixed]")
-    planned_design = PlannedDesign(ctx.run.dir)
-    if planned_design.confirm(rest[0], bool(o.fixed), ctx.head_ct, now()) is None:
-        die(f"no design change {rest[0]} in this run", 1)
-    planned_design.save()
-    return {"done": "design-check", "id": rest[0], "fixed": bool(o.fixed)}
+    return record_design_check(ctx, rest[0], bool(o.fixed))
 
 
 def done_match_request(ctx, argv):
@@ -89,13 +80,11 @@ def done_match_request(ctx, argv):
     if bool(guard) == bool(no_guard):
         die('match-request needs one of --guarded-by "<the test that failed when you broke the '
             'headline criterion>" and --no-guard "<why the request states no behaviour that a test can hold>"')
-    ctx.run.record_claim("match-request", ctx.head_ct, guarded_by=guard or None, no_guard=no_guard or None)
-    return {"done": "match-request", **({"guarded_by": guard} if guard else {"no_guard": no_guard})}
+    return record_match_request(ctx, guarded_by=guard or None, no_guard=no_guard or None)
 
 
 def done_verify_run(ctx, argv):
-    ctx.run.record_claim("verify-run", ctx.head_ct)
-    return {"done": "verify-run"}
+    return record_verify_run(ctx)
 
 
 def done_learn(ctx, argv):
@@ -103,8 +92,7 @@ def done_learn(ctx, argv):
     ap.add_argument("--none", action="store_true")
     ap.add_argument("rest", nargs="*")
     o = ap.parse_args(argv)
-    ctx.run.mark("learn", {"none": o.none, "at": now()})
-    return {"done": "learn", "none": o.none}
+    return record_learn(ctx, o.none)
 
 
 # The steps whose completion is a judgment: recorded with `--done`, never derived.

@@ -87,7 +87,7 @@ The ledger lives in the common git dir, not in the git dir of the worktree:
 <git-common-dir>/clerk/runs/<slug>/
   run.json          the run's whole record, one key per section:
                     {slug, request, started_at, launch_cwd, launch_branch, harness, finished}
-                    done          the asserted completions: pause, verify-run,
+                    done          the asserted completions: pause, verify-run, land,
                                   verify-run, learn
                     breakdown     {tasks_file, task_record, lint_hash}
                     match_request {code_tree, at}
@@ -198,7 +198,7 @@ category as well made a caller learn two words to reach the same line of the rep
 | 6 | `audit` | the last of `accepts` holds at this code tree | `clerk audit run --rounds N`; for each round `clerk audit round --report <json>`, which refuses on a stale receipt, a dirty tree, or more rounds than planned without `--replan`; then `clerk audit accept [--early "<why>"]`. `step` prints the request from `run.json` as `request`, with `base` and `test_commands` | asserted for `accept`, derived for the rest |
 | 7 | `match-request` | the run's `match_request` is at this code tree | `clerk step done match-request --guarded-by "<test>"`, or `--no-guard "<why>"`. `step` prints the request verbatim, `git log --oneline base..HEAD`, and the four questions | asserted |
 | 9 | `verify-run` | `clerk verify` is clean, and `not_checked` is empty or `--done verify-run` is recorded. `hints` — what the check could not run for want of a flag — never holds the row | `step` runs verify itself when it reaches the row, and caches a pass in the run's `done` at its code tree so the archive commit does not run it again | derived, then asserted |
-| 10 | `land` | the run's `land` says `landed`, or `archived.json` exists and integration is off or done. From the main checkout: the slug is merged and its worktree and branch are gone | `clerk land`. It asks `clerk step` and refuses unless the run is at this row, so `--audit-accepted` is not needed and a `land` called directly cannot walk past any row; land keeps the checks the table does not make — a clean tree, every task done, a fresh receipt. The exit, fast-forward and remove sequence for a worktree becomes printed instructions from the main checkout | derived |
+| 10 | `land` | the run's `land` says `landed`, or `archived.json` exists and integration is off or done. From the main checkout: the slug is merged and its worktree and branch are gone | `clerk land`. It asks `clerk step` and refuses unless the run is at this row, so `--audit-accepted` is not needed and a `land` called directly cannot walk past any row; land keeps the checks the table does not make — a clean tree, every task done, a fresh receipt. The exit, fast-forward and remove sequence for a worktree becomes printed instructions from the main checkout. A branch that merged outside clerk before this row holds the run here, and the row names the steps that have no record, until a person gives the reason with `clerk step done land --merged-outside "<reason>"` | derived |
 | 11 | `learn` | a `learn` run wrote an entry, or `--done learn --none` | `clerk learn … --feature <slug>`. `step` prints `breakdown_signals` computed from the log | derived, or asserted |
 | end | `finished` | every row above | `step` writes `finished: true` into `run.json` | |
 

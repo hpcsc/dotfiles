@@ -10,7 +10,7 @@ from clerk_lib import ClerkError, Refusal, copy_untracked_build_files, git, gito
 from clerk_ledger import Run, build_ctx, detect_harness, now, run_summary, runs_root, session_id
 from clerk_planned_design import PlannedDesign, load_planned
 from clerk_repo import Repo, clear_archive_record, prepare, resolve_tasks_arg
-from clerk_steps import file_hash, next_step
+from clerk_steps import file_hash, next_step, run_branch, skipped_steps
 from clerk_tasks import assessment_findings, status_of
 
 
@@ -122,6 +122,18 @@ def record_verify_run(ctx):
 def record_learn(ctx, none):
     ctx.run.mark("learn", {"none": none, "at": now()})
     return {"done": "learn", "none": none}
+
+
+def record_merged_outside(ctx, reason):
+    """Close the land step of a run whose branch merged outside clerk, with the reason and
+    the steps that the merge skipped."""
+    b = run_branch(ctx)
+    if b["exists"] and not b["merged"]:
+        raise Refusal({"done": False, "reason": f"{ctx.run.slug} is not merged into {ctx.default or 'the default branch'}; "
+                                                f"`clerk land` lands it"}, 3)
+    skipped = skipped_steps(ctx)
+    ctx.run.put(land={"landed": True, "merged_outside": reason, "skipped": skipped, "at": now()})
+    return {"done": "land", "merged_outside": reason, "skipped": skipped}
 
 
 def remove_run(slug):

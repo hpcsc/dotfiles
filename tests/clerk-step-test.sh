@@ -730,9 +730,8 @@ reach_land "$RN" rn "Land it --no-integrate"
 eq "a request that says --no-integrate wins over a clerk.json that says to integrate" "false|request" \
    "$(run "$RN" land | jq -r '[(.landed|tostring), .integrate_source] | join("|")')"
 
-# A branch merged and deleted without clerk ever being told: nobody comes back to write a
-# learning for a run they finished elsewhere, and the ledger reads as open for months.
-# Nine such runs were open on one machine, the oldest for eleven days.
+# A branch merged and deleted before its land step, without clerk ever being told: the merge
+# skipped the steps after the build, so the run stays open at land and names them.
 RX=$(new_repo); mkdir -p "$RX/tasks"
 printf -- '### Task 1: Only\n' > "$RX/tasks/x.md"
 printf '{"tasks":[{"n":1,"title":"Only","depends_on":[],"done":true}]}\n' > "$RX/tasks/x.json"
@@ -743,12 +742,18 @@ jq -n --arg t "$RX/tasks/x.md" --arg s "$RX/tasks/x.json" \
    '{slug:"x", request:"y", started_at:"2026-01-01T00:00:00Z", finished:false,
      breakdown:{tasks_file:$t, task_record:$s}}' > "$RXRUNS/run.json"
 git -C "$RX" switch -qc x && printf 'a\n' > "$RX/a.go" && commit_all "$RX" "Work"
+eq "a branch that is not merged cannot be closed as merged outside clerk" "3" \
+   "$(rc "$RX" step --run x done land --merged-outside "merged by hand")"
 git -C "$RX" switch -q master 2>/dev/null || git -C "$RX" switch -q main
 git -C "$RX" merge -q --ff-only x && git -C "$RX" branch -qd x
-eq "merged and deleted with no land record, the run is finished not held at learn" "finished" \
-   "$(run "$RX" step | field .step)"
-eq "and the ledger says so, so it stops counting as open" "true" \
-   "$(jq -r '.finished' "$RXRUNS/run.json")"
+eq "merged and deleted before its land step, the run stays at land and names the skipped steps" \
+   "land|merged-outside|true|audit,match-request,verify-run" \
+   "$(run "$RX" step | jq -r '[.step, .action, (.stop|tostring), (.skipped | join(","))] | join("|")')"
+eq "and the ledger keeps it open" "false" "$(jq -r '.finished' "$RXRUNS/run.json")"
+eq "a person closes it with the reason, the skipped steps are recorded, and learn follows" \
+   "land|audit,match-request,verify-run|learn" \
+   "$(run "$RX" step --run x done land --merged-outside "merged with the release" | jq -r '[.done, (.skipped | join(",")), .next.step] | join("|")')"
+eq "the land record keeps the reason" "merged with the release" "$(jq -r '.land.merged_outside' "$RXRUNS/run.json")"
 # A run that DID reach land keeps its learn step: land hands it over and the reader is there.
 jq '.finished = false | .land = {landed: true}' "$RXRUNS/run.json" > "$RXRUNS/tmp" && /bin/mv -f "$RXRUNS/tmp" "$RXRUNS/run.json"
 eq "but a run that reached land still gets its learn step" "learn" "$(run "$RX" step | field .step)"

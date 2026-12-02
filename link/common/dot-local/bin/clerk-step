@@ -18,7 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from clerk_lib import Parser, call_main, die, emit, take_verb  # noqa: E402
 from clerk_ledger import build_ctx  # noqa: E402
-from clerk_run import (bind_breakdown, record_design_check, record_learn,  # noqa: E402
+from clerk_run import (bind_breakdown, record_design_check, record_learn, record_merged_outside,  # noqa: E402
                        record_match_request, record_pause, record_verify_run, remove_run, start_run)
 from clerk_steps import current_step, next_step, step_status  # noqa: E402
 
@@ -74,6 +74,17 @@ def done_verify_run(ctx, argv):
     return record_verify_run(ctx)
 
 
+def done_land(ctx, argv):
+    ap = Parser()
+    ap.add_argument("--merged-outside")
+    ap.add_argument("rest", nargs="*")
+    o = ap.parse_args(argv)
+    reason = (o.merged_outside or "").strip()
+    if not reason:
+        die('done land needs --merged-outside "<why the branch merged outside clerk>"')
+    return record_merged_outside(ctx, reason)
+
+
 def done_learn(ctx, argv):
     ap = Parser()
     ap.add_argument("--none", action="store_true")
@@ -85,7 +96,7 @@ def done_learn(ctx, argv):
 # The steps whose completion is a judgment: recorded with `--done`, never derived.
 DONE = {"decompose": done_decompose, "pause": done_pause,
         "design-check": done_design_check, "match-request": done_match_request,
-        "verify-run": done_verify_run, "learn": done_learn}
+        "verify-run": done_verify_run, "land": done_land, "learn": done_learn}
 
 
 def cmd_done(ctx, step_id, argv):

@@ -472,12 +472,6 @@ def row_learn(ctx):
     rec = learn_written(ctx.run) or ctx.run.done.get("learn")
     if rec:
         return row("learn", True, none=bool(rec.get("none")), source=rec.get("source", "asserted"))
-    # Merged and deleted without clerk ever being told: nobody is coming back to write a
-    # learning for a run they finished elsewhere, and holding it open is how a ledger
-    # stays open for months. A run that DID reach `land` keeps its learn step, because
-    # land hands it over as the next thing to do and the reader is still there.
-    if not ctx.run.section("land") and not run_branch(ctx)["exists"] and landed_elsewhere(ctx):
-        return row("learn", True, none=False, source="skipped: merged and deleted outside clerk")
     return row("learn", False, why_not_done="no learning was written for this run",
                learnings_path=ctx.prepare.get("learnings_path"), breakdown_signals=breakdown_signals(ctx),
                done_by=f"clerk learn list; clerk learn add --type ... --title ... --learning ... --apply-when ... --feature {ctx.run.slug}; "
@@ -489,10 +483,31 @@ ROWS = [("ground", row_ground), ("isolate", row_isolate), ("decompose", row_deco
         ("verify-run", row_verify_run), ("land", row_land), ("learn", row_learn)]
 
 
+def skipped_steps(ctx):
+    """The steps after the build that have no record in the ledger. After a merge, the
+    rows before them read files that were on the branch, so they cannot be checked."""
+    have = {"audit": bool(Audit(ctx.run).acceptance), "match-request": bool(ctx.run.claim("match-request")),
+            "verify-run": bool(ctx.run.claim("verify-run") or ctx.run.claim("verify-clean"))}
+    return [step for step, recorded in have.items() if not recorded]
+
+
+def row_merged_outside(ctx):
+    skipped = skipped_steps(ctx)
+    return row("land", False, action="merged-outside", stop=True, skipped=skipped,
+               why_not_done=f"{ctx.run.slug} merged outside clerk before its land step"
+                            + (f"; these steps have no record: {', '.join(skipped)}" if skipped else ""),
+               done_by=f'ask the person who merged it; then clerk step --run {ctx.run.slug} done land '
+                       f'--merged-outside "<reason>"')
+
+
 def active_rows(ctx):
     """A run that has left its branch by landing is past everything the branch held: only
-    the integration and the learnings remain, and both are read from the main checkout."""
+    the integration and the learnings remain, and both are read from the main checkout. A
+    run whose branch merged before its land step stays at land, which names the steps that
+    the merge skipped."""
     if ctx.branch != ctx.run.slug and landed_elsewhere(ctx):
+        if not ctx.run.section("land"):
+            return [("land", row_merged_outside)]
         return [(n, f) for n, f in ROWS if n in ("land", "learn")]
     return ROWS
 

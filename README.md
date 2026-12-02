@@ -49,7 +49,7 @@ Start here to change any of it:
 
 | Read | For |
 |---|---|
-| [docs/clerk-structure.md](docs/clerk-structure.md) | Seven diagrams of how the pieces fit, each naming the files to open and when you would change them |
+| [docs/clerk-structure.md](docs/clerk-structure.md) | Where to start a change to clerk: its layers, the steps of a run, where state lives, and the file to change for each kind of change |
 | `link/common/dot-config/.config/ai/method/README.md` | Why a given decision belongs to a command rather than to the model |
 | `link/common/dot-config/.config/ai/method/clerk-step.md` | The step table, the run ledger, and what each row accepts as evidence |
 

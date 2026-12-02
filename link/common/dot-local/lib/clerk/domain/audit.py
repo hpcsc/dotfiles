@@ -1,8 +1,10 @@
 import copy
 import re
+from pathlib import Path
 
 from clerk.base.claim import Claim
-from clerk.base.lib import Refusal
+from clerk.base.lib import ClerkError, Refusal
+from clerk.domain.ledger import runner_alive
 
 SEVERITY_RANK = {"high": 0, "medium": 1, "low": 2}
 
@@ -99,40 +101,272 @@ def earns_another(rows, declined_ids=()):
     return [f for f in rows or [] if Finding(f).earns_another() and Finding(f).id.lower() not in declined]
 
 
-def tally(live):
-    """Majority over the usable verdicts on each finding."""
-    by_finding = {}
-    for v in map(Verdict, live["verdicts"]):
-        by_finding.setdefault(v.finding_id, []).append(v)
-    confirmed, refuted = [], []
-    for f in live["candidates"]:
-        votes = by_finding.get(f["id"], [])
-        usable = [v for v in votes if v.usable]
-        blocked = bool(votes) and not usable
-        against = [v for v in votes if v.refutes]
-        basis = votes[0].basis if votes else "no refuter returned a result"
-        if usable and len(against) * 2 > len(usable):
-            refuted.append({"finding": f, "basis": against[0].basis or basis})
+PHASES = ("scope", "review", "dedupe", "refute", "report")
+
+
+def _merged(members):
+    """One finding standing for several: the most telling copy, carrying every lens that
+    raised one of them and the ids it stands for."""
+    rep = dict(sorted(members, key=lambda f: Finding(f).rank)[0])
+    if len(members) > 1:
+        lenses = []
+        for m in members:
+            for k in str(m.get("lens") or "").split("+"):
+                k = k.strip()
+                if k and k not in lenses:
+                    lenses.append(k)
+        rep["lens"] = " + ".join(lenses)
+        rep["merged_from"] = [m["id"] for m in members]
+    return rep
+
+
+def _merge_clusters(candidates, clusters):
+    """(merged, collapsed, reason). The grouping is accepted only when it accounts for
+    every finding exactly once. An agent that drops an id would delete a defect here,
+    silently and permanently — the one failure this stage must not have. Rejecting a
+    grouping costs the redundant refutations it meant to save; losing a finding costs
+    the audit its point."""
+    by_id = {f["id"]: f for f in candidates}
+    proposed = [c.get("ids") or [] for c in (clusters or [])]
+    flat = [i for ids in proposed for i in ids]
+    complete = (len(flat) == len(candidates)
+                and len(set(flat)) == len(candidates)
+                and all(i in by_id for i in flat))
+    if not complete:
+        return candidates, 0, ("the grouping did not account for every finding exactly once, "
+                               "so it was dropped and each finding verified on its own")
+    merged = []
+    for ids in proposed:
+        members = [by_id[i] for i in ids]
+        merged.append(_merged(members))
+    return merged, len(candidates) - len(merged), None
+
+
+def _premerge(candidates):
+    """(merged, collapsed): findings several lenses raised under one id become one
+    finding carrying every lens, before any agent is asked to group anything. Lenses
+    that re-raise a rechecked finding reuse its id verbatim, and a grouping agent has
+    been seen to hand those back as separate clusters, so the identical case is settled
+    here and only the judgment calls reach it."""
+    by_id, order = {}, []
+    for f in candidates:
+        key = str(f.get("id") or "").strip().lower()
+        if not key or key not in by_id:
+            by_id[key or id(f)] = [f]
+            order.append(key or id(f))
         else:
-            confirmed.append({"finding": f, "basis": basis, "blocked": blocked, "unverified": not votes})
-    return confirmed, refuted
+            by_id[key].append(f)
+    merged = []
+    for key in order:
+        members = by_id[key]
+        merged.append(_merged(members))
+    return merged, len(candidates) - len(merged)
 
 
-def mutants_record(live):
-    """What `mutants` did in the round, kept with the round for clerk stats. None for a
-    round whose scope never got to mutants."""
-    scope = live.get("scope") or {}
-    if "mutants_ran" not in scope:
-        return None
-    by_status = {}
-    for m in scope.get("mutants") or []:
-        by_status[m.get("status")] = by_status.get(m.get("status"), 0) + 1
-    return {"ran": scope["mutants_ran"], "reason": scope.get("mutants_reason"),
-            "complete": scope.get("mutants_complete"), "seconds": scope.get("mutants_seconds"),
-            "rows": by_status,
-            "no_tests": sum(e.get("mutants") or 0 for e in scope.get("mutants_no_tests") or []),
-            "caller_gaps": len(scope.get("caller_gaps") or []),
-            "settled": live.get("clerk_settled")}
+CONFIDENCE = ("confirmed", "plausible")
+# What a lens may say about a finding beyond the fields every report row has.
+LENS_EXTRAS = ("failure_scenario", "suggested_fix", "quality_kind", "mutant_id")
+
+
+def _finding_row(c, grade):
+    """One report row: the finding as its lens raised it and its refuter left it, with the
+    report agent's grade on top. No grade leaves the lens's severity in place."""
+    f, g = c["finding"], grade or {}
+    severity = g.get("severity") if g.get("severity") in SEVERITY_RANK else f.get("severity")
+    if c.get("blocked") or c.get("unverified"):
+        confidence = "plausible"
+    else:
+        confidence = g.get("confidence") if g.get("confidence") in CONFIDENCE else "confirmed"
+    evidence = str(c.get("basis") or "")
+    if c.get("blocked"):
+        evidence = f"NOT EXECUTED — the check could not run: {evidence}"
+    note = str(g.get("note") or "").strip()
+    if note:
+        evidence = f"{evidence} — {note}" if evidence else note
+    row = {"id": f.get("id"), "severity": severity, "file": f.get("file"), "line": f.get("line"),
+           "claim": f.get("claim"), "nature": f.get("nature"), "lens": f.get("lens"),
+           "confidence": confidence, "evidence": evidence}
+    row.update({k: f[k] for k in LENS_EXTRAS if f.get(k)})
+    if grade is None:
+        row["ungraded"] = True
+    return row
+
+
+def _lint_rows(scope):
+    return [{"id": f"lint-{m.get('rule')}-{Path(str(m.get('file') or '')).name}-{m.get('line') or 0}",
+             "severity": "low", "file": m.get("file"), "line": m.get("line"), "claim": m.get("message"),
+             "nature": "quality", "lens": "clerk-lint", "confidence": "confirmed",
+             "evidence": f"`clerk lint` rule {m.get('rule')}"}
+            for m in (scope or {}).get("mechanical") or []]
+
+
+class Round:
+    """One review of the branch while it is live: scope, review, dedupe, refute, report, then
+    done. It holds the record that audit.json keeps under `live`, and moves it from phase to
+    phase. A phase takes only its own replies."""
+
+    def __init__(self, record):
+        self.record = record
+
+    @property
+    def number(self):
+        return self.record["round"]
+
+    @property
+    def phase(self):
+        return self.record["phase"]
+
+    def take(self, phase, read_replies):
+        """Record the replies of the phase that the round is on, and move to the next phase.
+        The replies are read only once the phase is right. Returns what the reply of the
+        command adds."""
+        if phase != self.phase:
+            raise Refusal({"recorded": False, "phase": self.phase,
+                           "reason": f"this round is on '{self.phase}', not '{phase}' — "
+                                     f"`clerk audit next` says what it wants"}, 3)
+        data = read_replies()
+        ph = self.phase
+
+        if ph == "scope":
+            self.record["scope"] = data if isinstance(data, dict) else (data[0] if data else {})
+            self.record["phase"] = "review"
+        elif ph == "review":
+            rows = data if isinstance(data, list) else [data]
+            self.record["reviews"] = rows
+            cands, notes = [], []
+            for r in rows:
+                if not isinstance(r, dict):
+                    continue
+                if r.get("note"):
+                    notes.append(f"{r.get('lens', r.get('id', 'lens'))}: {r['note']}")
+                for f in r.get("findings") or []:
+                    f.setdefault("lens", r.get("lens") or r.get("id"))
+                    cands.append(f)
+            declined = [r for r in self.record["args"].get("recheck") or [] if r.get("decision") == "declined"]
+            kept, suppressed = [], []
+            for f in cands:
+                d = Finding(f).restates(declined)
+                if d:
+                    suppressed.append({"id": f.get("id"), "lens": f.get("lens"), "declined": d.get("id")})
+                    notes.append(f"{f.get('lens')}: re-raised the declined finding {d.get('id')} as "
+                                 f"{f.get('id')}; dropped as settled")
+                else:
+                    kept.append(f)
+            cands, premerged = _premerge(kept)
+            self.record["candidates"], self.record["lens_notes"] = cands, notes
+            self.record["suppressed"], self.record["premerged"] = suppressed, premerged
+            # One finding needs no grouping pass, and none needs no refutation either.
+            self.record["phase"] = "dedupe" if len(cands) > 1 else ("refute" if cands else "report")
+        elif ph == "dedupe":
+            clusters = data.get("clusters") if isinstance(data, dict) else None
+            merged, collapsed, why = _merge_clusters(self.record["candidates"], clusters)
+            self.record["candidates"] = merged
+            if why:
+                self.record["not_run"].append(f"dedupe — {why}")
+            self.record["dedupe_collapsed"] = collapsed
+            self.record["phase"] = "refute" if self.record["candidates"] else "report"
+        elif ph == "refute":
+            rows = data if isinstance(data, list) else [data]
+            # A batched refuter answers with `verdicts`, one per claim it was given.
+            from_agents = [v for r in rows
+                           for v in (r["verdicts"] if isinstance(r, dict) and isinstance(r.get("verdicts"), list)
+                                     else [r])]
+            self.record["verdicts"] = list(self.record.get("clerk_verdicts") or []) + from_agents
+            self.record["phase"] = "report"
+        elif ph == "report":
+            self.record["report"] = self.report(data if isinstance(data, dict) else (data[0] if data else {}))
+            self.record["phase"] = "done"
+        else:
+            raise ClerkError(f"unknown phase '{ph}'")
+        if ph == "review":
+            return {"suppressed": self.record["suppressed"], "premerged": self.record["premerged"]}
+        return {}
+
+    def prepare_review(self, not_run, precedents):
+        """What the review phase holds back, and the precedents it shows the lenses. Mutants
+        that did not run are held back too, with the reason."""
+        self.record["not_run"], self.record["precedents"] = not_run, precedents
+        scope = self.record["scope"]
+        if scope.get("mutants_reason") and not scope.get("mutants_ran"):
+            self.record["not_run"].append(f"mutants — {scope['mutants_reason']}")
+
+    def settle(self, verdicts, tried, seconds):
+        """The verdicts that clerk gave itself with `mutants`, before any refuter runs."""
+        self.record["clerk_verdicts"] = verdicts
+        if tried:
+            self.record["clerk_settled"] = {"tried": tried, "refuted": sum(1 for v in verdicts if v["refuted"]),
+                                             "stood": sum(1 for v in verdicts if not v["refuted"]),
+                                             "seconds": seconds}
+
+    def tally(self):
+        """(confirmed, refuted): the majority over the usable verdicts on each finding."""
+        by_finding = {}
+        for v in map(Verdict, self.record["verdicts"]):
+            by_finding.setdefault(v.finding_id, []).append(v)
+        confirmed, refuted = [], []
+        for f in self.record["candidates"]:
+            votes = by_finding.get(f["id"], [])
+            usable = [v for v in votes if v.usable]
+            blocked = bool(votes) and not usable
+            against = [v for v in votes if v.refutes]
+            basis = votes[0].basis if votes else "no refuter returned a result"
+            if usable and len(against) * 2 > len(usable):
+                refuted.append({"finding": f, "basis": against[0].basis or basis})
+            else:
+                confirmed.append({"finding": f, "basis": basis, "blocked": blocked, "unverified": not votes})
+        return confirmed, refuted
+
+    def report(self, graded):
+        """The round's report: the report agent's grades and ranking, joined onto what the
+        ledger already holds for each survivor.
+
+        The agent writes a grade, not a finding. The claim, file, lens and evidence were in the
+        ledger before it ran, and writing them out again kept each round waiting minutes on
+        output. The join must never lose a defect or make one up, so a survivor the agent
+        leaves out is reported at its lens's grade, and an id it invents is dropped."""
+        graded = graded if isinstance(graded, dict) else {}
+        confirmed, _ = self.tally()
+        by_id = {str(c["finding"].get("id")): c for c in confirmed}
+        grades = {}
+        for g in graded.get("findings") or []:
+            gid = str(g.get("id")) if isinstance(g, dict) else None
+            if gid in by_id and gid not in grades:
+                grades[gid] = g
+        rows = [_finding_row(by_id[i], g) for i, g in grades.items()]
+        rows += [_finding_row(c, None) for i, c in by_id.items() if i not in grades]
+        rows += _lint_rows(self.record.get("scope"))
+        # Stable, so the agent's ranking holds inside each grade.
+        rows.sort(key=lambda r: SEVERITY_RANK.get(r.get("severity"), 3))
+        return {"findings": rows, "coverage_gaps": list(graded.get("coverage_gaps") or []),
+                "summary": graded.get("summary") or ""}
+
+    def mutants(self):
+        """What `mutants` did in the round, kept with the round for clerk stats. None for a
+        round whose scope never got to mutants."""
+        scope = self.record.get("scope") or {}
+        if "mutants_ran" not in scope:
+            return None
+        by_status = {}
+        for m in scope.get("mutants") or []:
+            by_status[m.get("status")] = by_status.get(m.get("status"), 0) + 1
+        return {"ran": scope["mutants_ran"], "reason": scope.get("mutants_reason"),
+                "complete": scope.get("mutants_complete"), "seconds": scope.get("mutants_seconds"),
+                "rows": by_status,
+                "no_tests": sum(e.get("mutants") or 0 for e in scope.get("mutants_no_tests") or []),
+                "caller_gaps": len(scope.get("caller_gaps") or []),
+                "settled": self.record.get("clerk_settled")}
+
+    def runner(self):
+        """The process that drives the round, as a reader sees it, or None."""
+        r = self.record.get("runner")
+        if not r:
+            return None
+        agents = (self.record.get("agents") or {}).get(r.get("phase")) or {}
+        return {"pid": r.get("pid"), "alive": runner_alive(r.get("pid")), "phase": r.get("phase"),
+                "started_at": r.get("started_at"),
+                "finished_at": r.get("finished_at"), "died": r.get("died"),
+                "landed": sorted(k for k, a in agents.items() if a.get("landed_at")),
+                "in_flight": sorted(k for k, a in agents.items() if not a.get("landed_at"))}
 
 
 def _differs(one, other, key):
@@ -174,7 +408,20 @@ class Audit:
 
     @property
     def live(self):
-        return self.data.get("live")
+        """The round in flight, or None."""
+        return Round(self.data["live"]) if self.data.get("live") else None
+
+    def runner(self):
+        """The process that drives the round in flight, or None."""
+        return self.live.runner() if self.live else None
+
+    def take(self, phase, read_replies):
+        """The replies of a phase, recorded in the live round. The scope of a round is also
+        the starting point of the next round, so the audit keeps it."""
+        took = self.live.take(phase, read_replies)
+        if phase == "scope":
+            self.data["last_scope"] = self.live.record["scope"]
+        return took
 
     @property
     def acceptance(self):
@@ -191,7 +438,7 @@ class Audit:
     def begin(self, args, at, restart=False, rounds=None, declined_ids=()):
         live = self.live
         if live and not restart:
-            raise Refusal({"began": False, "phase": live["phase"], "round": live["round"],
+            raise Refusal({"began": False, "phase": live.phase, "round": live.number,
                            "reason": "a round is already in flight here — continue it with `clerk audit next`, "
                                      "or start it over with --restart"})
         if rounds is not None:
@@ -216,7 +463,7 @@ class Audit:
                              "scope": None, "reviews": [], "candidates": [], "verdicts": [],
                              "not_run": [], "lens_notes": [], "report": None, "prior_scope": prior,
                              "started_at": at}
-        return self.data["live"]
+        return self.live
 
     def close_round(self, read_summary, report, code_tree, sha, at, suite_fresh, suite_why, clean, replan=None):
         if not suite_fresh:
@@ -232,7 +479,7 @@ class Audit:
             raise Refusal({"recorded": False,
                            "reason": f"{planned} round(s) were planned and {len(self.rounds)} recorded — say why another is needed with --replan <n>"})
         summary = read_summary()
-        live = self.live or {}
+        live = self.data.get("live") or {}
         landed = {ph: {jid: rec for jid, rec in by_id.items() if rec.get("landed_at")}
                   for ph, by_id in (live.get("agents") or {}).items()}
         ended = max((rec.get("at") for by_id in landed.values() for rec in by_id.values() if rec.get("at")),
@@ -243,7 +490,7 @@ class Audit:
                  "suppressed": live.get("suppressed") or [],
                  "report": report, **summary,
                  "incidents": [i for i in self.incidents if i.get("round") == n],
-                 "mutants": mutants_record(live),
+                 "mutants": Round(live).mutants(),
                  "agents": [{"phase": ph, "id": jid, "ok": rec.get("ok"), "seconds": rec.get("seconds"),
                              "cost_usd": rec.get("cost_usd"), "attempts": rec.get("attempts"),
                              "session_id": rec.get("session_id"), "at": rec.get("at")}
@@ -300,7 +547,7 @@ class Audit:
         """The incident for a runner that is gone without having said so, written once."""
         if not view or view["alive"] or view["finished_at"] or view["died"]:
             return None
-        live = self.live
+        live = self.data["live"]
         live["runner"]["died"] = at
         entry = {"at": at, "kind": "runner-died", "round": live["round"], "phase": view["phase"],
                  "pid": view["pid"], "kept": view["landed"], "lost": view["in_flight"]}

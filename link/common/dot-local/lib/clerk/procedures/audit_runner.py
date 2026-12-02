@@ -19,7 +19,7 @@ from pathlib import Path
 import clerk.procedures.audit_panel as panel
 from clerk.domain.audit import Audit
 from clerk.procedures.audit_round import begin_round, next_phase, record_phase
-from clerk.domain.ledger import age_seconds, now, runner_alive, runner_view
+from clerk.domain.ledger import age_seconds, now, runner_alive
 from clerk.base.lib import ClerkError, Refusal, process_alive
 from clerk.procedures.render import Out
 
@@ -31,7 +31,7 @@ def progress_path(ctx):
 
 
 def note_runner_dead(audit):
-    entry = audit.note_runner_dead(runner_view(audit.live), now())
+    entry = audit.note_runner_dead(audit.runner(), now())
     if entry:
         audit.save()
     return entry
@@ -45,7 +45,7 @@ def status(ctx, audit):
 
 def runner_state(audit):
     """The runner of the live round, as it was before a dead one was noted dead."""
-    runner = runner_view(audit.live)
+    runner = audit.runner()
     if runner and not runner["alive"]:
         note_runner_dead(audit)
     return runner
@@ -79,12 +79,13 @@ class Runner:
         self.audit = self.lv = None
 
     def bind(self, audit):
-        self.audit, self.lv = audit, audit.live
+        self.audit, self.lv = audit, audit.live.record
 
     def save(self):
         with self.lock:
             self.audit.save()
-            self.lv = self.audit.live
+            live = self.audit.live
+            self.lv = live.record if live else None
 
     def record(self):
         return self.lv.setdefault("runner", {"pid": os.getpid(), "started_at": now()})
@@ -246,7 +247,7 @@ def drive(ctx, audit, mode, dry_run=False, harness_cmd=None, model=None, restart
                  "allowed_tools": j.get("allowed_tools") or [],
                  "precedents": j.get("precedents") or []} for j in jobs],
                 "held_back": nxt.get("held_back") or []})
-            lv = audit.live
+            lv = audit.live.record
             # Nothing came back, so nothing can advance; a dry run reports the first phase
             # and stops rather than inventing results for the ones after it.
             out.final({"dry_run": True, "phase": nxt["phase"], "plan": trace,
@@ -295,7 +296,7 @@ def drive(ctx, audit, mode, dry_run=False, harness_cmd=None, model=None, restart
             runner.bind(audit)
 
     runner.finish()
-    lv = audit.live
+    lv = audit.live.record
     out.step(f"round {lv['round']} done · ${round(spent, 4)}")
     # Every exit from the round goes through the renderer, so `--raw` stays one stream and
     # the summary is its last line rather than a second, differently-shaped document.
@@ -516,9 +517,9 @@ def _signal_stop(ctx, pid):
 def launch(ctx, audit, argv):
     """`clerk audit run`: start `argv`, the runner of the round, detached, then relay it to
     the end. Returns the code the runner ended with."""
-    r = runner_view(audit.live)
+    r = audit.runner()
     if r and r["alive"] and not r.get("finished_at"):
-        raise Refusal({"ran": False, "phase": audit.live["phase"], "cost_usd": 0.0,
+        raise Refusal({"ran": False, "phase": audit.live.phase, "cost_usd": 0.0,
                        "reason": already_driving(r["pid"])}, 3)
     pid = _detach(argv, ctx.run.dir)
     if not pid:
@@ -530,8 +531,7 @@ def wait(ctx, audit):
     """Wait for the round a runner is driving and end on its summary — or, for a round that
     ended while nobody was waiting, hand back the summary it left. Returns the code the
     runner ended with."""
-    lv = audit.live
-    r = runner_view(lv)
+    r = audit.runner()
     if not r or not r.get("pid"):
         raise Refusal({"waited": False,
                        "reason": "no runner has driven a round here — `clerk audit run` starts one"}, 3)
@@ -549,14 +549,14 @@ def wait(ctx, audit):
     note_runner_dead(audit)
     raise Refusal({"waited": False, "reason": f"the runner (pid {pid}) is gone and left no summary — "
                                               f"`clerk audit run` resumes the round",
-                   "runner": runner_view(audit.live)}, 3)
+                   "runner": audit.runner()}, 3)
 
 
 def stop(ctx, audit):
     """End the round a runner is driving. What had landed stays kept; `clerk audit run`
     resumes it later, spawning only the rest."""
-    lv = audit.live
-    r = runner_view(lv)
+    number = audit.live.number if audit.live else None
+    r = audit.runner()
     if not r or not r["alive"] or r.get("finished_at"):
         raise Refusal({"stopped": False, "reason": "no runner is driving a round here"}, 3)
     pid = int(r["pid"])
@@ -565,6 +565,6 @@ def stop(ctx, audit):
         if not process_alive(pid):
             break
         time.sleep(POLL_S)
-    v = runner_view(Audit(ctx.run).live) or {}
-    return {"stopped": not process_alive(pid), "pid": pid, "round": lv["round"], "phase": v.get("phase"),
+    v = Audit(ctx.run).runner() or {}
+    return {"stopped": not process_alive(pid), "pid": pid, "round": number, "phase": v.get("phase"),
             "kept": v.get("landed") or [], "lost": v.get("in_flight") or []}

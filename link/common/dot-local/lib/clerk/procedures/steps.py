@@ -19,7 +19,7 @@ from pathlib import Path
 
 from clerk.domain.audit import Audit
 from clerk.domain.evidence import fixup_ambiguities, gear, guidelines_read, learn_written, task_signals
-from clerk.domain.ledger import (age_seconds, is_ancestor, now, open_run_summaries, receipt_state, ref_exists, runner_view,
+from clerk.domain.ledger import (age_seconds, is_ancestor, now, open_run_summaries, receipt_state, ref_exists,
                           session_id)
 from clerk.base.lib import CLERK, gitout, worktree_for
 from clerk.procedures.method import Renderer
@@ -315,14 +315,14 @@ def row_audit(ctx):
     if accepted and accepted.holds_at(ctx.head_ct):
         return row("audit", True, rounds_done=len(rounds), accepted_at=accepted.at)
     live = audit.live
-    runner = runner_view(live)
+    runner = audit.runner()
     if runner:
         fields["runner"] = runner
     if runner and runner["alive"]:
-        why = (f"round {live['round']} is running: pid {runner['pid']}, in {runner['phase']} — "
+        why = (f"round {live.number} is running: pid {runner['pid']}, in {runner['phase']} — "
                f"`clerk audit wait` waits for it and ends on its summary")
     elif runner and not runner.get("finished_at"):
-        why = (f"round {live['round']} is in flight but its runner (pid {runner['pid']}) is gone — "
+        why = (f"round {live.number} is in flight but its runner (pid {runner['pid']}) is gone — "
                f"it entered {runner['phase']} at {runner['started_at']}, {len(runner['landed'])} agent(s) "
                f"kept, {len(runner['in_flight'])} to run again; `clerk audit run` resumes it")
     elif not rounds:

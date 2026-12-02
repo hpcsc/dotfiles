@@ -296,15 +296,3 @@ def runner_alive(pid):
         return True
     ps = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True)
     return "clerk" in ps.stdout
-
-
-def runner_view(lv):
-    r = (lv or {}).get("runner")
-    if not r:
-        return None
-    agents = ((lv or {}).get("agents") or {}).get(r.get("phase")) or {}
-    return {"pid": r.get("pid"), "alive": runner_alive(r.get("pid")), "phase": r.get("phase"),
-            "started_at": r.get("started_at"),
-            "finished_at": r.get("finished_at"), "died": r.get("died"),
-            "landed": sorted(k for k, a in agents.items() if a.get("landed_at")),
-            "in_flight": sorted(k for k, a in agents.items() if not a.get("landed_at"))}

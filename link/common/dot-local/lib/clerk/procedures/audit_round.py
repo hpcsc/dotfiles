@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 import clerk.procedures.audit_panel as panel
-from clerk.domain.audit import SEVERITY_RANK, Audit, Finding, content_words, earns_another, tally
+from clerk.domain.audit import SEVERITY_RANK, Audit, Round, content_words, earns_another
 from clerk.domain.ledger import Run, age_seconds, now, receipt_state
 from clerk.base.lib import ClerkError, Refusal, git, git_ok
 from clerk.procedures.stats import finding_rows, span, unwrap_report
@@ -171,7 +171,7 @@ def begin_round(ctx, audit, target=None, base=None, brief=None, request=None, de
     live = audit.begin(args, now(), restart=restart, rounds=rounds,
                        declined_ids=[r["id"] for r in recheck if r.get("decision") == "declined"])
     audit.save()
-    return {"began": True, "round": live["round"], "phase": "scope", "next": next_phase(ctx, audit)}
+    return {"began": True, "round": live.number, "phase": "scope", "next": next_phase(ctx, audit)}
 
 
 def close_round(ctx, audit, report, replan=None):
@@ -438,19 +438,16 @@ def settle_mutations(lv, cwd):
             else:
                 basis = f"mutants: NOT COVERED at {where}: no test runs this line"
             verdicts.append({"finding_id": f["id"], "refuted": r["status"] == "KILLED", "basis": basis})
-    lv["clerk_verdicts"] = verdicts
     tried = sum(1 for f in lv["candidates"] if f.get("mutant_id") or _usable_mutation(f.get("mutation")))
-    if tried:
-        lv["clerk_settled"] = {"tried": tried, "refuted": sum(1 for v in verdicts if v["refuted"]),
-                               "stood": sum(1 for v in verdicts if not v["refuted"]),
-                               "seconds": round(time.monotonic() - started)}
+    Round(lv).settle(verdicts, tried, round(time.monotonic() - started))
 
 
 def next_phase(ctx, audit):
     """The batch of agents that the phase of the live round wants, with every prompt resolved."""
-    lv = audit.live
-    if not lv:
+    live = audit.live
+    if not live:
         raise Refusal({"phase": None, "reason": "no round is in flight — `clerk audit begin` first"}, 3)
+    lv = live.record
     a = lv["args"]
     prompts = panel.load_prompts()
     if not prompts:
@@ -475,9 +472,7 @@ def next_phase(ctx, audit):
             request=a["request"], brief=a["brief"], recheck=a["recheck"],
             test_commands=a["test_commands"], precedents=precedents, breakdown=a.get("breakdown"),
             project_guidelines=a.get("project_guidelines") or [])
-        lv["not_run"], lv["precedents"] = not_run + held_back, precedents
-        if lv["scope"].get("mutants_reason") and not lv["scope"].get("mutants_ran"):
-            lv["not_run"].append(f"mutants — {lv['scope']['mutants_reason']}")
+        live.prepare_review(not_run + held_back, precedents)
         audit.save()
         return {"phase": "review", "round": lv["round"], "concurrent": True,
                 "spawn": [_spawn(f"review:{l['key']}", l["prompt"], "REVIEW_SCHEMA", l["agent"], tools=tools,
@@ -510,7 +505,7 @@ def next_phase(ctx, audit):
                 "record_with": "clerk audit record --phase refute --results <file>"}
 
     if phase == "report":
-        confirmed, refuted = tally(lv)
+        confirmed, refuted = live.tally()
         ctxb = panel._PromptCtx(lv["scope"], prompts, a["request"], a["brief"], (), a["test_commands"])
         return {"phase": "report", "round": lv["round"], "concurrent": False,
                 "spawn": [_spawn("report", ctxb.synth(confirmed, refuted, lv["lens_notes"],
@@ -522,69 +517,9 @@ def next_phase(ctx, audit):
             "record_with": "clerk audit round --report <the report you were handed>"}
 
 
-CONFIDENCE = ("confirmed", "plausible")
-# What a lens may say about a finding beyond the fields every report row has.
-LENS_EXTRAS = ("failure_scenario", "suggested_fix", "quality_kind", "mutant_id")
-
-
-def _finding_row(c, grade):
-    """One report row: the finding as its lens raised it and its refuter left it, with the
-    report agent's grade on top. No grade leaves the lens's severity in place."""
-    f, g = c["finding"], grade or {}
-    severity = g.get("severity") if g.get("severity") in SEVERITY_RANK else f.get("severity")
-    if c.get("blocked") or c.get("unverified"):
-        confidence = "plausible"
-    else:
-        confidence = g.get("confidence") if g.get("confidence") in CONFIDENCE else "confirmed"
-    evidence = str(c.get("basis") or "")
-    if c.get("blocked"):
-        evidence = f"NOT EXECUTED — the check could not run: {evidence}"
-    note = str(g.get("note") or "").strip()
-    if note:
-        evidence = f"{evidence} — {note}" if evidence else note
-    row = {"id": f.get("id"), "severity": severity, "file": f.get("file"), "line": f.get("line"),
-           "claim": f.get("claim"), "nature": f.get("nature"), "lens": f.get("lens"),
-           "confidence": confidence, "evidence": evidence}
-    row.update({k: f[k] for k in LENS_EXTRAS if f.get(k)})
-    if grade is None:
-        row["ungraded"] = True
-    return row
-
-
-def _lint_rows(scope):
-    return [{"id": f"lint-{m.get('rule')}-{Path(str(m.get('file') or '')).name}-{m.get('line') or 0}",
-             "severity": "low", "file": m.get("file"), "line": m.get("line"), "claim": m.get("message"),
-             "nature": "quality", "lens": "clerk-lint", "confidence": "confirmed",
-             "evidence": f"`clerk lint` rule {m.get('rule')}"}
-            for m in (scope or {}).get("mechanical") or []]
-
-
-def _report(lv, graded):
-    """The round's report: the report agent's grades and ranking, joined onto what the
-    ledger already holds for each survivor.
-
-    The agent writes a grade, not a finding. The claim, file, lens and evidence were in the
-    ledger before it ran, and writing them out again kept each round waiting minutes on
-    output. The join must never lose a defect or make one up, so a survivor the agent
-    leaves out is reported at its lens's grade, and an id it invents is dropped."""
-    graded = graded if isinstance(graded, dict) else {}
-    confirmed, _ = tally(lv)
-    by_id = {str(c["finding"].get("id")): c for c in confirmed}
-    grades = {}
-    for g in graded.get("findings") or []:
-        gid = str(g.get("id")) if isinstance(g, dict) else None
-        if gid in by_id and gid not in grades:
-            grades[gid] = g
-    rows = [_finding_row(by_id[i], g) for i, g in grades.items()]
-    rows += [_finding_row(c, None) for i, c in by_id.items() if i not in grades]
-    rows += _lint_rows(lv.get("scope"))
-    # Stable, so the agent's ranking holds inside each grade.
-    rows.sort(key=lambda r: SEVERITY_RANK.get(r.get("severity"), 3))
-    return {"findings": rows, "coverage_gaps": list(graded.get("coverage_gaps") or []),
-            "summary": graded.get("summary") or ""}
-
-
 def _read_results(pathish):
+    if not pathish:
+        raise ClerkError("record needs --results <file|-> ")
     raw = sys.stdin.read() if pathish == "-" else Path(pathish).read_text(encoding="utf-8")
     try:
         return json.loads(raw)
@@ -594,75 +529,10 @@ def _read_results(pathish):
 
 def record_phase(ctx, audit, phase, results):
     """Take the replies of the phase that the live round is on, and advance it."""
-    lv = audit.live
-    if not lv:
+    if not audit.live:
         raise Refusal({"recorded": False, "reason": "no round is in flight — `clerk audit begin` first"}, 3)
     if not phase:
         raise ClerkError("record needs --phase <scope|review|dedupe|refute|report>")
-    if phase != lv["phase"]:
-        raise Refusal({"recorded": False, "phase": lv["phase"],
-                       "reason": f"this round is on '{lv['phase']}', not '{phase}' — "
-                                 f"`clerk audit next` says what it wants"}, 3)
-    if not results:
-        raise ClerkError("record needs --results <file|-> ")
-    data = _read_results(results)
-    ph = lv["phase"]
-
-    if ph == "scope":
-        lv["scope"] = data if isinstance(data, dict) else (data[0] if data else {})
-        audit.data["last_scope"] = lv["scope"]
-        lv["phase"] = "review"
-    elif ph == "review":
-        rows = data if isinstance(data, list) else [data]
-        lv["reviews"] = rows
-        cands, notes = [], []
-        for r in rows:
-            if not isinstance(r, dict):
-                continue
-            if r.get("note"):
-                notes.append(f"{r.get('lens', r.get('id', 'lens'))}: {r['note']}")
-            for f in r.get("findings") or []:
-                f.setdefault("lens", r.get("lens") or r.get("id"))
-                cands.append(f)
-        declined = [r for r in lv["args"].get("recheck") or [] if r.get("decision") == "declined"]
-        kept, suppressed = [], []
-        for f in cands:
-            d = Finding(f).restates(declined)
-            if d:
-                suppressed.append({"id": f.get("id"), "lens": f.get("lens"), "declined": d.get("id")})
-                notes.append(f"{f.get('lens')}: re-raised the declined finding {d.get('id')} as "
-                             f"{f.get('id')}; dropped as settled")
-            else:
-                kept.append(f)
-        cands, premerged = panel.premerge(kept)
-        lv["candidates"], lv["lens_notes"] = cands, notes
-        lv["suppressed"], lv["premerged"] = suppressed, premerged
-        # One finding needs no grouping pass, and none needs no refutation either.
-        lv["phase"] = "dedupe" if len(cands) > 1 else ("refute" if cands else "report")
-    elif ph == "dedupe":
-        clusters = data.get("clusters") if isinstance(data, dict) else None
-        merged, collapsed, why = panel.merge_clusters(lv["candidates"], clusters)
-        lv["candidates"] = merged
-        if why:
-            lv["not_run"].append(f"dedupe — {why}")
-        lv["dedupe_collapsed"] = collapsed
-        lv["phase"] = "refute" if lv["candidates"] else "report"
-    elif ph == "refute":
-        rows = data if isinstance(data, list) else [data]
-        # A batched refuter answers with `verdicts`, one per claim it was given.
-        from_agents = [v for r in rows
-                       for v in (r["verdicts"] if isinstance(r, dict) and isinstance(r.get("verdicts"), list)
-                                 else [r])]
-        lv["verdicts"] = list(lv.get("clerk_verdicts") or []) + from_agents
-        lv["phase"] = "report"
-    elif ph == "report":
-        lv["report"] = _report(lv, data if isinstance(data, dict) else (data[0] if data else {}))
-        lv["phase"] = "done"
-    else:
-        raise ClerkError(f"unknown phase '{ph}'")
-
+    took = audit.take(phase, lambda: _read_results(results))
     audit.save()
-    out = {"recorded": True, "phase": ph, "next": next_phase(ctx, audit)}
-    if ph == "review":
-        out["suppressed"], out["premerged"] = lv["suppressed"], lv["premerged"]
-    return out
+    return {"recorded": True, "phase": phase, "next": next_phase(ctx, audit), **took}

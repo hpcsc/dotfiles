@@ -421,65 +421,6 @@ def scope_prompt(prompts, *, target="branch", base_ref=None, prior_scope=None):
     return P("scope-open") + "\n\n" + prior + body + "\n" + P("scope-rules")
 
 
-def _merged(members):
-    """One finding standing for several: the most telling copy, carrying every lens that
-    raised one of them and the ids it stands for."""
-    rep = dict(sorted(members, key=lambda f: Finding(f).rank)[0])
-    if len(members) > 1:
-        lenses = []
-        for m in members:
-            for k in str(m.get("lens") or "").split("+"):
-                k = k.strip()
-                if k and k not in lenses:
-                    lenses.append(k)
-        rep["lens"] = " + ".join(lenses)
-        rep["merged_from"] = [m["id"] for m in members]
-    return rep
-
-
-def merge_clusters(candidates, clusters):
-    """(merged, collapsed, reason). The grouping is accepted only when it accounts for
-    every finding exactly once. An agent that drops an id would delete a defect here,
-    silently and permanently — the one failure this stage must not have. Rejecting a
-    grouping costs the redundant refutations it meant to save; losing a finding costs
-    the audit its point."""
-    by_id = {f["id"]: f for f in candidates}
-    proposed = [c.get("ids") or [] for c in (clusters or [])]
-    flat = [i for ids in proposed for i in ids]
-    complete = (len(flat) == len(candidates)
-                and len(set(flat)) == len(candidates)
-                and all(i in by_id for i in flat))
-    if not complete:
-        return candidates, 0, ("the grouping did not account for every finding exactly once, "
-                               "so it was dropped and each finding verified on its own")
-    merged = []
-    for ids in proposed:
-        members = [by_id[i] for i in ids]
-        merged.append(_merged(members))
-    return merged, len(candidates) - len(merged), None
-
-
-def premerge(candidates):
-    """(merged, collapsed): findings several lenses raised under one id become one
-    finding carrying every lens, before any agent is asked to group anything. Lenses
-    that re-raise a rechecked finding reuse its id verbatim, and a grouping agent has
-    been seen to hand those back as separate clusters, so the identical case is settled
-    here and only the judgment calls reach it."""
-    by_id, order = {}, []
-    for f in candidates:
-        key = str(f.get("id") or "").strip().lower()
-        if not key or key not in by_id:
-            by_id[key or id(f)] = [f]
-            order.append(key or id(f))
-        else:
-            by_id[key].append(f)
-    merged = []
-    for key in order:
-        members = by_id[key]
-        merged.append(_merged(members))
-    return merged, len(candidates) - len(merged)
-
-
 def refuters_for(finding, depth):
     """How many independent refuters a claim gets. `deep` puts three on anything that
     would matter and takes the majority."""

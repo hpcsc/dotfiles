@@ -110,7 +110,7 @@ The ledger is under `.git`, so that a write never makes the tree dirty, and a re
 | Change the skill text | `method/implement/body.md` or a variant, then `task common:gen` | `task common:gen:skills:check` |
 | Record a new fact of a run | A procedure calls `Run.put`, `Run.mark` or `Run.record_claim` | the suite of that command |
 | Read a fact from the commands that ran | A reader in `lib/clerk/domain/evidence.py`, and the command in `LOGGED` | `tests/clerk-step-test.sh` |
-| Change an audit rule | `Audit` and `tally` in `lib/clerk/domain/audit.py`, and the prompts in `method/audit-implement/prompts/` | `tests/clerk-step-test.sh` |
+| Change an audit rule | `Audit`, `Round` and `Finding` in `lib/clerk/domain/audit.py`, and the prompts in `method/audit-implement/prompts/` | `tests/clerk-step-test.sh` |
 | Change how an agent starts | `_argv` and `_envelope` in `lib/clerk/adapters/harness.py` | `tests/clerk-test.sh` |
 | Ask git something new | A member of `Repo` in `lib/clerk/base/repo.py`. Every git call goes through `git`, `gitout` or `git_ok` in `lib/clerk/base/lib.py` | the suite of the caller |
 

@@ -19,12 +19,12 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+from clerk.domain.audit import PHASES
 from clerk.domain.ledger import Run, all_run_summaries, runs_root
 from clerk.base.lib import ClerkError, Refusal
 
 STEPS = ["ground", "decompose", "build", "suite", "audit", "match-request",
          "verify-run", "land", "learn"]
-PHASES = ["scope", "review", "dedupe", "refute", "report"]
 # The work that clerk does itself in a round, each at the place where the round waits for it.
 ROUND_ORDER = ["scope", "mutants", "review", "dedupe", "settle", "refute", "report"]
 # A shorter gap is the model or a tool at work, however slow.
@@ -221,7 +221,7 @@ def phase_rows(agents):
     for a in agents:
         by.setdefault(a.get("phase") or "?", []).append(a)
     rows = []
-    for ph in PHASES + sorted(k for k in by if k not in PHASES):
+    for ph in list(PHASES) + sorted(k for k in by if k not in PHASES):
         xs = by.get(ph)
         if not xs:
             continue

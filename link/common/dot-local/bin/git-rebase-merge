@@ -3,9 +3,9 @@ set -euo pipefail
 
 usage="usage: git rebase-merge
 
-Rebase the current branch onto the default branch, and fast-forward the
-default branch to it. Run it on the branch, not on the default branch. The
-default branch is origin/HEAD, or main, or master.
+Rebase the current branch onto the default branch, fast-forward the default
+branch to it, and delete the branch. Run it on the branch, not on the default
+branch. The default branch is origin/HEAD, or main, or master.
 
 It does not fetch and does not push. If the rebase stops with a conflict,
 resolve it, run git rebase --continue, and run git rebase-merge again."
@@ -37,3 +37,6 @@ fi
 git rebase "$default"
 git switch "$default"
 git merge --ff-only "$branch"
+git merge-base --is-ancestor "$branch" "$default"
+# -d compares with the upstream of the branch, which still has the commits from before the rebase
+git branch -D "$branch"

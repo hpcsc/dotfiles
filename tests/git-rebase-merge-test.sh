@@ -17,6 +17,7 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 commit()   { printf '%s\n' "$2" >> "$1/$3" && git -C "$1" add "$3" && git -C "$1" commit -qm "$2"; }
+branches() { git -C "$1" branch --format='%(refname:short)' | paste -sd' ' -; }
 run()      { (cd "$1" && git rebase-merge) >/dev/null 2>&1; echo $?; }
 
 printf '\ngit rebase-merge\n'
@@ -34,9 +35,18 @@ commit "$WORK/one" "feature work" f.txt
 git -C "$WORK/one" switch -q main
 commit "$WORK/one" "main work" m.txt
 git -C "$WORK/one" switch -q feature
-eq "a branch is rebased and merged" "0" "$(run "$WORK/one")"
+eq "a branch is rebased, merged and deleted" "0" "$(run "$WORK/one")"
 eq "the default branch is checked out after the merge" "main" "$(git -C "$WORK/one" branch --show-current)"
 eq "the history of the default branch is linear" "feature work|main work|base" "$(git -C "$WORK/one" log --format=%s | paste -sd'|' -)"
+eq "only the default branch is left" "main" "$(branches "$WORK/one")"
+
+git -C "$WORK/one" switch -qc pushed
+commit "$WORK/one" "pushed work" p.txt
+git -C "$WORK/one" push -q -u origin pushed 2>/dev/null
+git -C "$WORK/one" switch -q main
+commit "$WORK/one" "more main work" n.txt
+git -C "$WORK/one" switch -q pushed
+eq "a branch that was pushed before the rebase is deleted too" "0|main" "$(run "$WORK/one")|$(branches "$WORK/one")"
 
 eq "it refuses to run on the default branch" "1" "$(run "$WORK/one")"
 
@@ -44,13 +54,13 @@ git init -q -b main "$WORK/two"
 commit "$WORK/two" base a.txt
 git -C "$WORK/two" switch -qc topic
 commit "$WORK/two" "topic work" t.txt
-eq "without origin/HEAD it uses main" "0|main" "$(run "$WORK/two")|$(git -C "$WORK/two" branch --show-current)"
+eq "without origin/HEAD it uses main" "0|main" "$(run "$WORK/two")|$(branches "$WORK/two")"
 
 git init -q -b master "$WORK/three"
 commit "$WORK/three" base a.txt
 git -C "$WORK/three" switch -qc topic
 commit "$WORK/three" "topic work" t.txt
-eq "without origin/HEAD or main it uses master" "0|master" "$(run "$WORK/three")|$(git -C "$WORK/three" branch --show-current)"
+eq "without origin/HEAD or main it uses master" "0|master" "$(run "$WORK/three")|$(branches "$WORK/three")"
 
 git init -q -b main "$WORK/four"
 commit "$WORK/four" base a.txt

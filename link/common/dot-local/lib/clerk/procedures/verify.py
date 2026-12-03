@@ -79,9 +79,8 @@ def verify(tasks_override=None, cwd=None):
     th = repo.tasks_home
     tasks, _ = repo.breakdown_for(tasks_override)
     state = repo.state_dir
-    default = repo.default_branch
     head = repo.head_sha
-    base = gitout("merge-base", "HEAD", default, cwd=cwd) if default else None
+    base = repo.merge_base
     findings, gaps, hints = [], [], []
 
     # 1. uncommitted-work — a task that did not close leaves its work staged, so a plain

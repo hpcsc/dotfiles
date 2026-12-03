@@ -17,7 +17,7 @@ def resolve_base(explicit):
     # so a caller that passes neither gets the branch point rather than a guess.
     r = repo()
     default = r.default_branch
-    base = gitout("merge-base", "HEAD", default) if default else None
+    base = r.merge_base
     if base and r.current_branch != default:
         return base
     # Standing on the default branch there is no other branch to fork from, which is the
@@ -25,9 +25,9 @@ def resolve_base(explicit):
     # not been pushed. Their base is where the branch and its upstream last agreed.
     up = git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}")
     if up.returncode == 0:
-        mb = git("merge-base", "HEAD", up.stdout.strip())
-        if mb.returncode == 0 and mb.stdout.strip():
-            return mb.stdout.strip()
+        mb = r.merge_base_with(up.stdout.strip())
+        if mb:
+            return mb
     raise ClerkError("could not resolve a base: this branch has no other branch to fork from and no "
                      "upstream to compare against. Pass --base <ref> — the commit the work started from")
 

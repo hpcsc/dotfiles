@@ -113,7 +113,10 @@ class Repo:
 
     @cached_property
     def merge_base(self):
-        return gitout("merge-base", "HEAD", self.default_branch, cwd=self.cwd) if self.default_branch else None
+        return self.merge_base_with(self.default_branch) if self.default_branch else None
+
+    def merge_base_with(self, ref):
+        return gitout("merge-base", "HEAD", ref, cwd=self.cwd)
 
     def is_commit(self, rev):
         return gitout("cat-file", "-t", rev, cwd=self.cwd) == "commit"

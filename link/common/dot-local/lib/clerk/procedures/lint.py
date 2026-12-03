@@ -2,6 +2,7 @@ import re
 from pathlib import Path
 
 from clerk.base.lib import git
+from clerk.base.repo import Repo
 
 RULES = ("comment-plan-position", "test-umbrella", "type-methods-split")
 
@@ -20,9 +21,9 @@ def diff_range(root, base, staged):
     if base:
         return [f"{base}...HEAD"]
     for ref in ("origin/HEAD", "origin/main", "origin/master", "main", "master"):
-        r = git("merge-base", "HEAD", ref, cwd=root)
-        if r.returncode == 0 and r.stdout.strip():
-            return [f"{r.stdout.strip()}...HEAD"]
+        mb = Repo(root).merge_base_with(ref)
+        if mb:
+            return [f"{mb}...HEAD"]
     return ["--cached"]
 
 

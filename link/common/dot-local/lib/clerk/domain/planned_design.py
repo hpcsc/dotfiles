@@ -7,7 +7,6 @@ from pathlib import Path
 from clerk.domain.breakdown import Breakdown
 from clerk.adapters import design_reader
 from clerk.adapters.design_reader import qualified
-from clerk.base.lib import gitout
 from clerk.base.repo import ledger_read
 
 
@@ -196,7 +195,8 @@ def finish_findings(r, side, n):
         return [], "no planned design is bound to the run"
     still_open = Breakdown.load(side).open_tasks
     last = len(still_open) == 1 and still_open[0].n == n
-    base = design_reader.run_base(ld, r.work_tree) or gitout("merge-base", "HEAD", r.default_branch or "HEAD", cwd=r.work_tree)
+    from clerk.domain.ledger import Run
+    base = Run(ld).base(r) or (r.merge_base if r.default_branch else r.head_sha)
     extra = planned_dirs(planned, r.work_tree) if last else ()
     design = design_reader.built(r.work_tree, base, None, with_uses=last, extra_dirs=extra)
     if design.get("not_checked"):

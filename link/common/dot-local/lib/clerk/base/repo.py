@@ -108,6 +108,13 @@ class Repo:
         return gitout("rev-parse", "--abbrev-ref", "HEAD", cwd=self.cwd) or ""
 
     @cached_property
+    def merge_base(self):
+        return gitout("merge-base", "HEAD", self.default_branch, cwd=self.cwd) if self.default_branch else None
+
+    def is_commit(self, rev):
+        return gitout("cat-file", "-t", rev, cwd=self.cwd) == "commit"
+
+    @cached_property
     def head_sha(self):
         return gitout("rev-parse", "HEAD", cwd=self.cwd)
 

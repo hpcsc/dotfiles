@@ -657,29 +657,6 @@ def render_changes(design, unplanned, absent, notes, words, title="Design change
 
 
 # --------------------------------------------------------------------------------
-# The run's base
-# --------------------------------------------------------------------------------
-
-def run_base(run_dir, cwd):
-    """The commit that the changes of the run start from, when the ledger has its start and git
-    still knows it: the start, or the default branch that a rebase put under the branch since.
-    The land of another run moves the default branch, and its files are not changes of this run."""
-    from clerk.base.repo import Repo, ledger_read
-    meta = ledger_read(Path(run_dir) / "run.json", {}) or {}
-    start = meta.get("start_commit")
-    if not start or gitout("cat-file", "-t", start, cwd=cwd) != "commit":
-        return None
-    repo = Repo(cwd)
-    default, branch = repo.default_branch, repo.current_branch
-    if not default or not branch or branch in (default, "HEAD"):
-        return start
-    onto = gitout("merge-base", "HEAD", default, cwd=cwd)
-    if onto and onto != start and git("merge-base", "--is-ancestor", start, onto, cwd=cwd).returncode == 0:
-        return onto
-    return start
-
-
-# --------------------------------------------------------------------------------
 # The refusals at `clerk finish`
 # --------------------------------------------------------------------------------
 

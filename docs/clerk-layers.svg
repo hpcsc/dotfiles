@@ -169,7 +169,7 @@
 <rect x="224" y="506" width="63" height="44" rx="6" fill="#FFFFFF" stroke="#2F5D50" stroke-opacity="0.55"/>
 <text x="234" y="525" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">ledger</text>
 <text x="234" y="540" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#2F5D50">Run</text>
-<rect x="230" y="545" width="15" height="2.5" rx="1.2" fill="#2F5D50" opacity="0.8"><title>210 lines</title></rect>
+<rect x="230" y="545" width="16" height="2.5" rx="1.2" fill="#2F5D50" opacity="0.8"><title>225 lines</title></rect>
 <rect x="295" y="506" width="56" height="44" rx="6" fill="#FFFFFF" stroke="#2F5D50" stroke-opacity="0.55"/>
 <text x="305" y="525" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">panel</text>
 <text x="305" y="540" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#2F5D50">Panel</text>
@@ -185,7 +185,7 @@
 <rect x="568" y="506" width="85" height="44" rx="6" fill="#FFFFFF" stroke="#2F5D50" stroke-opacity="0.55"/>
 <text x="578" y="525" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">situation</text>
 <text x="578" y="540" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#2F5D50">Situation</text>
-<rect x="574" y="545" width="24" height="2.5" rx="1.2" fill="#2F5D50" opacity="0.8"><title>235 lines</title></rect>
+<rect x="574" y="545" width="24" height="2.5" rx="1.2" fill="#2F5D50" opacity="0.8"><title>234 lines</title></rect>
 <rect x="661" y="506" width="85" height="44" rx="6" fill="#FFFFFF" stroke="#2F5D50" stroke-opacity="0.55"/>
 <text x="671" y="525" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">survivors</text>
 <text x="671" y="540" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#2F5D50">Survivors</text>
@@ -198,7 +198,7 @@
 <text x="26" y="650" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5C645F">the tools outside clerk</text>
 <rect x="224" y="600" width="114" height="30" rx="6" fill="#FFFFFF" stroke="#7E95AC" stroke-opacity="0.55"/>
 <text x="234" y="619" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">design_reader</text>
-<rect x="230" y="625" width="101" height="2.5" rx="1.2" fill="#7E95AC" opacity="0.8"><title>701 lines</title></rect>
+<rect x="230" y="625" width="97" height="2.5" rx="1.2" fill="#7E95AC" opacity="0.8"><title>678 lines</title></rect>
 <rect x="346" y="600" width="71" height="30" rx="6" fill="#FFFFFF" stroke="#7E95AC" stroke-opacity="0.55"/>
 <text x="356" y="619" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">harness</text>
 <rect x="352" y="625" width="40" height="2.5" rx="1.2" fill="#7E95AC" opacity="0.8"><title>478 lines</title></rect>
@@ -219,7 +219,7 @@
 <rect x="294" y="727" width="9" height="2.5" rx="1.2" fill="#9AA39D" opacity="0.8"><title>227 lines</title></rect>
 <rect x="337" y="702" width="49" height="30" rx="6" fill="#FFFFFF" stroke="#9AA39D" stroke-opacity="0.55"/>
 <text x="347" y="721" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">repo</text>
-<rect x="343" y="727" width="22" height="2.5" rx="1.2" fill="#9AA39D" opacity="0.8"><title>424 lines</title></rect>
+<rect x="343" y="727" width="22" height="2.5" rx="1.2" fill="#9AA39D" opacity="0.8"><title>431 lines</title></rect>
 <rect x="394" y="702" width="78" height="30" rx="6" fill="#FFFFFF" stroke="#9AA39D" stroke-opacity="0.55"/>
 <text x="404" y="721" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">settings</text>
 <rect x="400" y="727" width="25" height="2.5" rx="1.2" fill="#9AA39D" opacity="0.8"><title>272 lines</title></rect>

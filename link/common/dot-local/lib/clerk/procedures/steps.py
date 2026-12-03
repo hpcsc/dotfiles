@@ -249,7 +249,7 @@ def row_audit(situation):
     audit = situation.run.audit
     rounds = audit.rounds
     accepted = audit.acceptance
-    fields = dict(request=situation.run.meta.get("request"), base=situation.facts.get("base"),
+    fields = dict(request=situation.run.meta.get("request"), base=situation.facts.get("merge_base"),
                   test_commands=situation.facts.get("test_commands"),
                   rounds_planned=audit.rounds_planned, rounds_done=len(rounds),
                   last_round_fresh=bool(rounds) and rounds[-1].get("code_tree") == situation.head_ct)
@@ -279,7 +279,7 @@ def row_audit(situation):
 
 def row_match_request(situation):
     claim = situation.run.claim("match-request")
-    base = situation.facts.get("base")
+    base = situation.facts.get("merge_base")
     log = gitout("log", "--oneline", f"{base}..HEAD", cwd=situation.cwd) if base else gitout("log", "--oneline", "-20", cwd=situation.cwd)
     fields = dict(request=situation.run.meta.get("request"), log=(log or "").splitlines(), questions=MATCH_QUESTIONS)
     if claim and claim.holds_at(situation.head_ct):

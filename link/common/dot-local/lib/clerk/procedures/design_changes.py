@@ -21,12 +21,12 @@ def run_dir(r):
 def default_base(r):
     ld = run_dir(r)
     if ld:
-        start = design_reader.run_base(ld, r.work_tree)
+        start = Run(ld).base(r)
         if start:
             return start
     if not r.default_branch:
         raise ClerkError("no default branch to compare with — pass --base <ref>")
-    base = gitout("merge-base", "HEAD", r.default_branch, cwd=r.work_tree)
+    base = r.merge_base
     if not base:
         raise ClerkError(f"no merge-base between HEAD and {r.default_branch} — pass --base <ref>")
     return base

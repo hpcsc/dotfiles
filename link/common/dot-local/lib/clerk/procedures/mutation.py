@@ -5,8 +5,8 @@ import sys
 from dataclasses import dataclass
 
 import clerk.adapters.mutants as mutants
-from clerk.adapters.design_reader import run_base
 from clerk.base.lib import ClerkError, gitout
+from clerk.domain.ledger import Run
 from clerk.domain.survivors import Survivors, keyed, keys
 from clerk.procedures.tasks import open_task
 
@@ -46,7 +46,7 @@ def nothing_changed(root, base):
 
 
 def no_change_reason(r, base):
-    start = run_base(r.ledger_dir, r.work_tree) if r.ledger_dir else None
+    start = Run(r.ledger_dir).base(r) if r.ledger_dir else None
     return (f"no Go, Python or Elixir file outside the tests changes against {base}, so no mutant "
             f"ran. To check work that is already in a commit, pass --base <the commit before it>"
             + (f": the changes of this run start at {start[:10]}" if start else ""))

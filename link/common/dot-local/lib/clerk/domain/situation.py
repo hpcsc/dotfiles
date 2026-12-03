@@ -70,7 +70,6 @@ def prepare(cwd=None, request=None, repo=None):
     wt = r.work_tree
     th = r.tasks_home
     default = r.default_branch
-    base = gitout("merge-base", "HEAD", default, cwd=cwd) if default else None
     learn, learn_src = resolve_learnings_path(root), "resolved"
     if request:
         override = request_learnings_path(request, root)
@@ -88,7 +87,7 @@ def prepare(cwd=None, request=None, repo=None):
         "in_worktree": root != wt,
         "branch": r.current_branch,
         "default_branch": default or None,
-        "base": base or None,
+        "merge_base": r.merge_base or None,
         "code_tree": r.code_tree("HEAD"),
         "run": Path(ld).name if ld else None,
         "runs_open": r.open_runs,

@@ -19,6 +19,7 @@ from clerk.domain.panel import canonical_lang, mutated_files
 from clerk.domain.audit import SEVERITY_RANK, Round, content_words, earns_another
 from clerk.domain.ledger import Run, age_seconds, now
 from clerk.base.lib import ClerkError, Refusal, git, git_ok
+from clerk.base.repo import Repo
 from clerk.procedures.stats import finding_rows, span, unwrap_report
 from clerk.domain.breakdown import Breakdown
 from clerk.domain.survivors import Survivors
@@ -215,11 +216,10 @@ def decide(situation, audit, finding, plan, chosen):
 def mutants_after_last_round(situation, last):
     """No audit round reads a fix made after the last one, so the last `clerk mutants` must."""
     from clerk.adapters import mutants
-    from clerk.adapters.design_reader import run_base
     sha = last.get("sha")
     if not sha or not git_ok("cat-file", "-e", f"{sha}^{{commit}}", cwd=situation.cwd):
         return None
-    base = run_base(situation.run.dir, situation.cwd)
+    base = situation.run.base(Repo(situation.cwd))
     sources = mutants.sources_changed_since(situation.cwd, sha)
     if base:
         own = set(mutants.changed_sources(situation.cwd, base))

@@ -127,6 +127,21 @@ class Run:
     def done(self):
         return self.section("done", {})
 
+    def base(self, repo):
+        """The commit that the changes of the run start from: its start, or the merge base with
+        the default branch after a rebase. The land of another run moves the default branch,
+        and its files are not changes of this run."""
+        start = self.meta.get("start_commit")
+        if not start or not repo.is_commit(start):
+            return None
+        default, branch = repo.default_branch, repo.current_branch
+        if not default or not branch or branch in (default, "HEAD"):
+            return start
+        onto = repo.merge_base
+        if onto and onto != start and is_ancestor(start, onto, repo.cwd):
+            return onto
+        return start
+
     @property
     def integrated(self):
         """Whether the run has landed on the default branch."""

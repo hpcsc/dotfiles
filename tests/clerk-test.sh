@@ -564,7 +564,7 @@ git -C "$R7" add -A && git -C "$R7" commit -qm "Add symbols"
 # base == HEAD, which made every base..HEAD diff empty and every scoped check vacuous.
 eq "resolves a default branch without a remote" "main" "$(run "$R7" prepare | jq -r '.default_branch')"
 eq "and a base that is not HEAD" "false" \
-   "$(run "$R7" prepare | jq -r '.base == null or (.base == "'"$(git -C "$R7" rev-parse HEAD)"'")')"
+   "$(run "$R7" prepare | jq -r '.merge_base == null or (.merge_base == "'"$(git -C "$R7" rev-parse HEAD)"'")')"
 
 receipt_ok "$R7" "go test ./..." >/dev/null
 V=$(run "$R7" verify)

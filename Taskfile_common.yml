@@ -55,6 +55,11 @@ tasks:
     cmds:
       - ./tests/tmux-custom-keys-test.sh
 
+  test:git-rebase-merge:
+    desc: Run the git-rebase-merge fixture tests
+    cmds:
+      - ./tests/git-rebase-merge-test.sh
+
   test:tmux-deliverables:
     desc: Run the tests of the tmux-deliverables TUI
     dir: ./tools/tmux-deliverables

@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage="usage: git rebase-merge
+
+Rebase the current branch onto the default branch, and fast-forward the
+default branch to it. Run it on the branch, not on the default branch. The
+default branch is origin/HEAD, or main, or master.
+
+It does not fetch and does not push. If the rebase stops with a conflict,
+resolve it, run git rebase --continue, and run git rebase-merge again."
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+  echo "$usage"
+  exit 0
+fi
+
+default_branch() {
+  local remote_head
+  if remote_head=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null); then
+    echo "${remote_head#origin/}"
+  elif git show-ref --verify --quiet refs/heads/main; then
+    echo main
+  else
+    echo master
+  fi
+}
+
+default=$(default_branch)
+branch=$(git branch --show-current)
+
+if [[ -z "$branch" || "$branch" == "$default" ]]; then
+  echo "git rebase-merge: switch to a branch other than $default first" >&2
+  exit 1
+fi
+
+git rebase "$default"
+git switch "$default"
+git merge --ff-only "$branch"

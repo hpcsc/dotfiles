@@ -19,7 +19,7 @@ from pathlib import Path
 from clerk.domain.ledger import age_seconds, is_ancestor, now, session_id
 from clerk.base.lib import CLERK, gitout
 from clerk.procedures.method import Renderer
-from clerk.base.repo import archive_record, breakdown_side
+from clerk.base.repo import Repo, archive_record, breakdown_side
 from clerk.procedures.tasks import assessment_findings
 from clerk.domain.breakdown import Breakdown, Task
 from clerk.procedures.verify import verify
@@ -249,7 +249,7 @@ def row_audit(situation):
     audit = situation.run.audit
     rounds = audit.rounds
     accepted = audit.acceptance
-    fields = dict(request=situation.run.meta.get("request"), base=situation.facts.get("merge_base"),
+    fields = dict(request=situation.run.meta.get("request"), base=situation.run.base(Repo(situation.cwd)) or situation.facts.get("merge_base"),
                   test_commands=situation.facts.get("test_commands"),
                   rounds_planned=audit.rounds_planned, rounds_done=len(rounds),
                   last_round_fresh=bool(rounds) and rounds[-1].get("code_tree") == situation.head_ct)

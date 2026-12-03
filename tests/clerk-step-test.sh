@@ -787,6 +787,19 @@ receipt_ok "$RB" true >/dev/null
 eq "and after a new receipt, the audit, because its acceptance holds at the code before the rebase" "audit" \
    "$(run "$RB" step | field .step)"
 
+# A deliverable stacked on the branch of another deliverable that is not merged yet: the audit
+# reads the changes of this run, and not the commits of the branch under it.
+RST=$(new_repo)
+git -C "$RST" switch -qc under && printf 'under\n' > "$RST/under.go" && commit_all "$RST" "The deliverable under this one"
+git -C "$RST" switch -qc rst
+run "$RST" step start rst --request "Stack it" >/dev/null; run "$RST" guidelines --caller ui --only >/dev/null
+run "$RST" isolate rst --in-place >/dev/null
+seed "$RST" rst; run "$RST" step done decompose --tasks-file tasks/rst.md >/dev/null; commit_all "$RST" "Breakdown"
+build_tasks "$RST"
+receipt_ok "$RST" true >/dev/null
+eq "a run stacked on another branch gives the audit the commit that it started at as the base, not the merge base" \
+   "audit|$(git -C "$RST" rev-parse under)" "$(run "$RST" step | jq -r '[.step, .base] | join("|")')"
+
 # A branch merged and deleted before its land step, without clerk ever being told: the merge
 # skipped the steps after the build, so the run stays open at land and names them.
 RX=$(new_repo); mkdir -p "$RX/tasks"

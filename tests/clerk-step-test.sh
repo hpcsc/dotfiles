@@ -735,6 +735,10 @@ eq "with another run open there, the learn step names its run in the command" "t
    "$(run "$RL" step --run lz | jq -r '.done_by | contains("clerk learn add") and contains("--run lz")')"
 eq "a learning for a run that does not exist is refused before it is written" "2|no" \
    "$(rc "$RL" learn add --run nope --type convention --title "T" --learning "x" --apply-when "y")|$([ -f "$RL/tasks/learnings.md" ] && echo yes || echo no)"
+NR=$(run "$RL" learn add --path "$RL/tasks/no-run.md" --type convention --title "No run named" --learning "x" --apply-when "y"); NRRC=$?
+eq "with two runs open on the default branch, a learning that names no run is written, and committed for neither" "0|null|yes" \
+   "$NRRC|$(printf '%s' "$NR" | jq -r '.committed')|$([ -f "$RL/tasks/no-run.md" ] && echo yes || echo no)"
+rm -f "$RL/tasks/no-run.md"
 LL=$(run "$RL" learn add --run lz --type convention --title "Land from the main checkout" --learning "A fact." \
      --apply-when "Always." --feature lz)
 eq "a run that landed on the default branch commits its learning there, as a commit of that file" \

@@ -36,9 +36,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 from clerk.base.lib import Parser, call_main, die, emit, take_verb  # noqa: E402
-from clerk.base.repo import Repo  # noqa: E402
-from clerk.procedures.learn import (TYPES, add, commit_learning, drop, existing_titles, in_repo_history,  # noqa: E402
-                                   index, matching, resolve_path, show)
+from clerk.domain.situation import Situation  # noqa: E402
+from clerk.procedures.learn import (TYPES, drop, existing_titles, index, matching, record,  # noqa: E402
+                                   resolve_path, show)
 
 VERBS = ("add", "list", "index", "show", "drop")
 VALUE_FLAGS = ("--type", "--title", "--learning", "--apply-when", "--task", "--feature", "--path",
@@ -129,31 +129,8 @@ def main(argv):
     if missing:
         die(f"missing {', '.join(missing)} — every field of the block is required, because "
             f"an entry without one is the entry a later run cannot act on")
-    if args.run and not Repo().named_ledger(args.run):
-        die(f"no run '{args.run}' — `clerk step status` from the default branch lists them")
-
-    replaced = add(path, args.type, args.title, args.learning, args.apply_when,
-                   args.task, args.feature, args.replace)
-
-    # Whether to commit it is a decision and stays with the caller: writing changes what
-    # your next run reads, committing changes what everyone's does. A run that integrated
-    # is the exception, because it has landed and nobody reviews a branch for it. Containment
-    # is asked first, because `git check-ignore` answers "not ignored" for a path outside the
-    # repo entirely, and reading that as "tracked" would tell the caller to commit a file git
-    # has never heard of.
-    committed, not_committed = commit_learning(path, args.title, args.run)
-    tracked = in_repo_history(path)
-    emit({"ok": True, "path": str(path), "title": args.title, "type": args.type,
-          "replaced": replaced, "entries": len(existing_titles(path)),
-          "in_tree": tracked, "committed": committed,
-          **({"not_committed": not_committed} if not_committed else {}),
-          "note": (f"the run landed on the default branch, so the learning is committed there as "
-                   f"{committed}, with the other commits of the run" if committed else
-                   "this file is in the repo and not ignored, so committing it is what makes "
-                   "teammates inherit the learning — and leaving it uncommitted leaves the "
-                   "tree dirty for the next run" if tracked else
-                   "git will not keep this file — it is ignored, or outside the repo — so "
-                   "nothing here dirties the tree and nothing here reaches a teammate")})
+    emit(record(Situation.here(args.run, pick=True), path, args.type, args.title, args.learning,
+                args.apply_when, args.task, args.feature, args.replace))
 
 
 if __name__ == "__main__":

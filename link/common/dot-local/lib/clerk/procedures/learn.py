@@ -10,7 +10,6 @@ from pathlib import Path
 
 from clerk.base.lib import ClerkError, Refusal, git, gitout
 from clerk.base.repo import Repo
-from clerk.domain.ledger import Run
 from clerk.domain.situation import prepare
 
 TYPES = ["convention", "recurring-finding", "constraint", "pattern"]
@@ -36,6 +35,7 @@ def in_repo_history(path):
     if r.returncode != 0:
         return False
     root = Path(r.stdout.strip()).parent
+    # `git check-ignore` answers "not ignored" also for a path outside the repo.
     try:
         path.resolve().relative_to(root.resolve())
     except ValueError:
@@ -43,13 +43,13 @@ def in_repo_history(path):
     return git("check-ignore", "-q", str(path), cwd=root).returncode != 0
 
 
-def commit_learning(path, title, run=None):
+def commit_learning(path, title, run):
     """(commit, why not). A run that integrated has landed on the default branch, where
     nobody reviews a branch for it, and the next land needs a clean checkout: so its learning
     is committed there, as a commit of that one file. Any other learning stays uncommitted,
-    and (None, None) says that nothing was tried."""
-    ld = Repo().named_ledger(run) if run else Repo().ledger_dir
-    if not ld or not Run(ld).integrated:
+    because a commit changes what every run of the team reads, and that is the decision of
+    the caller. (None, None) says that nothing was tried."""
+    if run is None or not run.integrated:
         return None, None
     if not in_repo_history(path):
         return None, "git does not keep the learnings file"
@@ -62,6 +62,23 @@ def commit_learning(path, title, run=None):
         if r.returncode != 0:
             return None, (r.stderr or r.stdout).strip() or f"git {args[0]} failed"
     return gitout("rev-parse", "--short", "HEAD", cwd=root), None
+
+
+def record(situation, path, kind, title, learning, apply_when, task="", feature="", replace=False):
+    replaced = add(path, kind, title, learning, apply_when, task, feature, replace)
+    committed, not_committed = commit_learning(path, title, situation.run)
+    tracked = in_repo_history(path)
+    return {"ok": True, "path": str(path), "title": title, "type": kind,
+            "replaced": replaced, "entries": len(existing_titles(path)),
+            "in_tree": tracked, "committed": committed,
+            **({"not_committed": not_committed} if not_committed else {}),
+            "note": (f"the run landed on the default branch, so the learning is committed there as "
+                     f"{committed}, with the other commits of the run" if committed else
+                     "this file is in the repo and not ignored, so committing it is what makes "
+                     "teammates inherit the learning — and leaving it uncommitted leaves the "
+                     "tree dirty for the next run" if tracked else
+                     "git will not keep this file — it is ignored, or outside the repo — so "
+                     "nothing here dirties the tree and nothing here reaches a teammate")}
 
 
 def existing_titles(path):

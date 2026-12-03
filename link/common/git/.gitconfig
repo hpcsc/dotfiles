@@ -12,6 +12,19 @@
   unhide-all = update-index --really-refresh
   hidden = !git ls-files -v | grep \"^[a-z]\"
   ignored = !git status -s --ignored | grep \"^!!\"
+  rebase-merge = "!f() { \
+    default=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null); \
+    default=${default#origin/}; \
+    if [ -z \"$default\" ]; then \
+      if git show-ref --verify --quiet refs/heads/main; then default=main; else default=master; fi; \
+    fi; \
+    branch=$(git branch --show-current); \
+    if [ -z \"$branch\" ] || [ \"$branch\" = \"$default\" ]; then \
+      echo \"git rebase-merge: switch to a branch other than $default first\" >&2; \
+      return 1; \
+    fi; \
+    git rebase \"$default\" && git switch \"$default\" && git merge --ff-only \"$branch\"; \
+  }; f"
 [color "diff"]
   ui = always
 [pull]

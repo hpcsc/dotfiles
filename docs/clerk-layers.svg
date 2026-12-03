@@ -169,7 +169,7 @@
 <rect x="224" y="506" width="63" height="44" rx="6" fill="#FFFFFF" stroke="#2F5D50" stroke-opacity="0.55"/>
 <text x="234" y="525" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">ledger</text>
 <text x="234" y="540" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#2F5D50">Run</text>
-<rect x="230" y="545" width="16" height="2.5" rx="1.2" fill="#2F5D50" opacity="0.8"><title>225 lines</title></rect>
+<rect x="230" y="545" width="16" height="2.5" rx="1.2" fill="#2F5D50" opacity="0.8"><title>228 lines</title></rect>
 <rect x="295" y="506" width="56" height="44" rx="6" fill="#FFFFFF" stroke="#2F5D50" stroke-opacity="0.55"/>
 <text x="305" y="525" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">panel</text>
 <text x="305" y="540" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#2F5D50">Panel</text>

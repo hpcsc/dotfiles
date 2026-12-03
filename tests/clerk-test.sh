@@ -3267,6 +3267,16 @@ eq "a task with no Go, Python or Elixir source is not checked" "0|true" \
 git -C "$RF" commit -qm "Task 4"
 eq "after a commit, a run against HEAD runs no mutant, and names the commit that the changes of the run start at" "3|true" \
    "$(stub 0 "$MS/empty.json"; mutf >/dev/null 2>&1; printf '%s|' $?; printf '%s' "$(mutf)" | grep -qF "the changes of this run start at $(jq -r '.start_commit[:10]' "$LF/run.json")" && echo true || echo false)"
+# The session stood on another branch when the run started, and the branch of the run was cut
+# from the default branch, so the start of the run is not in the history of its branch.
+RO=$(new_repo)
+git -C "$RO" switch -qc elsewhere && printf 'other\n' > "$RO/other.txt" && git -C "$RO" add -A && git -C "$RO" commit -qm "Other work"
+run "$RO" step start ro --request "a story" >/dev/null 2>&1
+git -C "$RO" switch -q main && git -C "$RO" switch -qc ro
+printf 'package r\n' > "$RO/r.go" && git -C "$RO" add -A && git -C "$RO" commit -qm "The work of the run"
+eq "a run whose start is not in the history of its branch names the merge base as the start of its changes" "true" \
+   "$(printf '%s' "$(cd "$RO" && CLERK_MUTANTS_BIN="$MS/mutants" "$CLERK" mutants 2>&1)" | grep -qF "the changes of this run start at $(git -C "$RO" merge-base HEAD main | cut -c1-10)" && echo true || echo false)"
+rm -rf "$RO"
 printf 'package d\n' > "$RF/d.go"; stub 0 "$MS/empty.json"; mutf >/dev/null 2>&1; rm "$RF/d.go"
 mkdir -p "$RF/lib" "$RF/test/support"
 printf 'defmodule A do\n  def f, do: 1\nend\n' > "$RF/lib/a.ex"

@@ -130,10 +130,13 @@ class Run:
     def base(self, repo):
         """The commit that the changes of the run start from: its start, or the merge base with
         the default branch after a rebase. The land of another run moves the default branch,
-        and its files are not changes of this run."""
+        and its files are not changes of this run. A branch cut from another commit than the
+        start does not hold the start, and its changes also start at the merge base."""
         start = self.meta.get("start_commit")
         if not start or not repo.is_commit(start):
             return None
+        if not is_ancestor(start, "HEAD", repo.cwd):
+            return repo.merge_base
         default, branch = repo.default_branch, repo.current_branch
         if not default or not branch or branch in (default, "HEAD"):
             return start

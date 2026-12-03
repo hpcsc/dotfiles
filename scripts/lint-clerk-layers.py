@@ -26,6 +26,10 @@ layers below it, and never a file of a layer above. The rules:
                 the names in COMMAND_IMPORTS: a procedure does the work
     command-write   a command writes no ledger itself: it calls no save(), and no
                 method of a run that writes (RUN_WRITES)
+    repo-fact   only clerk.base.repo asks git for a fact of a checkout that a member of
+                Repo gives (REPO_FACTS); the others read that member
+    adapter-ledger  an adapter reads no ledger: no reader of clerk.base.repo, no member
+                of Repo that finds a run, and no run.json (LEDGER_NAMES)
 
 Usage: scripts/lint-clerk-layers.py [<dot-local dir>], the folder that holds bin/ and lib/
 """
@@ -57,6 +61,24 @@ COMMAND_IMPORTS = {
 }
 
 RUN_WRITES = {"mark", "record_claim", "put", "write", "append"}
+
+# Each run of git arguments that asks for a fact of a checkout, and the member of Repo that
+# gives it. A call matches when its constant arguments hold the run in order, side by side.
+REPO_FACTS = [
+    (("--show-toplevel",), "Repo.work_tree"),
+    (("--git-common-dir",), "Repo.common_dir"),
+    (("--absolute-git-dir",), "Repo.git_dir"),
+    (("--show-current",), "Repo.current_branch"),
+    (("--abbrev-ref", "HEAD"), "Repo.current_branch"),
+    (("--git-path",), "a member of Repo"),
+    (("merge-base", "HEAD"), "Repo.merge_base or Repo.merge_base_with"),
+]
+
+GIT_CALLS = {"git", "gitout", "git_ok"}
+
+# The readers of the ledger in clerk.base.repo, and the members of Repo that find a run.
+LEDGER_NAMES = {"ledger_dir", "ledger_read", "ledger_log", "run_section", "runs_dir", "open_runs",
+                "named_ledger", "request_from_ledger", "ledger_breakdown"}
 
 EXITS = {"die", "emit", "sys.exit", "os._exit", "exit"}
 
@@ -109,6 +131,32 @@ def call_name(call):
         return f.id
     if isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name):
         return f"{f.value.id}.{f.attr}"
+    return None
+
+
+def repo_fact(call):
+    """(the arguments, the member of Repo) when a call of git asks for a fact that Repo
+    gives, else None."""
+    if call_name(call) not in GIT_CALLS:
+        return None
+    args = tuple(a.value if isinstance(a, ast.Constant) and isinstance(a.value, str) else None
+                 for a in call.args)
+    for run, member in REPO_FACTS:
+        if any(args[i:i + len(run)] == run for i in range(len(args))):
+            return " ".join(run), member
+    return None
+
+
+def ledger_read(node):
+    """The text of a node when it reads the ledger: an import of a reader, a member of
+    Repo that finds a run, or the name of the file of a run. None for any other node."""
+    if isinstance(node, ast.ImportFrom) and node.module == "clerk.base.repo":
+        names = [a.name for a in node.names if a.name in LEDGER_NAMES]
+        return f"the import of {', '.join(names)}" if names else None
+    if isinstance(node, ast.Attribute) and node.attr in LEDGER_NAMES:
+        return ast.unparse(node)
+    if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.endswith("run.json"):
+        return repr(node.value)
     return None
 
 
@@ -182,12 +230,20 @@ def check(root):
                 if to is not None and to < layer:
                     findings.append(f"{rel}:{node.lineno}: import-up: {name} ({NAMES[layer]}) imports {target} "
                                     f"({NAMES[to]}), a layer above it")
+            read = ledger_read(node) if layer == ADAPTERS else None
+            if read:
+                findings.append(f"{rel}:{node.lineno}: adapter-ledger: {name} reads the ledger with {read}; "
+                                f"a rule over the records of a run belongs in the domain")
             if not isinstance(node, ast.Call):
                 if isinstance(node, ast.List) and node.elts and isinstance(node.elts[0], ast.Constant) \
                         and node.elts[0].value == "git" and name != "clerk.base.lib":
                     findings.append(f"{rel}:{node.lineno}: git: runs git directly; call git, gitout or git_ok of clerk.base.lib")
                 continue
             called = call_name(node)
+            fact = repo_fact(node) if name != "clerk.base.repo" else None
+            if fact:
+                findings.append(f"{rel}:{node.lineno}: repo-fact: {scope or 'the module'} asks git for "
+                                f"{fact[0]}; read {fact[1]}")
             written = ledger_write(node) if layer == COMMANDS else None
             if written:
                 findings.append(f"{rel}:{node.lineno}: command-write: {scope or name} writes the ledger with "

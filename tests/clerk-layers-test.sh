@@ -67,5 +67,23 @@ eq "a command that writes a run is named" "command-write" "$(rules "$D")"
 D=$(copy); append "$D/bin/clerk-design" $'\n\ndef later(planned_design):\n    planned_design.save()'
 eq "a command that saves a record is named" "command-write" "$(rules "$D")"
 
+D=$(copy); append "$D/lib/clerk/procedures/tasks.py" $'\n\ndef top():\n    return gitout("rev-parse", "--show-toplevel")'
+eq "a module that asks git for a fact of a checkout that Repo gives is named" "repo-fact" "$(rules "$D")"
+
+D=$(copy); append "$D/lib/clerk/procedures/tasks.py" $'\n\ndef fork():\n    return gitout("merge-base", "HEAD", "main")'
+eq "a module that asks git for a merge base of HEAD is named" "repo-fact" "$(rules "$D")"
+
+D=$(copy); append "$D/lib/clerk/procedures/tasks.py" $'\n\ndef under(sha):\n    return git_ok("merge-base", "--is-ancestor", sha, "HEAD")'
+eq "a question to git that no member of Repo answers is not named" "" "$(rules "$D")"
+
+D=$(copy); append "$D/lib/clerk/adapters/mutants.py" $'\n\ndef started(run_dir):\n    from clerk.base.repo import ledger_read\n    return ledger_read(run_dir)'
+eq "an adapter that imports a reader of the ledger is named" "adapter-ledger" "$(rules "$D")"
+
+D=$(copy); append "$D/lib/clerk/adapters/mutants.py" $'\n\ndef started(repo):\n    return repo.ledger_dir'
+eq "an adapter that asks Repo for the ledger is named" "adapter-ledger" "$(rules "$D")"
+
+D=$(copy); append "$D/lib/clerk/adapters/harness.py" $'\n\ndef record(folder):\n    return folder / "run.json"'
+eq "an adapter that opens the file of a run is named" "adapter-ledger" "$(rules "$D")"
+
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

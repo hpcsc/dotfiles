@@ -39,8 +39,8 @@ Every file is in one layer. A file imports only from its own layer and from the 
 | Commands | One file for each command | Reads its arguments and prints its reply. Each verb calls one procedure function. It imports only `Situation` from the domain, and writes no ledger |
 | Procedures | The work of each command, and the step table | Raises `ClerkError` or `Refusal`, and never ends the process |
 | Domain | Each record of a run, and the rules over it | Objects that call each other: `Situation`, and `Run` with its `Breakdown`, `Audit`, `Receipt` and `EvidenceLog`; the `Panel` and the delivery classes |
-| Adapters | Outside tools | The design reader, the mutants tool, and the harness that starts an agent |
-| Base | What every layer uses | Git, arguments, replies, settings, and `Claim` |
+| Adapters | Outside tools | The design reader, the mutants tool, and the harness that starts an agent. An adapter reads no ledger |
+| Base | What every layer uses | Git, arguments, replies, settings, and `Claim`. Only `Repo` asks git for a fact of a checkout |
 
 `scripts/lint-clerk-layers.py` checks these rules in CI. It reads the layer of a module from its folder. `scripts/draw-clerk-layers.py` draws the picture above from the same folders.
 

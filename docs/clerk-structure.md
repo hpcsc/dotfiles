@@ -96,7 +96,6 @@ The paths are under `link/common/dot-local/` for `bin/` and `lib/`, and under `l
 
 ## Before you push
 
-1. Run the suites: `env -u CLAUDECODE tests/run-clerk-tests.sh`. Inside a Claude Code session, the variable must be unset, or the worktree cases fail.
-2. Run the lints: `task common:test:python`. It runs pyflakes and the layer lint.
-3. After a change under `method/`, run `task common:gen`. After you add, move or rename a module, run `scripts/draw-clerk-layers.py`.
-4. Mind the links: `~/.local/bin/clerk*` point into this working tree, so every session on the machine runs your saved edit at once. Make each change in a worktree.
+1. Run the suites and the lints: `env -u CLAUDECODE tests/run-clerk-tests.sh`. Inside a Claude Code session, the variable must be unset, or the worktree cases fail. The lints are pyflakes, the layer lint, and the check that the picture of the layers is current.
+2. After a change under `method/`, run `task common:gen`. After a change to a module, run `scripts/draw-clerk-layers.py`, because the picture shows the number of lines of each file.
+3. Mind the links: `~/.local/bin/clerk*` point into this working tree, so every session on the machine runs your saved edit at once. Make each change in a worktree.

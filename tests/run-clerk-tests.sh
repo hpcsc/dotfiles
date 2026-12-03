@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs the clerk fixture tests at the same time, then prints each file's output whole, in
-# order. Each file must keep its fixtures in its own temporary folders.
+# Runs the clerk fixture tests and the lints at the same time, then prints each output whole,
+# in order. Each file must keep its fixtures in its own temporary folders.
 
 set -u
 
@@ -12,6 +12,12 @@ for name in "${names[@]}"; do
   bash "$dir/$name.sh" > "$out/$name.log" 2>&1 &
   pids+=($!)
 done
+# A session runs this script before it commits, so the script also runs the lints of
+# `task common:test:python`.
+scripts="$dir/../scripts"
+{ "$scripts/lint-python.sh" && "$scripts/lint-clerk-layers.py" && "$scripts/draw-clerk-layers.py" --check; } \
+  > "$out/lints.log" 2>&1 &
+lints=$!
 
 failed=0
 for i in "${!names[@]}"; do
@@ -19,5 +25,8 @@ for i in "${!names[@]}"; do
   printf '\n== %s\n' "${names[$i]}"
   cat "$out/${names[$i]}.log"
 done
+wait "$lints" || failed=1
+printf '\n== lints\n'
+cat "$out/lints.log"
 rm -rf "$out"
 exit "$failed"

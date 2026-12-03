@@ -36,7 +36,7 @@ tasks:
       - task: gen:agent-models
 
   test:clerk:
-    desc: Run the clerk fixture tests, the four files at the same time
+    desc: Run the clerk fixture tests and the lints of clerk at the same time
     cmds:
       - ./tests/run-clerk-tests.sh
 

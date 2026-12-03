@@ -31,13 +31,12 @@ def resolve_path(explicit):
 
 def in_repo_history(path):
     """Whether git would ever track this file: inside the repo, and not ignored."""
-    r = git("rev-parse", "--path-format=absolute", "--git-common-dir")
-    if r.returncode != 0:
+    root = Repo().repo_root
+    if not root:
         return False
-    root = Path(r.stdout.strip()).parent
     # `git check-ignore` answers "not ignored" also for a path outside the repo.
     try:
-        path.resolve().relative_to(root.resolve())
+        path.resolve().relative_to(Path(root).resolve())
     except ValueError:
         return False
     return git("check-ignore", "-q", str(path), cwd=root).returncode != 0
@@ -53,10 +52,10 @@ def commit_learning(path, title, run):
         return None, None
     if not in_repo_history(path):
         return None, "git does not keep the learnings file"
-    root = gitout("rev-parse", "--show-toplevel", cwd=path.parent)
-    branch, default = gitout("branch", "--show-current", cwd=root), Repo(root).default_branch
-    if not branch or branch != default:
-        return None, f"the checkout of the learnings file is on {branch or 'a detached HEAD'}, not {default}"
+    repo = Repo(path.parent)
+    root, held, default = repo.work_tree, repo.current_branch, repo.default_branch
+    if held in ("", "HEAD") or held != default:
+        return None, f"the checkout of the learnings file is on {'a detached HEAD' if held in ('', 'HEAD') else held}, not {default}"
     for args in (("add", "--", str(path)), ("commit", "-q", "-m", f'Record the learning "{title}"', "--", str(path))):
         r = git(*args, cwd=root)
         if r.returncode != 0:

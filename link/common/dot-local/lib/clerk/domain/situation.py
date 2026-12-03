@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from clerk.domain.receipt import Receipt
-from clerk.base.lib import ClerkError, Refusal, gitout, worktree_for
+from clerk.base.lib import ClerkError, Refusal, worktree_for
 from clerk.base.repo import Repo, archive_record, breakdown_paths, commit_skill_for, find_tasks_file
 from clerk.base.settings import (detect_languages, request_learnings_path, resolve_delivery,
                                  resolve_flags, resolve_go_prefix, resolve_learnings_path, resolve_mutants_env,
@@ -188,7 +188,7 @@ class Situation:
         if not b["exists"] or b["merged"]:
             return True
         if b["worktree"]:
-            gd = gitout("rev-parse", "--absolute-git-dir", cwd=b["worktree"])
+            gd = Repo(b["worktree"]).git_dir
             return bool(gd) and bool(archive_record(Path(gd) / "clerk", bd["tasks_file"]))
         return False
 

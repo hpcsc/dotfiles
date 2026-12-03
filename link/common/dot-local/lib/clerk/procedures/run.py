@@ -24,7 +24,8 @@ def start_run(slug, request, harness=None):
     cwd = os.getcwd()
     if git("check-ref-format", "--branch", slug, cwd=cwd).returncode != 0:
         raise ClerkError(f"'{slug}' is not a usable branch name")
-    common = gitout("rev-parse", "--path-format=absolute", "--git-common-dir", cwd=cwd)
+    repo = Repo(cwd)
+    common = repo.common_dir
     if not common:
         raise ClerkError("not a git repository")
     prep = prepare(cwd)
@@ -37,7 +38,7 @@ def start_run(slug, request, harness=None):
     if run.exists():
         for p in run.dir.iterdir():
             p.unlink()
-    clear_archive_record(Repo(cwd).state_dir)
+    clear_archive_record(repo.state_dir)
     # The commit the run starts from. A run's own changes are the ones after it, also for a
     # deliverable stacked on a sibling branch, where the merge-base with the default branch
     # would count the sibling's commits as this run's.
@@ -46,7 +47,7 @@ def start_run(slug, request, harness=None):
                            "harness": harness or detect_harness(), "session_id": session_id(), "finished": False})
     # A worktree that another tool made, such as workmux for a deliverable, has none of the
     # ignored files the tests need; `clerk isolate` copies them into the trees it makes.
-    top = gitout("rev-parse", "--show-toplevel", cwd=cwd)
+    top = repo.work_tree
     copied = copy_untracked_build_files(Path(common).parent, top) if top else []
     return {"started": True, "run": slug, "ledger": str(run.dir), "request": request,
             **({"copied": copied} if copied else {}), "next": next_step(Situation.here(slug, harness))}
@@ -141,7 +142,7 @@ def record_merged_outside(situation, reason):
 def remove_run(slug):
     """Abandon a run: its ledger goes."""
     cwd = os.getcwd()
-    common = gitout("rev-parse", "--path-format=absolute", "--git-common-dir", cwd=cwd)
+    common = Repo(cwd).common_dir
     if not common:
         raise ClerkError("not a git repository")
     run = Run(runs_root(common) / slug)

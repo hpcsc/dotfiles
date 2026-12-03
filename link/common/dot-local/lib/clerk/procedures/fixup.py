@@ -1,8 +1,6 @@
 """Fold a fix into the commit that it corrects: mark it as a fixup of that commit, then
 replay the branch so that git squashes each mark into its target."""
 
-from pathlib import Path
-
 from clerk.base.lib import ClerkError, Refusal, git, gitout
 from clerk.base.repo import repo
 
@@ -102,34 +100,13 @@ def commits_touching(base, *paths, end="HEAD"):
     return rows
 
 
-REBASE_STEPS = {"pick": "pick", "p": "pick", "fixup": "fixup", "f": "fixup",
-                "squash": "squash", "s": "squash"}
 FOLD_SUBJECTS = ("fixup!", "squash!", "amend!")
-
-
-def rebase_steps_done():
-    done = gitout("rev-parse", "--git-path", "rebase-merge/done")
-    try:
-        lines = Path(done).read_text().splitlines() if done else []
-    except OSError:
-        return []
-    steps = []
-    for line in lines:
-        words = line.split()
-        if not words or words[0] not in REBASE_STEPS:
-            continue
-        rest = words[1:]
-        if rest and rest[0] in ("-C", "-c"):
-            rest = rest[1:]
-        if rest:
-            steps.append((REBASE_STEPS[words[0]], rest[0]))
-    return steps
 
 
 def stopped_fold(conflicted):
     """The target of the fold that the rebase stopped in, and the commits after that
     target, up to the stopped step, that change a conflicted file."""
-    steps = rebase_steps_done()
+    steps = repo().rebase_steps_done()
     folds = [i for i, (command, _) in enumerate(steps) if command in ("fixup", "squash")]
     if not folds:
         return {}

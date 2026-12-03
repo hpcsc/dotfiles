@@ -20,6 +20,10 @@ def now():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+REBASE_STEPS = {"pick": "pick", "p": "pick", "fixup": "fixup", "f": "fixup",
+                "squash": "squash", "s": "squash"}
+
+
 class Repo:
     """One checkout, and the git facts about it — each question asked at most once.
 
@@ -117,6 +121,25 @@ class Repo:
     @cached_property
     def head_sha(self):
         return gitout("rev-parse", "HEAD", cwd=self.cwd)
+
+    def rebase_steps_done(self):
+        """(command, commit) for each pick, fixup and squash that a stopped rebase has done."""
+        done = gitout("rev-parse", "--git-path", "rebase-merge/done", cwd=self.cwd)
+        try:
+            lines = (Path(self.cwd or ".") / done).read_text().splitlines() if done else []
+        except OSError:
+            return []
+        steps = []
+        for line in lines:
+            words = line.split()
+            if not words or words[0] not in REBASE_STEPS:
+                continue
+            rest = words[1:]
+            if rest and rest[0] in ("-C", "-c"):
+                rest = rest[1:]
+            if rest:
+                steps.append((REBASE_STEPS[words[0]], rest[0]))
+        return steps
 
     @cached_property
     def tree_is_clean(self):

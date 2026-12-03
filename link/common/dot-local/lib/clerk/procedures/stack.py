@@ -27,7 +27,7 @@ from pathlib import Path
 from clerk.domain.delivery import Deliverable, order
 from clerk.domain.ledger import Run, runs_root
 from clerk.base.lib import git, git_ok, gitout
-from clerk.base.repo import find_archived
+from clerk.base.repo import Repo, find_archived
 from clerk.procedures.story import stories
 
 
@@ -91,7 +91,7 @@ def design_section(repo_root, base, branch):
         return None
     if design.get("not_checked") or not design["packages"]:
         return None
-    common = gitout("rev-parse", "--path-format=absolute", "--git-common-dir", cwd=repo_root)
+    common = Repo(repo_root).common_dir
     notes = Run(runs_root(common) / branch).planned_design.notes if common else None
     sections = [("Design changes", design_reader.changes_table(notes))] if notes else []
     return design_reader.render_built(design, title="Design", sections=sections, level=2)

@@ -53,10 +53,10 @@ def land_from_worktree(root, wt, default, branch, archived, integrate_src):
     """Fast-forward the default branch in the main checkout to the branch that this worktree
     holds, then remove the worktree and the branch. clerk does each step itself, so that the
     run types no merge into the default branch."""
-    held = gitout("branch", "--show-current", cwd=root)
+    held = Repo(root).current_branch
     if held != default:
         raise Refusal({"landed": False, "rebased": False,
-                       "reason": f"the main checkout at {root} is on {held or 'a detached HEAD'}, "
+                       "reason": f"the main checkout at {root} is on {'a detached HEAD' if held in ('', 'HEAD') else held}, "
                                  f"and the fast-forward moves the branch that the main checkout holds",
                        "next_step": f"ask the person who uses the main checkout to put it back on {default}, "
                                     f"then run clerk land --integrate here again",

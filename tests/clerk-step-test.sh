@@ -706,11 +706,10 @@ printf '{"tasks":[{"n":1,"title":"Other","depends_on":[],"done":false}]}\n' > "$
 git -C "$RL" add tasks/other.md tasks/other.json && git -C "$RL" commit -q -m "Another run lands, with the breakdown of another story"
 eq "a default branch that moved after the rebase holds the land, and step says to rebase in the worktree" "rebase|true" \
    "$(run "$RL" step --run lz | jq -r --arg wt "$WL" '[.action, (.done_by | contains("in " + $wt + ", run clerk land --integrate") | tostring)] | join("|")')"
-eq "land --integrate in the worktree rebases onto the moved branch and asks for the suite again" "true" \
-   "$(run "$WL" land --integrate 2>/dev/null | jq -r '.rebased')"
-receipt_ok "$WL" true >/dev/null
+eq "land --integrate in the worktree rebases onto the moved branch, and says that the code did not change, so it asks for no new suite run" "true|false|false" \
+   "$(run "$WL" land --integrate 2>/dev/null | jq -r '[.rebased, .code_changed, (.next_step | contains("clerk receipt"))] | map(tostring) | join("|")')"
 git -C "$RL" switch -q elsewhere
-eq "after a new receipt, land finds the breakdown of the run in the archive, beside the breakdown of the other story, and stops at the main checkout on another branch" "3" \
+eq "with no new receipt, land finds the breakdown of the run in the archive, beside the breakdown of the other story, and stops at the main checkout on another branch" "3" \
    "$(rc "$WL" land --integrate)"
 eq "a land named the archived breakdown does not archive it again" "3|no" \
    "$(rc "$WL" land --integrate --tasks-file tasks/completed/lz.md)|$([ -e "$WL/tasks/completed/completed" ] && echo yes || echo no)"
@@ -771,6 +770,18 @@ mkdir -p "$RN/tasks" && printf '{"integrate": true}\n' > "$RN/tasks/clerk.json" 
 reach_land "$RN" rn "Land it --no-integrate"
 eq "a request that says --no-integrate wins over a clerk.json that says to integrate" "false|request" \
    "$(run "$RN" land | jq -r '[(.landed|tostring), .integrate_source] | join("|")')"
+
+RB=$(new_repo)
+reach_land "$RB" rb "Land it --integrate"
+git -C "$RB" switch -q main && printf 'theirs\n' > "$RB/theirs.go" && commit_all "$RB" "Another run lands its code"
+git -C "$RB" switch -q rb
+LB=$(run "$RB" land 2>/dev/null); LBRC=$?
+eq "a land that rebases onto new code stops, says that the code changed, and sends the run to clerk step" "3|true|true" \
+   "$LBRC|$(printf '%s' "$LB" | jq -r '.code_changed')|$(printf '%s' "$LB" | jq -r '.next_step | contains("clerk step")')"
+eq "clerk step then gives the suite" "suite" "$(run "$RB" step | field .step)"
+receipt_ok "$RB" true >/dev/null
+eq "and after a new receipt, the audit, because its acceptance holds at the code before the rebase" "audit" \
+   "$(run "$RB" step | field .step)"
 
 # A branch merged and deleted before its land step, without clerk ever being told: the merge
 # skipped the steps after the build, so the run stays open at land and names them.

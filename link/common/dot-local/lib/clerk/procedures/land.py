@@ -65,7 +65,7 @@ def land_from_worktree(root, wt, default, branch, archived, integrate_src):
     if r.returncode != 0:
         raise Refusal({"landed": False,
                        "reason": f"merge --ff-only in the main checkout refused: {(r.stderr or r.stdout).strip()}",
-                       "next_step": "rebase and re-run the suite, then retry"}, 1)
+                       "next_step": "run 'clerk land --integrate' again: it rebases onto the moved base, and its reply names the steps that come next"}, 1)
     # The ledger is resolved from this worktree, which the cleanup below removes.
     ldir = ledger_dir()
     record = {"archived": archived, "integrate": True, "integrate_source": integrate_src,
@@ -278,6 +278,23 @@ def step_says(cwd=None):
     return evaluate(situation) if situation.run is not None else {}
 
 
+def rebase_refusal(before, after, in_run):
+    repo = Repo()
+    code_changed = repo.code_tree(before) != repo.code_tree(after)
+    if not code_changed:
+        next_step = ("the rebase brought no code, only files under tasks/, so the code tree is the same and "
+                     "the receipt still holds: run 'clerk land --integrate' again")
+    elif in_run:
+        next_step = ("re-run the full suite and record it with 'clerk receipt'. The acceptance of the audit and "
+                     "the match against the request also hold at the code before the rebase, so then run "
+                     "'clerk step' and close each step that it gives until it gives land. Then run "
+                     "'clerk land --integrate' again")
+    else:
+        next_step = "re-run the full suite, record it with 'clerk receipt', then run 'clerk land --integrate' again"
+    return Refusal({"landed": False, "rebased": True, "reason": "the rebase replayed commits onto a moved base",
+                    "was": before, "now": after, "code_changed": code_changed, "next_step": next_step}, 3)
+
+
 def land(integrate=None, audit=False, name=None, tasks_override=None, check=False):
     # In a run driven by `clerk step`, whether the branch may land is step's answer: the
     # land row is reached only past the audit's acceptance, the request re-read and the
@@ -382,10 +399,7 @@ def land(integrate=None, audit=False, name=None, tasks_override=None, check=Fals
                        "note": "resolve it yourself or hand it to the user — do not resolve someone else's merge"}, 1)
     after = Repo().head_sha
     if before != after:
-        # Green-before-rebase is not green-after.
-        raise Refusal({"landed": False, "rebased": True, "reason": "the rebase replayed commits onto a moved base",
-                       "was": before, "now": after,
-                       "next_step": "re-run the full suite, record it with 'clerk receipt', then run 'clerk land --integrate' again"}, 3)
+        raise rebase_refusal(before, after, in_run=row is not None)
 
     if root != wt:
         return land_from_worktree(root, wt, default, branch, archived, integrate_src)
@@ -395,7 +409,7 @@ def land(integrate=None, audit=False, name=None, tasks_override=None, check=Fals
     if git("merge", "--ff-only", branch).returncode != 0:
         git("switch", "-q", branch)
         raise Refusal({"landed": False, "reason": "merge --ff-only refused: the base moved again",
-                       "next_step": "rebase and re-run the suite, then retry"}, 1)
+                       "next_step": "run 'clerk land --integrate' again: it rebases onto the moved base, and its reply names the steps that come next"}, 1)
     deleted, holder = True, ""
     if git("branch", "-d", branch).returncode != 0:
         deleted = False

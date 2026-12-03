@@ -14,7 +14,7 @@ It archives the breakdown to `tasks/completed/`, at the path it has under `tasks
 
 A repo that sets `integrate: true` has decided that trade for itself, and `land` reports `integrate_source` either way so the decision is never anonymous. **The stronger your doubt about the work, the more that setting is the wrong one to inherit silently** — `--no-integrate` overrules it for one run, and a branch handed over is the cheap outcome to be wrong about.
 
-With `--integrate` it rebases onto the default branch, and **stops if the rebase actually replayed commits onto a moved base** — green-before-rebase is not green-after, so it returns exit 3 and asks for a fresh suite run and receipt before it will fast-forward. On conflict it aborts the rebase and leaves the branch exactly as it was; do not resolve someone else's merge for them. It never pushes.
+With `--integrate` it rebases onto the default branch, and **stops if the rebase actually replayed commits onto a moved base**, with exit 3. Its reply says in `code_changed` whether the rebase brought code. When it did, green-before-rebase is not green-after: run the suite again and record the receipt. The acceptance of the audit and the match against the request also hold at the code before the rebase, so then follow `clerk step` back to land. When the rebase brought only files under `tasks/`, such as the plan or the learnings of another run, the code tree is the same and the receipt still holds: run `clerk land --integrate` again. On conflict it aborts the rebase and leaves the branch exactly as it was; do not resolve someone else's merge for them. It never pushes.
 
 {{variant:worktree-teardown}}
 

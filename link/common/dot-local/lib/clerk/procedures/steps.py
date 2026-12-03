@@ -385,7 +385,7 @@ def row_land(situation):
         where = f"in {wt}" if wt else f"on {slug}"
         return row("land", False, action="rebase",
                    why_not_done=f"archived on {slug}, but {situation.default} has commits that {slug} lacks, so it cannot fast-forward",
-                   done_by=f"{where}, run clerk land --integrate: it rebases onto {situation.default} and asks for the suite again; then clerk step there")
+                   done_by=f"{where}, run clerk land --integrate: it rebases onto {situation.default}, and its reply names the steps that come next; then clerk step there")
     cmd = f"git -C {situation.repo_root} merge --ff-only {slug}"
     if wt:
         cmd += f" && git -C {situation.repo_root} worktree remove {wt}"

@@ -834,8 +834,38 @@ eq "reading head on both sides of it, not once" "false" \
    "$(printf '%s' "$L" | jq -r '(.was == .now) | tostring')"
 eq "and sends the run back through the suite"  "1" \
    "$(printf '%s' "$L" | grep -c 'clerk receipt')"
+eq "because the other land brought code"       "true" \
+   "$(printf '%s' "$L" | jq -r '.code_changed')"
+eq "with no run ledger, it does not send the caller to clerk step" "false" \
+   "$(printf '%s' "$L" | jq -r '.next_step | contains("clerk step")')"
 eq "the branch is left rebased, not merged"    "0" \
    "$(git -C "$RMB" rev-list --count feature..main)"
+
+# A base that moved only by files under tasks/: the plan of another story, and the
+# learnings of another run. The code tree leaves them out, so the receipt still holds.
+RMT=$(new_repo)
+mkdir -p "$RMT/tasks"
+printf -- '### Task 1: Only task\n' > "$RMT/tasks/story.md"
+printf '{"tasks":[{"n":1,"title":"Only task","depends_on":[],"done":false}]}\n' > "$RMT/tasks/story.json"
+git -C "$RMT" add -A && git -C "$RMT" commit -qm "Plan"
+git -C "$RMT" switch -qc feature
+printf 'the feature\n' > "$RMT/feature.txt"
+run "$RMT" finish 1 -- feature.txt >/dev/null 2>&1
+git -C "$RMT" commit -qm "Add the feature"
+git -C "$RMT" switch -q main
+mkdir -p "$RMT/tasks/other"
+printf 'deliverables: []\n' > "$RMT/tasks/other/plan.yaml"
+printf '## A learning\n' > "$RMT/tasks/learnings.md"
+git -C "$RMT" add -A && git -C "$RMT" commit -qm "Plan another story, and record a learning"
+git -C "$RMT" switch -q feature
+receipt_ok "$RMT" "go test ./..." >/dev/null
+L=$(run "$RMT" land --integrate --audit-accepted); RC=$?
+eq "a replay onto a base that moved only under tasks/ also stops the land" "3|true" \
+   "$RC|$(printf '%s' "$L" | jq -r '.rebased')"
+eq "and says that the code did not change, and asks for no new suite run" "false|0" \
+   "$(printf '%s' "$L" | jq -r '.code_changed')|$(printf '%s' "$L" | grep -c 'clerk receipt')"
+eq "the second land lands with the receipt from before the rebase" "true" \
+   "$(run "$RMT" land --integrate --audit-accepted | jq -r '.landed')"
 
 # Typing neither --integrate nor --no-integrate is what makes the repo's own decision
 # load-bearing, and land is the only caller that resolves a flag with no request to read.

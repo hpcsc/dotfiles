@@ -319,7 +319,7 @@ A failure that the caller can cause or handle is a return value, and its reason 
 - **Fix**: one reason for each case that the caller treats differently, named in the words of the domain, such as `:copy_on_loan`. A bug or a broken invariant raises.
 - **Not a finding when**: the reason comes from a library, and the caller only logs it. Or the failure has one case, and no caller branches on it.
 
-Sources: Wlaschin, *Domain Modeling Made Functional* (railway-oriented programming); `elixir/architecture-principles.md` §8.
+Sources: Wlaschin, *Domain Modeling Made Functional* (railway-oriented programming) and "Against Railway-Oriented Programming"; `elixir/architecture-principles.md` §8.
 
 ### D2 — One return shape for each function
 
@@ -446,6 +446,22 @@ A function belongs in the module that owns the data that it decides on. In anoth
 
 Sources: `elixir/architecture-principles.md` §4 ("Where new code goes"); `elixir/project-structure.md` (rules 3 and 5, Use Cases); Stevens, Myers and Constantine, "Structured Design".
 
+### E8 — A function composes with its neighbours without glue
+
+The functions of one subject chain when each one takes the subject where the pipe puts it, and returns a value that the next one takes. When they do not, each caller writes glue: an anonymous function that moves the subject into place, or a `case` that takes the value out of a result between two steps.
+
+- **Smell**: glue at a call site, such as an anonymous function or `then/2` that only moves the subject into place, `elem(_, 1)`, or a `case` between two steps only to take the value out of `{:ok, _}`; in a module of one subject, a public function that takes the subject in another position than the other functions of the module.
+- **Check**: for each module of one subject, list the position of the subject and the return type of each public function. Count the glue with the scans of the language map, and at the call sites that Phase 2 reads.
+- **Fix**:
+  - Put the subject where the pipe of the language puts it. The language map says where: first in Elixir, last in a curried language such as F#.
+  - When an operation cannot fail, return the type that it takes, so that the next operation takes it too. When one struct goes through a whole flow this way, it is a token, as `Plug.Conn`, `Ecto.Changeset` and `Ecto.Multi` are.
+  - When an operation can fail, return one tagged shape, and compose the steps in a block that passes the error through (D4). Do not force them into a pipe.
+- **Not a finding when**: a convention fixes the order, such as the scope as the first argument of a Phoenix context function, or the callback of a framework. Or the function is a constructor, or a decision over facts and the time. Or the glue is one call with no second caller. Or the module does not serve one narrow, well-defined flow: such a module needs no token.
+
+Composition is a means, not a goal. Do not split a function, and do not remove the names of its arguments (point-free style), only so that it chains. A pipe with one step is not a finding in the other direction either.
+
+Sources: Föhring, "Architecting Flow in Elixir" (the token approach); Wlaschin, "Partial application" (the order of parameters); the F# style guide and the F# coding conventions (composition, and the limits of point-free style); the Elixir style guide (pipes); the Elixir naming conventions (the `!` variant when the caller expects success).
+
 ---
 
 ## Chapter F — Polymorphism
@@ -566,6 +582,8 @@ Signs that a design has too much structure:
 | **B4** (values, not services) against a load that depends on the decision | Split the decision in two, with one load between. Do not pass a loader into the core. |
 | **E7** (move the function to its owner) against the layer list | The layer list wins. A move that makes a dependency point up is not the fix. Use the order of fixes in `elixir/architecture-principles.md` §4: move the function down, let a caller above combine the results, or build the lower part as an `Ecto.Multi`. |
 | **E1** (split a module with two blocks) against one large subject | Split along the blocks of the cohesion matrix only when the change drivers agree. A large module at the communicational level is one subject. |
+| **E8** (functions that chain) against "The balance check" | A new step function is worth its cost only when it has a name in the domain or a second caller. Do not split a function, or make it point-free, only so that it chains. |
+| **E8** (the subject where the pipe puts it) against a convention | The convention wins: the scope first in a Phoenix context, the order of a framework callback. Report the convention in the language map, not as a finding. |
 | **A1**, **B2** and **C1** against "The balance check" | The bias of this catalogue. Before you propose a new struct, plan or decision module, check the merge direction too. |
 
 ---
@@ -583,5 +601,10 @@ Signs that a design has too much structure:
 - Rich Hickey, "Maybe Not" (Clojure/conj, 2018): optional fields in a record.
 - Jérémie Chassaing, "Functional Event Sourcing Decider" (2021).
 - Saša Jurić, *Elixir in Action* (Manning): a pure module under a server process.
+- René Föhring, "Architecting Flow in Elixir" (rrrene.org, 2018, and ElixirConf US 2018): the token approach, after `Plug.Conn` and `Ecto.Changeset`, for a narrow, well-defined flow.
+- Scott Wlaschin, "Partial application" (fsharpforfunandprofit.com): put the data structure last in a curried language, so that it pipes.
+- Microsoft, the F# style guide ("Five principles of good F# code") and the F# coding conventions: good F# code is composable, point-free style is not a virtue in itself, and no partial application in public APIs.
+- Scott Wlaschin, "Against Railway-Oriented Programming" (2019): `Result` for domain errors only.
+- Christopher Adams, the Elixir style guide: use the pipe to chain functions, and do not pipe only once.
 - The Elixir documentation, from Elixir 1.16: the pages of code, design, process and macro anti-patterns.
 - lending-library (`~/Personal/Code/lending-library`): the reference shape of a workflow, the table of rule owners, and effects as data.

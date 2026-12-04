@@ -27,6 +27,9 @@ Elixir is a functional language. Data is immutable, and a module is a set of fun
 | Sum type | No static sum type. The options are a tagged tuple (`{:ok, value}`, `{:ready, until}`), several structs that one function matches, or an atom field. The type checker of the compiler and Dialyzer report some wrong patterns, but neither refuses an illegal struct. |
 | Boundary cast | An embedded schema with `Ecto.Changeset.cast/4` and `apply_action/2`, or a `from_params/1` constructor that returns `{:ok, struct}` or `{:error, reason}` |
 | Polymorphism | Protocols, and pattern matching on the struct |
+| Position of the subject | First. `\|>` passes the value as the first argument, and the standard library puts the subject first. Two conventions win over it: the scope is the first argument of a Phoenix 1.8 context function, and a framework fixes the order of its callbacks. |
+| Token | A struct that each function of one flow takes first and returns: `Plug.Conn`, `Ecto.Changeset`, `Ecto.Multi`, `Ecto.Query`. In lending-library, the `Multi` step functions of the contexts. |
+| Composition of steps that can fail | `with`, with no `else` (`architecture-principles.md` §9). A `!` variant fits in a pipe when the caller expects success. |
 | Process | GenServer, Agent, Task, `:gen_statem` |
 
 **Example from lending-library.** `Fines.charge/2` adds a step to a `Multi`, so it is a calculation. `Fines.unpaid_total/1` calls `Repo.one/1`, so it is an action. `Borrowing.Decision.decide/2` calls `Loans.due_on/1` and `Loans.max_open_loans/0`. Both are calculations, so `decide/2` stays a calculation, although `Loans` also has actions.
@@ -87,6 +90,15 @@ rg -nU --type elixir 'else\s*\n\s*_\w* ->' <path>      # catch-all else in a wit
 rg -n --type elixir '\brescue\b|\bcatch\b|\bthrow\(' <path>
 ```
 
+**Glue between steps**, for E8:
+
+```bash
+ast-grep -p 'fn $X -> $F($A, $X) end' --lang=elixir <path>    # moves the subject out of first place
+ast-grep -p 'fn $X -> $F($A, $X, $$$) end' --lang=elixir <path>
+ast-grep -p 'then(&$F($A, &1))' --lang=elixir <path>
+rg -n --type elixir 'then\(|elem\(' <path>
+```
+
 **Dispatch, macros and processes**:
 
 ```bash
@@ -140,6 +152,7 @@ A break of a return contract, such as a `fetch` that returns `nil`, is a D2 find
 - **E1**: a context holds one subject, and its internals live in its folder (`elixir/project-structure.md`, Folders).
 - **E2**: a rule that a LiveView holds breaks `elixir/phoenix-patterns.md` ("LiveView Modules") and `architecture-principles.md` §4. An inbound adapter decodes, calls one function and maps the result.
 - **E7**: the table of expected modules follows `elixir/architecture-principles.md` §4 and `elixir/project-structure.md`. Two Elixir forms are common: a context function that takes the struct of a higher context, which also breaks the layer list; and a private function with a copy in two use cases, which `project-structure.md` rule 5 sends down into a context.
+- **E8**: a `then/2` is correct for one step that does not take the value first, such as a library function. Two or more in one chain, or the same glue around one function at many call sites, is the finding: the function takes its subject in the wrong place. A `|>` into `case` is a matter of style, not of composition: Phoenix uses it too.
 - **F1**: `elixir/architecture-principles.md` §3 and §6 give the rule and the mechanism.
 - **F2**: a protocol with one `defimpl` for each struct is the fix.
 - **F3**: `use Phoenix.LiveView`, `use Ecto.Schema`, `use Oban.Worker`, `use ExUnit.Case` and the `use MyAppWeb, :live_view` of the project are framework contracts. They are not findings.

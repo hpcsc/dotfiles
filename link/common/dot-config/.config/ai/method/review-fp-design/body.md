@@ -205,6 +205,8 @@ None of these is a finding. Each one sends you to read something.
 | Modules at the coincidental or logical level | any | E1 |
 | Modules with two or more blocks in the cohesion matrix | any | E1 |
 | Functions whose ● marks are all in columns of another owner | any | E7 |
+| Glue between two steps over one subject: `then/2`, `elem/2`, an anonymous function that moves the subject | the same glue at ≥ 2 call sites | E8 |
+| Functions of one subject that take it in another position than the rest of the module | any | E8 |
 | Behaviours with one implementation | any | F1 |
 | Processes with no reason at run time | any | G1 |
 | Spellings for one concept in the glossary | > 1 | naming §1 |
@@ -324,7 +326,8 @@ Kind: extract the calculation | move the I/O to the edge | return a plan | descr
     | one struct for each state | give the value a type | name the record | one return shape
     | keep the error reason | move the rule to its owner | replace the process with a module
     | merge the layers | delete the port | move the function to the module that owns its data
-    | split the module by subject | rename to the domain's word | rename to the language's convention
+    | split the module by subject | put the subject where the pipe puts it | return the type that the function takes
+    | rename to the domain's word | rename to the language's convention
     | unify a split vocabulary
 Target shape:
   <Module.function>:  <calculation | action>, <one sentence, no "and">
@@ -366,6 +369,8 @@ Name each struct, field, function and error reason with the word that the domain
 Fill the table of rule owners (2.7) for the new rules. A rule that more than one workflow uses goes in the context that owns its data. A rule that combines facts from many contexts, and that one workflow uses, goes in the decision of that workflow. No rule goes in an inbound adapter.
 
 Then give each new function its module from the table in E7, and predict the cohesion matrix (2.8) of each new or changed module. A context must stay communicational, and a use case must stay sequential. If you see two blocks in a predicted matrix, you have two modules. Check each new module and function name against the name rules in the language map before you use it.
+
+Give the functions of each subject one argument order: the subject where the pipe puts it, unless a convention in the language map says otherwise. An operation that cannot fail returns the type that it takes, so that a caller can chain it (E8). Do not add a token struct unless one narrow flow goes through many functions.
 
 ### 6.4 Draw the shell
 

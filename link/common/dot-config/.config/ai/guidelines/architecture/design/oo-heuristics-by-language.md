@@ -59,6 +59,8 @@ Use gopls for identity, not `rg`: `mcp__gopls__go_symbol_references` for callers
 
 Not object-oriented. No classes, no inheritance, no mutable state. Chapters 5, 6, and most of 2 are void **as written** — but the underlying design questions survive, relocated to modules, structs, behaviours, and processes.
 
+Elixir code is usually a functional core over plain data. Grade that design with `fp-design-heuristics.md` and the `review-fp-design` skill. This section is for a review that takes the object-oriented stance on purpose.
+
 | Riel concept | Elixir reality |
 |---|---|
 | Class | module + its struct |
@@ -159,7 +161,7 @@ Applies nearly literally; the conventions are weaker.
 
 Say so and stop. Do not force the heuristics onto:
 
-- **Pure functional modules** — data and transformations are separated *by design*. 2.9 does not apply. A module whose functions thread mutable state through their signatures is not this, however functional it looks; measure it before exempting it.
+- **Pure functional modules** — data and transformations are separated *by design*. 2.9 does not apply. A module whose functions thread mutable state through their signatures is not this, however functional it looks; measure it before exempting it. Review a functional design with `review-fp-design`.
 - **DTOs, wire formats, event payloads, config structs** — public, behaviourless data is correct. 2.1, 2.9, 3.3, 4.6, 4.7, 9.2 do not apply.
 - **Generated code** — protobuf, ORM models, OpenAPI clients, codegen output.
 - **Vendored and third-party code.**

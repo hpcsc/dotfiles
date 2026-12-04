@@ -79,6 +79,7 @@ end
 | 5. Publish | Broadcasts after `Repo.transaction/1` returns. A message that must go out is an Oban job that a step adds to the `Multi`, and its worker calls the outbound adapter. | A rollback cannot take back a message that went out. A job commits with the change, and Oban retries it. |
 
 - **Facts and plans are structs with `@enforce_keys`** in the folder of the use case, such as `Borrowing.Facts` and `Borrowing.Plan`.
+- **A rule that combines facts from more than one context, and that only one use case uses, lives in the `Decision` of that use case.** For example, who can borrow depends on facts from four contexts, so `Borrowing.Decision` owns it. When a second use case needs the rule, it moves down into a context.
 - **The time is a value.** The use case reads the clock once at its edge, with `DateTime.utc_now(:second)`, and a `now:` option lets a test choose it. Randomness works the same way.
 - **The use case translates errors into its own terms.** It matches the four-element error of the `Multi`. A unique-constraint error becomes a domain reason, such as `{:error, :copy_on_loan}`. A lookup that two steps share gets a private function, so each step returns its own reason, such as `:member_not_found` or `:copy_not_found`.
 - **A use case that a job starts with ids that it reads itself has no step 1.** For example, a cron job that expires holds reads their ids, then runs steps 2 to 5 once for each hold, each in its own transaction, so one failure does not undo the others.

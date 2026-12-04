@@ -99,6 +99,8 @@ These apply to a boundary from principle 3. A plain module needs no injection.
 - Reach for a process (GenServer, Agent) only for runtime properties: shared state, serialization, fault isolation, backpressure
 - Never wrap pure logic in a GenServer just to "structure" code — modules and functions are the unit of organization
 - A process added without a runtime justification is a bottleneck and a test burden
+- The callbacks of a process hold no domain rule. Each callback calls a function of a pure module over the state, and replies with its result. The rules then have tests that start no process.
+- One module owns the calls to a process. It has one public function for each message. No other module calls `GenServer.call/3`, `GenServer.cast/2` or `send/2` with the name of that process.
 
 ### 8. Let It Crash — for Unexpected Errors Only
 - Expected, recoverable failures return tagged tuples (`{:error, :not_found}`) the caller handles

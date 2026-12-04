@@ -523,7 +523,7 @@ Each change to the state of a process is a calculation. When the rules live in t
 - **Fix**: a module of calculations over the state. Each callback calls one function and replies.
 - **Not a finding when**: the callback is a few lines, and it holds no domain rule.
 
-Source: Jurić, *Elixir in Action* (a pure module under a server process).
+Sources: `elixir/architecture-principles.md` §7; Jurić, *Elixir in Action* (a pure module under a server process).
 
 ### G3 — One module owns the calls to a process
 
@@ -534,7 +534,7 @@ When many modules send messages to one process, the message protocol has no owne
 - **Fix**: one module with a function for each message. The other modules call those functions.
 - **Not a finding when**: the calls are in framework code.
 
-Source: Elixir process anti-pattern "Scattered process interfaces".
+Sources: `elixir/architecture-principles.md` §7; Elixir process anti-pattern "Scattered process interfaces".
 
 ### G4 — Global state is a hidden input
 

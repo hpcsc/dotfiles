@@ -113,9 +113,12 @@ flowchart TB
     end
     subgraph casemanagement["common/modules/casemanagement"]
         park["park.go<br/><small>OnClientAfterSilence</small>"]
+        casefile["case.go<br/><small>Status</small>"]:::unchanged
     end
     resolver --> policy
     resolver --> park
+    resolver --> casefile
+    classDef unchanged fill:#F2F4F7,stroke:#98A2B3,color:#667085
     style caseautoresolve fill:#F6F8F7,stroke:#A7B0AB
     style casemanagement fill:#F6F8F7,stroke:#A7B0AB
 ```
@@ -123,20 +126,21 @@ flowchart TB
 Rules:
 
 - One `subgraph` for each package, labelled with the package path, so the node label holds only the file name.
-- One node for every changed production file, and for no other file. A test file, or a file the change leaves alone, gets no node; the lines under the diagram carry the ones a reviewer needs.
+- One node for every changed production file. A test file gets no node. A file the change leaves alone gets a node only under the next rule; the lines under the diagram carry the others that a reviewer needs.
+- Add an unchanged file only when it makes a value that a changed file reads: an event payload, an error, a status, a return value. Review finds most problems at that boundary, in the shape of the value that reaches the new code. Give the file the `unchanged` class from the example, so it shows in gray, and put the value it makes under its name. Leave out an unchanged file that only passes a value on or only starts the flow: nothing in the change depends on its code, so it is noise in the review.
 - Under the file name, put the symbol that the change adds or changes in that file. The symbol is what the reviewer greps for.
-- Draw an arrow from each file to every other changed file it calls or uses: a call, a field, a constructor argument, a type. Read the files on the branch, not only the hunks; an arrow the change did not add still shows the reader the structure.
+- Draw an arrow from each file to every other file in the diagram that it calls or uses: a call, a field, a constructor argument, a type. Read the files on the branch, not only the hunks; an arrow the change did not add still shows the reader the structure.
 - Where two files use each other, as files in one package often do, draw one arrow with two heads, `a <--> b`, not two arrows.
 - Mark a new file with `NEW`, as in artifact 1.
 - Give each subgraph the neutral `style` line from the example. Mermaid's default yellow fill pulls the eye to the packages instead of the files.
-- Past fifteen files, draw one node for each package instead, and name its changed files in the node.
+- Past fifteen changed files, draw one node for each package instead, and name its changed files in the node.
 - When the production change is one or two files, skip the diagram and write the lines below alone.
 
 Render it the way step 3 renders the flow, and look at it. Look hardest for an arrow that runs behind a node on its way to a node in the same row: the reader takes it for an arrow from the node it passes. Add an invisible link from the node it passes to its target, `<passed> ~~~ <target>`, which puts the target one row lower, and render again. Mermaid puts each file one row below the files that call it, and the order of the source lines does not change that. So the wiring usually lands on the top row and the rules a row or two down. Name the file to start at in one sentence under the diagram.
 
 Under that sentence, write one line for each answer that an arrow cannot show:
 
-- An unchanged file that reacts to an event the change writes, such as the handler that opens a ticket on `CustomerCaseParked`.
+- An unchanged file that reads a value the change writes or alters, such as the handler that opens a ticket on `CustomerCaseParked`, or a report that reads a stored outcome. These readers often read from the database or a queue, so no call arrow leads to them.
 - The test files, each with the names of the scenarios that state the new behaviour.
 
 End the section with the two sizes from step 1.

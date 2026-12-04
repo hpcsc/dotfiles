@@ -134,6 +134,25 @@ end
 - Store a constant reason, such as `"llm_evaluation_failed"`, never the error text of an external service. The log line carries the detail.
 - Work that can run for minutes logs when it starts, with how many items it has, and when it ends. A log that shows only the result cannot tell a slow run from a stuck one.
 
+### 11. The Shape of Data Allows Only Legal States
+- No public function builds a state that the domain forbids. For a schema with a status, give each change of state its own changeset, which sets the fields of that state and clears the others. For a value in memory, use a tagged tuple or one struct for each state, such as `{:ready, until}`.
+- One atom field replaces a set of booleans that together say one state. Two booleans that the domain never sets together are one field with three values.
+- A map that more than one module reads with the same keys becomes a struct, with `@enforce_keys` for the keys that must be there. Params and job args stay maps only until the cast at the boundary.
+- Parameters that go together through several functions become one struct, with the name that the domain uses for it.
+
+```elixir
+# ✅ Good — each change of state sets the fields of that state
+def pay_changeset(%Order{} = order, %DateTime{} = paid_at),
+  do: change(order, status: :paid, paid_at: paid_at)
+
+def cancel_changeset(%Order{} = order),
+  do: change(order, status: :cancelled, paid_at: nil)
+
+# ❌ Avoid — a caller can set :paid with no paid_at, or :cancelled with one
+def status_changeset(%Order{} = order, status, paid_at),
+  do: change(order, status: status, paid_at: paid_at)
+```
+
 ## Application
 
 These principles work together to create:

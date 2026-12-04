@@ -249,7 +249,7 @@ A state that the domain forbids must not be possible to build through the public
 - **Fix**, from the cheapest: (1) one constructor or changeset for each state, so that each one sets only the fields of its state; (2) a separate struct for each state, or a tagged tuple, such as `{:ready, until}` in place of `status: :ready, ready_until: until`; (3) a sum type, where the language has one.
 - **Not a finding when**: all the functions that build the struct are in one module, and each one passes a legal combination. The invariant has one owner, so the cost is low. Or the struct is a database row, and a struct for each state needs a second model (see "Conflicts and their resolution").
 
-Sources: Minsky, "Effective ML" (make illegal states unrepresentable); Wlaschin, *Domain Modeling Made Functional* (choice types); Hickey, "Maybe Not".
+Sources: `elixir/architecture-principles.md` §11; Minsky, "Effective ML" (make illegal states unrepresentable); Wlaschin, *Domain Modeling Made Functional* (choice types); Hickey, "Maybe Not".
 
 ### C2 — Check outside data once, at the boundary
 
@@ -282,7 +282,7 @@ A map that several modules read with the same keys is a record with no name. Eac
 - **Fix**: a struct module for the record, with `@enforce_keys` for the keys that must be there.
 - **Not a finding when**: the map is at the boundary and goes into a cast (C2). Or the map is a set of options with defaults that one module reads.
 
-Sources: `oo-heuristics-by-language.md`; Elixir code anti-pattern "Non-assertive map access".
+Sources: `elixir/architecture-principles.md` §11; `oo-heuristics-by-language.md`; Elixir code anti-pattern "Non-assertive map access".
 
 ### C5 — Facts and plans have all their keys
 
@@ -304,7 +304,7 @@ Two or more booleans that together say one thing are one state, with many illega
 - **Fix**: one field with an atom for each legal state. Then apply C1 to the fields that depend on the state.
 - **Not a finding when**: the booleans are independent. Each combination is legal and means something.
 
-Sources: Elixir design anti-pattern "Boolean obsession"; Minsky, "Effective ML".
+Sources: `elixir/architecture-principles.md` §11; Elixir design anti-pattern "Boolean obsession"; Minsky, "Effective ML".
 
 ---
 
@@ -422,7 +422,7 @@ Three or more parameters that go together through many functions are one record 
 - **Fix**: a struct for the group, with the name that the domain uses. In this stance the struct carries data only. The functions over it stay in the module of the subject.
 - **Not a finding when**: the parameters are independent inputs that come together in one or two functions only.
 
-Sources: Elixir code anti-pattern "Long parameter list"; `review-oo-design`, measurement 2.2.
+Sources: `elixir/architecture-principles.md` §11; Elixir code anti-pattern "Long parameter list"; `review-oo-design`, measurement 2.2.
 
 ### E7 — A function lives with the data that it decides on
 

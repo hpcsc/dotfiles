@@ -153,6 +153,26 @@ def status_changeset(%Order{} = order, status, paid_at),
   do: change(order, status: status, paid_at: paid_at)
 ```
 
+### 12. The Functions of One Subject Compose
+- A function takes its subject as the first argument, because `|>` passes the value there. Two conventions come before this rule: the scope is the first argument of a context function, and a framework fixes the order of its callbacks.
+- An operation that cannot fail returns the type that it takes, so that the caller can chain the next operation. `Ecto.Multi`, `Ecto.Changeset` and `Plug.Conn` work this way. A context gives each write as a function that takes a `Multi` first and returns it.
+- A step that can fail returns `{:ok, value}` or `{:error, reason}`, and the steps go in a `with` (principle 9). In a pipe, use the `!` variant only when the caller expects success and a failure is a bug.
+- Composition is a means, not a goal. Do not split a function only so that its parts chain. A token struct, such as `Plug.Conn`, is for one narrow flow that many functions share, not for every module.
+
+```elixir
+# ✅ Good — each step takes the Multi first and returns it
+Multi.new()
+|> Invoices.issue(invoice)
+|> Payments.charge(payment)
+|> Repo.transaction()
+
+# ❌ Avoid — the Multi is the last argument, so each step needs glue
+Multi.new()
+|> then(&Invoices.issue(invoice, &1))
+|> then(&Payments.charge(payment, &1))
+|> Repo.transaction()
+```
+
 ## Application
 
 These principles work together to create:

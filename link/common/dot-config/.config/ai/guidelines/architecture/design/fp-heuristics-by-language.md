@@ -27,7 +27,7 @@ Elixir is a functional language. Data is immutable, and a module is a set of fun
 | Sum type | No static sum type. The options are a tagged tuple (`{:ok, value}`, `{:ready, until}`), several structs that one function matches, or an atom field. The type checker of the compiler and Dialyzer report some wrong patterns, but neither refuses an illegal struct. |
 | Boundary cast | An embedded schema with `Ecto.Changeset.cast/4` and `apply_action/2`, or a `from_params/1` constructor that returns `{:ok, struct}` or `{:error, reason}` |
 | Polymorphism | Protocols, and pattern matching on the struct |
-| Position of the subject | First. `\|>` passes the value as the first argument, and the standard library puts the subject first. Two conventions win over it: the scope is the first argument of a Phoenix 1.8 context function, and a framework fixes the order of its callbacks. |
+| Position of the subject | First (`architecture-principles.md` §12). `\|>` passes the value as the first argument, and the standard library puts the subject first. Two conventions win over it: the scope is the first argument of a Phoenix 1.8 context function, and a framework fixes the order of its callbacks. |
 | Token | A struct that each function of one flow takes first and returns: `Plug.Conn`, `Ecto.Changeset`, `Ecto.Multi`, `Ecto.Query`. In lending-library, the `Multi` step functions of the contexts. |
 | Composition of steps that can fail | `with`, with no `else` (`architecture-principles.md` §9). A `!` variant fits in a pipe when the caller expects success. |
 | Process | GenServer, Agent, Task, `:gen_statem` |

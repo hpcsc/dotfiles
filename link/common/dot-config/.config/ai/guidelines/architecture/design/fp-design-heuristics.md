@@ -460,7 +460,7 @@ The functions of one subject chain when each one takes the subject where the pip
 
 Composition is a means, not a goal. Do not split a function, and do not remove the names of its arguments (point-free style), only so that it chains. A pipe with one step is not a finding in the other direction either.
 
-Sources: Föhring, "Architecting Flow in Elixir" (the token approach); Wlaschin, "Partial application" (the order of parameters); the F# style guide and the F# coding conventions (composition, and the limits of point-free style); the Elixir style guide (pipes); the Elixir naming conventions (the `!` variant when the caller expects success).
+Sources: `elixir/architecture-principles.md` §12; Föhring, "Architecting Flow in Elixir" (the token approach); Wlaschin, "Partial application" (the order of parameters); the F# style guide and the F# coding conventions (composition, and the limits of point-free style); the Elixir style guide (pipes); the Elixir naming conventions (the `!` variant when the caller expects success).
 
 ---
 

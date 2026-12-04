@@ -40,6 +40,8 @@ read-pr claude   $ROOT/link/common/claude/.claude/skills/read-pr/SKILL.md
 read-pr opencode $ROOT/link/common/dot-config/.config/opencode/skills/read-pr/SKILL.md
 audit-pr claude   $ROOT/link/common/claude/.claude/skills/audit-pr/SKILL.md
 audit-pr opencode $ROOT/link/common/dot-config/.config/opencode/skills/audit-pr/SKILL.md
+review-fp-design claude   $ROOT/link/common/claude/.claude/skills/review-fp-design/SKILL.md
+review-fp-design opencode $ROOT/link/common/dot-config/.config/opencode/skills/review-fp-design/SKILL.md
 agents/decompose-to-tasks claude   $ROOT/link/common/claude/.claude/agents/decompose-to-tasks.md
 agents/decompose-to-tasks opencode $ROOT/link/common/dot-config/.config/opencode/agents/decompose-to-tasks.md
 agents/commit claude   $ROOT/link/common/claude/.claude/agents/commit.md

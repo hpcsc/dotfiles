@@ -12,6 +12,9 @@ tasks:
       # side as a Workflow script, which cannot read a file at run time. Same sources, a
       # generator that can splice them into JavaScript.
       - "{{.SCRIPT_DIR}}/gen-workflow.py"
+      # gen-skills.sh writes some agents whole from sources that name no model, so their
+      # `model:` line is gone until the registry stamps it again.
+      - "{{.SCRIPT_DIR}}/gen-agent-models.sh"
 
   gen:skills:check:
     desc: Fail if a generated SKILL.md or workflow script is out of date with its source

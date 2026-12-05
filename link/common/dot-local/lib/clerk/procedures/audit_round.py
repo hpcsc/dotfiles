@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 import clerk.procedures.audit_panel as panel
-from clerk.domain.panel import canonical_lang, mutated_files
+from clerk.domain.panel import Panel, canonical_lang, mutated_files
 from clerk.domain.audit import SEVERITY_RANK, Round, content_words, earns_another
 from clerk.domain.ledger import Run, age_seconds, now
 from clerk.base.lib import ClerkError, Refusal, git, git_ok
@@ -59,12 +59,12 @@ def _between(a, b):
 
 
 def round_summary(entry, repeated=()):
-    """One block a reader can be shown as it is, for a round just recorded: what it
-    cost, what it found, what it could not cover."""
+    """One block a reader can be shown as it is, for a round or a final pass just recorded:
+    what it cost, what it found, what it could not cover."""
     agents = entry.get("agents") or []
     cost = sum(a.get("cost_usd") or 0 for a in agents) if agents else None
     wall = _between(entry.get("started_at"), entry.get("ended_at"))
-    head = [f"round {entry.get('n')}", span(wall),
+    head = ["final pass" if entry.get("final") else f"round {entry.get('n')}", span(wall),
             f"${cost:.2f}" if cost is not None else "$-",
             f"{len(agents)} agents" if agents else "no agent record",
             f"{len(entry.get('incidents') or [])} incident(s)"]
@@ -85,6 +85,9 @@ def round_summary(entry, repeated=()):
         lines.append(f"  {(f.get('severity') or '?'):<7} {(f.get('nature') or '-'):<11} {where}  {f.get('id') or ''}")
     if entry.get("suppressed"):
         lines.append(f"  ({len(entry['suppressed'])} re-raised as declined and dropped)")
+    if entry.get("final"):
+        lines.append("next: fix what you agree with, fold it, run the suite and `clerk mutants`, then accept")
+        return "\n".join(lines)
     earning = earns_another(entry.get("findings_list"))
     lines.append("another round: " + (f"earned by {', '.join(f.get('id') or '?' for f in earning)} "
                                       f"unless declined" if earning
@@ -94,12 +97,16 @@ def round_summary(entry, repeated=()):
 
 def audit_summary(audit, accepted_at=None):
     rounds = audit.rounds
-    cost = sum(a.get("cost_usd") or 0 for r in rounds for a in (r.get("agents") or []))
-    priced = any(r.get("agents") for r in rounds)
+    final = audit.final
+    passes = rounds + ([final] if final else [])
+    cost = sum(a.get("cost_usd") or 0 for r in passes for a in (r.get("agents") or []))
+    priced = any(r.get("agents") for r in passes)
     first = next((r.get("started_at") for r in rounds if r.get("started_at")), None)
     wall = _between(first, accepted_at)
-    incidents = sum(len(r.get("incidents") or []) for r in rounds)
+    incidents = sum(len(r.get("incidents") or []) for r in passes)
     counts = " / ".join(str(r.get("findings") if r.get("findings") is not None else "?") for r in rounds)
+    if final:
+        counts += f" · final pass {final.get('findings') if final.get('findings') is not None else '?'}"
     line = " · ".join(["audit accepted", f"{len(rounds)} round(s)", span(wall),
                        f"${cost:.2f}" if priced else "$-", f"findings {counts or 'none'}",
                        f"{incidents} incident(s)"])
@@ -107,7 +114,8 @@ def audit_summary(audit, accepted_at=None):
     if decisions:
         line += f"\ndecided against the plan: {len(decisions)}"
         for d in decisions:
-            line += f"\n  {d.get('finding')} (round {d.get('round')}) — plan: {d.get('plan')} · now: {d.get('chosen')}"
+            where = "final pass" if d.get("round") == "final" else f"round {d.get('round')}"
+            line += f"\n  {d.get('finding')} ({where}) — plan: {d.get('plan')} · now: {d.get('chosen')}"
     return line
 
 
@@ -152,8 +160,9 @@ def open_audit(situation):
 
 def begin_round(situation, audit, target=None, base=None, brief=None, request=None, depth=None, fixed_files=None,
                 lenses=None, recheck=(), test_commands=None, precedents=(), restart=False,
-                rounds=None):
-    """Open a round with what its agents are told, and return its first phase."""
+                rounds=None, final=False):
+    """Open a round, or with `final` the final pass, with what its agents are told, and
+    return its first phase."""
     tasks_file, record, _ = Breakdown.locate(situation.run)
     args = {
         "target": target or "branch",
@@ -171,7 +180,7 @@ def begin_round(situation, audit, target=None, base=None, brief=None, request=No
         "project_guidelines": situation.facts.get("project_guidelines") or [],
     }
     live = audit.begin(args, now(), restart=restart, rounds=rounds,
-                       declined_ids=[r["id"] for r in recheck if r.get("decision") == "declined"])
+                       declined_ids=[r["id"] for r in recheck if r.get("decision") == "declined"], final=final)
     audit.save()
     return {"began": True, "round": live.number, "phase": "scope", "next": next_phase(situation, audit)}
 
@@ -185,6 +194,8 @@ def close_round(situation, audit, report, replan=None):
                               situation.head_ct, situation.head, now(), fresh, why, bool(situation.facts.get("clean")),
                               replan=replan)
     audit.save()
+    if entry.get("final"):
+        return {"recorded": True, "final": entry, "summary": round_summary(entry)}
     again = repeated_gaps(entry["gaps_text"], earlier)
     earning = earns_another(entry.get("findings_list"))
     out = {"recorded": True, "round": entry, "rounds_planned": audit.rounds_planned,
@@ -199,7 +210,8 @@ def close_round(situation, audit, report, replan=None):
 
 def accept(situation, audit, early=None):
     claim = audit.accept(situation.head_ct, situation.head, now(), early=early,
-                         survivors_after=lambda last: mutants_after_last_round(situation, last))
+                         survivors_after=lambda last: mutants_after_last_round(situation, last),
+                         needs_final=Panel(audit.last_scope or {}).needs_final)
     audit.save()
     summary = audit_summary(audit, claim.at)
     if early:
@@ -468,14 +480,17 @@ def next_phase(situation, audit):
                 "record_with": "clerk audit record --phase scope --results <file>"}
 
     if phase == "review":
+        final = bool(lv.get("final"))
         add_design_signal(lv["scope"], situation.cwd)
-        add_mutants(lv["scope"], situation.cwd, situation.run.dir, prior=lv.get("prior_scope"), last_round=audit.last_round)
+        if not final:
+            add_mutants(lv["scope"], situation.cwd, situation.run.dir, prior=lv.get("prior_scope"),
+                        last_round=audit.last_round)
         precedents, held_back = precedents_at_base(a.get("precedents") or [], lv["scope"], situation.cwd)
         lenses, not_run = panel.build_panel(
             lv["scope"], prompts, fixed_files=a["fixed_files"], lenses_override=a["lenses"],
             request=a["request"], brief=a["brief"], recheck=a["recheck"],
             test_commands=a["test_commands"], precedents=precedents, breakdown=a.get("breakdown"),
-            project_guidelines=a.get("project_guidelines") or [])
+            project_guidelines=a.get("project_guidelines") or [], final=final)
         live.prepare_review(not_run + held_back, precedents)
         audit.save()
         return {"phase": "review", "round": lv["round"], "concurrent": True,

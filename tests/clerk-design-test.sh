@@ -442,25 +442,27 @@ has "the changes view says the check is done" "| D1 | 1 | \`Ledger\` | the batch
 eq "an unknown design change cannot be closed" "1" "$(run "$R" step done design-check D9 >/dev/null 2>&1; printf '%s' $?)"
 
 # --------------------------------------------------------------------------------
-printf '\naudit — a design lens runs when the change has a design to judge\n'
+printf '\naudit — a design lens runs in the final pass when the change has a design to judge\n'
 
-panel() {  # scope-json
+panel() {  # scope-json [final]
   (cd "$LIB" && python3 -c '
 import json, sys
 import clerk.procedures.audit_panel as p
-lenses, not_run = p.build_panel(json.loads(sys.argv[1]), p.load_prompts())
+lenses, not_run = p.build_panel(json.loads(sys.argv[1]), p.load_prompts(), final=sys.argv[2] == "final")
 print(json.dumps({"lenses": [{"key": l["key"], "agent": l["agent"], "prompt": l["prompt"]} for l in lenses], "not_run": not_run}))
-' "$1")
+' "$1" "${2:-}")
 }
 SCOPE='{"base": "a", "head": "b", "summary": "s", "languages": ["Go"], "files": ["x.go"], "by_language": [{"language": "Go", "files": ["x.go"]}], "signals": {"design": true}}'
-L=$(panel "$SCOPE")
-eq "a change with a design gets the design lens, on the generic reviewer" "semantic-reviewer" \
+eq "a round has no design lens, because names and structure wait for the final pass" "" \
+   "$(panel "$SCOPE" | jq -r '.lenses[] | select(.key=="design") | .agent')"
+L=$(panel "$SCOPE" final)
+eq "a change with a design gets the design lens in the final pass, on the generic reviewer" "semantic-reviewer" \
    "$(printf '%s' "$L" | jq -r '.lenses[] | select(.key=="design") | .agent')"
 has "with the lens text inside the audit's own preamble" "Your lens is DESIGN" \
    "$(printf '%s' "$L" | jq -r '.lenses[] | select(.key=="design") | .prompt')"
 has "and the finding contract" "Every finding needs a stable kebab-case" \
    "$(printf '%s' "$L" | jq -r '.lenses[] | select(.key=="design") | .prompt')"
-L=$(panel "$(printf '%s' "$SCOPE" | jq -c '.signals = {"design": false, "design_reason": "clerk reads the design of Go and Elixir code only"}')")
+L=$(panel "$(printf '%s' "$SCOPE" | jq -c '.signals = {"design": false, "design_reason": "clerk reads the design of Go and Elixir code only"}')" final)
 eq "a change without one names the lens it did not run, and why" "design — clerk reads the design of Go and Elixir code only" \
    "$(printf '%s' "$L" | jq -r '.not_run[] | select(startswith("design"))')"
 

@@ -9,7 +9,8 @@ wanted. The walk runs in a process of its own, detached from the command that st
 that command only relays what the round prints, so stopping it stops the wait and not the
 round. `wait` takes a round up again and `stop` ends one. `plan`, `round` and `accept` are
 the ledger entries the step table reads; `status` says whether a round is in flight and
-whether its runner is still alive.
+whether its runner is still alive. `run --final` walks the same machine once after the last
+round, with the guidelines and design lenses, and `round` records it apart from the rounds.
 """
 
 import json
@@ -92,7 +93,7 @@ def round_options(o):
     return {"target": o.target, "base": o.base, "brief": o.brief, "request": o.request, "depth": o.depth,
             "fixed_files": o.fixed_file, "lenses": o.lens, "recheck": recheck,
             "test_commands": json.loads(o.test_commands) if o.test_commands else None,
-            "precedents": precedents, "rounds": int(o.rounds) if o.rounds else None}
+            "precedents": precedents, "rounds": int(o.rounds) if o.rounds else None, "final": o.final}
 
 
 def audit_begin(situation, audit, o):
@@ -142,7 +143,7 @@ AUDIT = {"round": audit_round, "accept": audit_accept, "decide": audit_decide,
 def main(argv):
     """As in clerk-step: every branch ends in emit()."""
     if not argv or any(a in ("-h", "--help") for a in argv):
-        print("USAGE\n  clerk audit run [--rounds <n>] [--base <ref>] [--brief <s>] [--request <s>]\n      [--fixed-file <p>]... [--precedent <path[:start-end]>]...\n      [--recheck <json>] [--lens <l>]... [--restart]\n      [--model <m>] [--dry-run] [--quiet | --raw] [--no-detach]\n  clerk audit wait      wait for the round a runner is driving; end on its summary\n  clerk audit stop      end that round; `run` resumes it\n  clerk audit round --report <json|-> [--replan <n>]\n  clerk audit accept [--early <why>] | status\n  clerk audit decide --finding <id> --plan <what the plan chose> --chosen <what the code does now>\n\n`run` drives the round in a process of its own and relays it, so stopping the command\nstops the wait, not the round. --no-detach drives it in this process instead.")
+        print("USAGE\n  clerk audit run [--rounds <n>] [--base <ref>] [--brief <s>] [--request <s>]\n      [--fixed-file <p>]... [--precedent <path[:start-end]>]...\n      [--recheck <json>] [--lens <l>]... [--restart] [--final]\n      [--model <m>] [--dry-run] [--quiet | --raw] [--no-detach]\n  clerk audit wait      wait for the round a runner is driving; end on its summary\n  clerk audit stop      end that round; `run` resumes it\n  clerk audit round --report <json|-> [--replan <n>]\n  clerk audit accept [--early <why>] | status\n  clerk audit decide --finding <id> --plan <what the plan chose> --chosen <what the code does now>\n\n`run` drives the round in a process of its own and relays it, so stopping the command\nstops the wait, not the round. --no-detach drives it in this process instead.\n--final runs the final pass: the guidelines and design lenses, once, after the last round.")
         sys.exit(0)
     verb, args = argv[0], argv[1:]
     handler = AUDIT.get(verb)
@@ -167,6 +168,7 @@ def main(argv):
     ap.add_argument("--precedent", action="append", default=[])
     ap.add_argument("--lens", action="append", default=[])
     ap.add_argument("--restart", action="store_true")
+    ap.add_argument("--final", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--model")
     ap.add_argument("--quiet", action="store_true")

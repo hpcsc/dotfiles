@@ -134,7 +134,8 @@ def windows(run):
     # follows belongs to the step that found it, not to the audit that had already closed.
     accepts = aud.get("accepts") or []
     accepted = accepts[0].get("at") if accepts else None
-    rounds = aud.get("rounds") or []
+    # A final pass is not a round, but its agents are part of what the audit cost.
+    rounds = sorted((aud.get("rounds") or []) + (aud.get("finals") or []), key=lambda r: r.get("at") or "")
     audit_end = parse_at(accepted) if accepted else None
     match_end = parse_at(match.get("at"))
     verify_stamps = [parse_at((done.get(k) or {}).get("at")) for k in ("verify-run", "verify-clean")]
@@ -658,7 +659,7 @@ def render(st):
                           if r.get("agents") else "no agent record")
                 tok = f" · {tokens(sum(r['tokens'][k] for k in ('input', 'cache_read', 'cache_creation')))} in" \
                     if r.get("tokens") else ""
-                lines.append(f"  round {r['n']:<9}{span(r['seconds']):>8}       "
+                lines.append(f"  {'final pass' if r['n'] == 'final' else 'round ' + str(r['n']):<15}{span(r['seconds']):>8}       "
                              f"findings {r.get('findings')}  {agents}{tok}  incidents {r['incidents']}")
                 work = mutants_text(r.get("mutants"))
                 rows = [(ph["phase"], ph) for ph in r.get("phases") or []] + list(work.items())

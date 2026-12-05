@@ -55,7 +55,7 @@ Every file is in one layer. A file imports only from its own layer and from the 
 | decompose | The breakdown is bound, and its task record is lint clean | `clerk step done decompose --tasks-file <md>` |
 | build | Each task is done and committed. With gears on, a hard task pauses after its tests | `clerk finish <n> -- <files>`, then a commit |
 | suite | A passing receipt at this code tree | `clerk receipt --command <cmd> --passed --output-file <f>` |
-| audit | An acceptance at this code tree | `clerk audit run`, then `clerk audit round` and `clerk audit accept` |
+| audit | An acceptance at this code tree | `clerk audit run` and `clerk audit round` for each round, then the same with `--final` for the final pass, then `clerk audit accept` |
 | match-request | The request was re-read against the branch | `clerk step done match-request` |
 | verify-run | `clerk verify` is clean, and its open items were read | `clerk step done verify-run` |
 | land | The breakdown is archived, and integrated when asked | `clerk land` |
@@ -88,7 +88,7 @@ The ledger is under `.git`, so that a write never makes the tree dirty, and a re
 | Read a fact from the commands that ran | A method of `EvidenceLog` in `lib/clerk/domain/evidence.py`, and the command in `LOGGED` | `tests/clerk-step-test.sh` |
 | Change an audit rule | `Audit`, `Round` and `Finding` in `lib/clerk/domain/audit.py`, and the prompts in `method/audit-implement/prompts/` | `tests/clerk-step-test.sh` |
 | Change the state of a story, a goal or a deliverable | `Feature`, `Deliverable` and `settle` in `lib/clerk/domain/delivery.py` | `tests/clerk-feature-test.sh` |
-| Change which lenses or refuters a round gets | `Panel` in `lib/clerk/domain/panel.py`, and their prompts in `lib/clerk/procedures/audit_panel.py` | `tests/clerk-design-test.sh` |
+| Change which lenses or refuters a round or the final pass gets | `Panel` in `lib/clerk/domain/panel.py`, and their prompts in `lib/clerk/procedures/audit_panel.py` | `tests/clerk-step-test.sh`, `tests/clerk-design-test.sh` |
 | Change how an agent starts | `_argv` and `_envelope` in `lib/clerk/adapters/harness.py` | `tests/clerk-test.sh` |
 | Ask git something new | A member of `Repo` in `lib/clerk/base/repo.py`. Every git call goes through `git`, `gitout` or `git_ok` in `lib/clerk/base/lib.py` | the suite of the caller |
 

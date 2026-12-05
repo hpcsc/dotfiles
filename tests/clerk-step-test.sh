@@ -296,6 +296,8 @@ printf 'd\n' > "$WT/d.go"; commit_all "$WT" "More code"
 eq "a round on a stale receipt is refused — the suite comes first" "3" "$(rc "$WT" audit round --report "$REP")"
 receipt_ok "$WT" "go test ./..." >/dev/null
 eq "accepting with no round recorded is refused" "3" "$(rc "$WT" audit accept)"
+eq "a final pass before any round is refused: it reads the branch after the last round" "3" \
+   "$(rc "$WT" audit begin --final --base main)"
 run "$WT" audit begin --base main --rounds 1 >/dev/null 2>&1
 eq "a file with no findings in it, top level or under report, is not a report and is refused" "2" \
    "$(rc "$WT" audit round --report "$BADREP")"
@@ -353,12 +355,35 @@ run "$WT" audit decide --finding f1 --plan "a VerificationID field on the drafte
   --chosen "the drafted event stores the reply identity" >/dev/null
 eq "a later decision on the same finding replaces the earlier one" "1|the drafted event stores the reply identity" \
    "$(run "$WT" audit status | jq -r '[(.plan_decisions | length | tostring), .plan_decisions[0].chosen] | join("|")')"
+# The guidelines and design lenses are not in a round. They run once, in a final pass after
+# the last round, and accept asks for that pass when the scope has a guidelines lens.
+GOSCOPE=$(mktemp); printf '{"base":"main","head":"HEAD","summary":"s","files":["a.go"],"languages":["Go"],"by_language":[{"language":"Go","files":["a.go"]}],"signals":{"design":false,"design_reason":"the change adds no exported name"}}' > "$GOSCOPE"
+jq --slurpfile s "$GOSCOPE" '.last_scope = $s[0]' "$AJR" > "$AJR.new" && /bin/mv -f "$AJR.new" "$AJR"
+eq "accept asks for the final pass when none follows the last round" "3|true" \
+   "$(rc "$WT" audit accept)|$(run "$WT" audit accept 2>&1 | jq -Rsr 'contains("clerk audit run --final") | tostring')"
+F=$(run "$WT" audit begin --final --base main)
+eq "the final pass opens on the scope phase, named apart from the rounds" "true|final|scope" \
+   "$(printf '%s' "$F" | jq -r '[(.began|tostring), (.round|tostring), .next.phase] | join("|")')"
+N=$(run "$WT" audit record --phase scope --results "$GOSCOPE")
+eq "it spawns the guidelines lens of each language, and no lens of a round" "review|review:guidelines:Go" \
+   "$(printf '%s' "$N" | jq -r '[.next.phase, ([.next.spawn[].id] | join(","))] | join("|")')"
+eq "and names the design lens that the change does not need" "true" \
+   "$(printf '%s' "$N" | jq -r '[.next.held_back[] | select(startswith("design"))] | length == 1 | tostring')"
+FREV=$(mktemp); printf '[{"lens":"guidelines:Go","verdict":"pass","findings":[],"note":null}]' > "$FREV"
+FREP=$(mktemp); printf '{"findings":[{"id":"n1","severity":"low","nature":"quality","file":"a.go","claim":"one concept has two words","lens":"guidelines:Go"}],"coverage_gaps":[],"summary":"one name"}' > "$FREP"
+run "$WT" audit record --phase review --results "$FREV" >/dev/null
+run "$WT" audit record --phase report --results "$FREP" >/dev/null
+FR=$(run "$WT" audit round --report "$FREP")
+eq "audit round records the final pass apart from the rounds, with its own summary" "true|true|2|true" \
+   "$(printf '%s' "$FR" | jq -r '[(.recorded|tostring), (.final.final|tostring)] | join("|")')|$(run "$WT" audit status | jq -r '.rounds|length')|$(printf '%s' "$FR" | jq -r '.summary | startswith("final pass · ") | tostring')"
+eq "a finding of the final pass can be decided against the plan too" "final" \
+   "$(run "$WT" audit decide --finding n1 --plan "the plan named it Ledger" --chosen "Sections" | jq -r '.decision.round')"
 A=$(run "$WT" audit accept)
 eq "accept lists each decision against the plan in its summary, for the person to review" "true" \
-   "$(printf '%s' "$A" | jq -r '.summary | contains("decided against the plan: 1") and contains("f1 (round 2) — plan: a VerificationID field on the drafted event · now: the drafted event stores the reply identity")')"
+   "$(printf '%s' "$A" | jq -r '.summary | contains("decided against the plan: 2") and contains("f1 (round 2) — plan: a VerificationID field on the drafted event · now: the drafted event stores the reply identity") and contains("n1 (final pass) — plan: the plan named it Ledger · now: Sections")')"
 eq "accept records the acceptance" "true|2" "$(printf '%s' "$A" | jq -r '[(.accepted|tostring), (.rounds|tostring)] | join("|")')"
-eq "and sums the audit up for the reader: rounds, findings per round, incidents" "true" \
-   "$(printf '%s' "$A" | jq -r '.summary | startswith("audit accepted · 2 round(s)") and contains("findings 2 / 2") and contains("0 incident(s)")')"
+eq "and sums the audit up for the reader: rounds, findings per round, the final pass, incidents" "true" \
+   "$(printf '%s' "$A" | jq -r '.summary | startswith("audit accepted · 2 round(s)") and contains("findings 2 / 2 · final pass 1") and contains("0 incident(s)")')"
 eq "and returns the step that follows under next" "match-request" "$(printf '%s' "$A" | jq -r '.next.step')"
 eq "and the run moves to match-request" "match-request" "$(run "$WT" step | field .step)"
 printf 'e\n' > "$WT/e.go"; commit_all "$WT" "Fix after acceptance"
@@ -511,8 +536,8 @@ AJW="$R/.git/clerk/runs/w1/audit.json"
 jq '.rounds[0].findings = null | .rounds[0].coverage_gaps = null | .rounds[0].findings_list = null' "$AJW" > "$AJW.new" && /bin/mv -f "$AJW.new" "$AJW"
 eq "a round recorded without its counts gets them back from the report file it named" "2|1|true" \
    "$(run "$WT" stats --run w1 --json | jq -r '.audit_rounds[0] | [(.findings|tostring), (.coverage_gaps|tostring), (.recovered_from_report|tostring)] | join("|")')"
-eq "and each recorded round, with its incidents and the agents it kept" "2|0|0" \
-   "$(printf '%s' "$S" | jq -r '[(.audit_rounds | length), .audit_rounds[0].incidents, .audit_rounds[0].agents] | map(tostring) | join("|")')"
+eq "and each recorded round and the final pass, with its incidents and the agents it kept" "3|final|0|0" \
+   "$(printf '%s' "$S" | jq -r '[(.audit_rounds | length), .audit_rounds[-1].n, .audit_rounds[0].incidents, .audit_rounds[0].agents] | map(tostring) | join("|")')"
 eq "with no session on record there are no tokens, and the reason is said" "null|true" \
    "$(printf '%s' "$S" | jq -r '[(.tokens|tostring), (.note | contains("no session id"))] | map(tostring) | join("|")')"
 eq "--text renders the same as a table that opens with the run" "run w1" \
@@ -1051,7 +1076,7 @@ cat > "$RA/scope.json" <<'JSON'
  "signals":{"tests_changed":false,"concurrency":false,"performance":false}}
 JSON
 N=$(run "$RA" audit record --phase scope --results "$RA/scope.json")
-eq "scope advances to review and both language panels are earned" "review|semantic:Go,guidelines:Go,semantic:JavaScript/TypeScript,guidelines:JavaScript/TypeScript" \
+eq "scope advances to review and both language panels are earned" "review|semantic:Go,semantic:JavaScript/TypeScript" \
    "$(printf '%s' "$N" | jq -r '[.next.phase, ([.next.spawn[].id | sub("^review:";"")] | join(","))] | join("|")')"
 eq "each lens is told which agent it is" "go-semantic-reviewer" \
    "$(printf '%s' "$N" | jq -r '.next.spawn[0].agent')"
@@ -1098,9 +1123,9 @@ eq "a package with no tests is one row, and a caller gap names its lines and cal
 eq "the other lenses do not get the rows" "false" \
    "$(printf '%s' "$N" | jq -r '[.next.spawn[] | select(.id == "review:semantic:Go")][0].prompt | contains("MUTANTS:") | tostring')"
 KR='a.go:6 CONDITIONALS_NEGATION: a == b -> a != b — --- FAIL: TestF (0.00s) (internal test: a_test.go)'
-eq "the tests and semantic lenses get each change that a test caught, with the test and its file when it is internal, and the guidelines lens does not" \
-   "true|true|true|false" \
-   "$(printf '%s' "$TL" | jq -Rsr --arg r "$KR" 'contains("FRAGMENT kills\n\nKILLED:\n  " + $r) | tostring')|$(printf '%s' "$TL" | jq -Rsr 'contains("[a.go:F:CONDITIONALS_NEGATION#1]") | not | tostring')|$(printf '%s' "$N" | jq -r --arg r "$KR" '[.next.spawn[] | select(.id == "review:semantic:Go")][0].prompt | contains($r) | tostring')|$(printf '%s' "$N" | jq -r '[.next.spawn[] | select(.id == "review:guidelines:Go")][0].prompt | contains("KILLED:") | tostring')"
+eq "the tests and semantic lenses get each change that a test caught, with the test and its file when it is internal" \
+   "true|true|true" \
+   "$(printf '%s' "$TL" | jq -Rsr --arg r "$KR" 'contains("FRAGMENT kills\n\nKILLED:\n  " + $r) | tostring')|$(printf '%s' "$TL" | jq -Rsr 'contains("[a.go:F:CONDITIONALS_NEGATION#1]") | not | tostring')|$(printf '%s' "$N" | jq -r --arg r "$KR" '[.next.spawn[] | select(.id == "review:semantic:Go")][0].prompt | contains($r) | tostring')"
 
 jq '.languages = ["JavaScript/TypeScript"] | .by_language = [.by_language[1]] | .files = ["x.js","y.js","z.js","w.js"]' "$RA/scope.json" > "$RA/scope-js.json"
 mstub 0 "$MA/empty.json"
@@ -1318,11 +1343,11 @@ narrow() {  # <fixed-file args...> -> the lens keys that would run
   run "$RA" audit record --phase scope --results "$RA/scope.json" \
     | jq -r '[.next.spawn[].id | sub("^review:";"")] | join(",")'
 }
-eq "fixes in one language drop the other language's panel" "semantic:Go,guidelines:Go" \
+eq "fixes in one language drop the other language's panel" "semantic:Go" \
    "$(narrow --fixed-file a.go)"
-eq "fixes spanning both languages narrow nothing" "semantic:Go,guidelines:Go,semantic:JavaScript/TypeScript,guidelines:JavaScript/TypeScript" \
+eq "fixes spanning both languages narrow nothing" "semantic:Go,semantic:JavaScript/TypeScript" \
    "$(narrow --fixed-file a.go --fixed-file x.js)"
-eq "fixes touching a file no language owns narrow nothing" "semantic:Go,guidelines:Go,semantic:JavaScript/TypeScript,guidelines:JavaScript/TypeScript" \
+eq "fixes touching a file no language owns narrow nothing" "semantic:Go,semantic:JavaScript/TypeScript" \
    "$(narrow --fixed-file docs/readme.md)"
 eq "and the held-back lens says why" "true" \
    "$(run "$RA" audit begin --base main --restart --fixed-file a.go >/dev/null 2>&1
@@ -1339,7 +1364,7 @@ cat > "$RA/thin.json" <<'JSON'
 JSON
 run "$RA" audit begin --base main --restart >/dev/null 2>&1
 N=$(run "$RA" audit record --phase scope --results "$RA/thin.json")
-eq "one file in a secondary language is read by hand, not by a panel" "semantic:Go,guidelines:Go" \
+eq "one file in a secondary language is read by hand, not by a panel" "semantic:Go" \
    "$(printf '%s' "$N" | jq -r '[.next.spawn[].id | sub("^review:";"")] | join(",")')"
 eq "and the reader is told which files nobody reviewed" "true" \
    "$(printf '%s' "$N" | jq -r '[.next.held_back[] | select(test("too few to earn a panel"))] | length > 0 | tostring')"
@@ -1355,7 +1380,7 @@ cat > "$RA/docs.json" <<'JSON'
 JSON
 run "$RA" audit begin --base main --restart >/dev/null 2>&1
 N=$(run "$RA" audit record --phase scope --results "$RA/docs.json")
-eq "files no language owns earn the deliverables lens" "semantic:Go,guidelines:Go,deliverables" \
+eq "files no language owns earn the deliverables lens" "semantic:Go,deliverables" \
    "$(printf '%s' "$N" | jq -r '[.next.spawn[].id | sub("^review:";"")] | join(",")')"
 eq "and its remit is exactly those files" "true" \
    "$(printf '%s' "$N" | jq -r '[.next.spawn[] | select(.id == "review:deliverables")][0].prompt | (contains("README.md") and contains(".github/workflows/ci.yml") and contains("YOUR REMIT")) | tostring')"
@@ -1400,7 +1425,7 @@ eq "a refuter given a worktree may edit it and run the repo's tests, vet and bui
 run "$RA" audit begin --base main --restart >/dev/null 2>&1
 run "$RA" audit record --phase scope --results "$RA/scope.json" >/dev/null 2>&1
 DR=$(run "$RA" audit run --dry-run)
-eq "a dry run reports the phase it would spawn and spawns nothing" "true|review|4" \
+eq "a dry run reports the phase it would spawn and spawns nothing" "true|review|2" \
    "$(printf '%s' "$DR" | jq -r '[(.dry_run|tostring), .phase, (.plan[0].jobs|length|tostring)] | join("|")')"
 eq "and names the agent behind each job" "go-semantic-reviewer" \
    "$(printf '%s' "$DR" | jq -r '.plan[0].jobs[0].agent')"
@@ -1460,7 +1485,7 @@ emit() {
 }
 case "$p" in
   *"FRAGMENT scope-open"*)
-    emit '{"base":"abc","head":"def","summary":"s","files":["a.go","b.go","c.go"],"languages":["Go"],"by_language":[{"language":"Go","files":["a.go","b.go","c.go"]}],"signals":{"tests_changed":false,"concurrency":false,"performance":false},"has_code":true}' ;;
+    emit '{"base":"abc","head":"def","summary":"s","files":["a.go","b.go","c.go"],"languages":["Go"],"by_language":[{"language":"Go","files":["a.go","b.go","c.go"]}],"signals":{"tests_changed":false,"concurrency":true,"performance":false},"has_code":true}' ;;
   *"FRAGMENT lens-semantic"*)
     # Slower than the lens submitted after it, which is the only way a fixture can show
     # that a phase reports on completion rather than in the order it queued.
@@ -1471,7 +1496,7 @@ case "$p" in
 ```' ;;
   *"FRAGMENT refute-open"*) emit '{"finding_id":"g1","refuted":false,"blocked":false,"basis":"ran it"}' ;;
   *"FRAGMENT report-open"*) emit '{"findings":[{"id":"g1"}],"coverage_gaps":[],"summary":"one real defect"}' ;;
-  *"FRAGMENT lens-guidelines"*) emit 'not json at all' ;;
+  *"FRAGMENT lens-concurrency"*) emit 'not json at all' ;;
   *) emit '{"verdict":"pass","findings":[],"note":null}' ;;
 esac
 STUB
@@ -1487,9 +1512,9 @@ eq "the report it ends on is the agent's, not a summary of one" "one real defect
    "$(printf '%s' "$RR" | jq -r '.report.summary')"
 eq "one finding needs no dedupe pass, so none is paid for" "false" \
    "$(printf '%s' "$RR" | jq -r '[.phases[].phase] | contains(["dedupe"]) | tostring')"
-# The guidelines lens in the stub never returns JSON: it must exhaust its retries and be
+# The concurrency lens in the stub never returns JSON: it must exhaust its retries and be
 # named, not quietly drop out of a panel the reader thinks ran whole.
-eq "a lens that never returns usable JSON is reported as failed" "review:guidelines:Go" \
+eq "a lens that never returns usable JSON is reported as failed" "review:concurrency" \
    "$(printf '%s' "$RR" | jq -r '[.phases[] | select(.phase=="review") | .failed[]] | join(",")')"
 
 # A batched reader that answers for some of its claims and not for the others: the rest
@@ -1509,7 +1534,7 @@ emit() {
 saw() { printf '%s\n' "$1" >> "$(dirname "$0")/spawns"; }
 case "$p" in
   *"FRAGMENT scope-open"*)
-    emit '{"base":"abc","head":"def","summary":"s","files":["a.go","b.go","c.go"],"languages":["Go"],"by_language":[{"language":"Go","files":["a.go","b.go","c.go"]}],"signals":{"tests_changed":false,"concurrency":false,"performance":false},"has_code":true}' ;;
+    emit '{"base":"abc","head":"def","summary":"s","files":["a.go","b.go","c.go"],"languages":["Go"],"by_language":[{"language":"Go","files":["a.go","b.go","c.go"]}],"signals":{"tests_changed":false,"concurrency":true,"performance":false},"has_code":true}' ;;
   *"FRAGMENT lens-semantic"*)
     emit '{"verdict":"fail","findings":[{"id":"g1","severity":"high","nature":"runtime","file":"a.go","claim":"boom"},{"id":"q1","severity":"low","nature":"quality","file":"b.go","claim":"a name"},{"id":"q2","severity":"low","nature":"quality","file":"b.go","claim":"a comment"},{"id":"q3","severity":"low","nature":"quality","file":"c.go","claim":"a doc"}],"note":null}' ;;
   *"FRAGMENT dedupe-open"*) emit '{"clusters":[{"ids":["g1"]},{"ids":["q1"]},{"ids":["q2"]},{"ids":["q3"]}]}' ;;
@@ -1624,8 +1649,8 @@ eq "a precedent that is not at the base is held back, and the round says so" "1|
 eq "a precedent past the line limit is held back, and a later one that fits is still given" "1|true" \
    "$(printf '%s' "$N" | jq -r '[.next.held_back[] | select(startswith("precedent lib/huge.go — it names 2500 lines"))] | length')|$(holds "$P" '  lib/small.go:')"
 eq "a dry run after the scope phase shows which precedents each lens prompt carries" \
-   "semantic:Go=lib/fold.go,lib/small.go|guidelines:Go=" \
-   "$(run "$RP" audit run --dry-run | jq -r '[.plan[0].jobs[] | select(.id == "review:semantic:Go" or .id == "review:guidelines:Go")
+   "semantic:Go=lib/fold.go,lib/small.go" \
+   "$(run "$RP" audit run --dry-run | jq -r '[.plan[0].jobs[] | select(.id == "review:semantic:Go")
       | "\(.id | sub("^review:"; ""))=\(.precedents | join(","))"] | join("|")')"
 
 REV_P=$(mktemp)
@@ -1678,8 +1703,8 @@ run "$RR" audit begin --base main >/dev/null 2>&1
 eq "begin keeps the repo's review files with the round's arguments" "docs/review.md" \
    "$(run "$RR" audit status | jq -r '.live.args.project_guidelines | join(",")')"
 N=$(run "$RR" audit record --phase scope --results "$SCOPE_R")
-eq "the semantic, guidelines and security lenses get them, and the others do not" \
-   "review:semantic:Go,review:guidelines:Go,review:security" \
+eq "the semantic and security lenses of a round get them, and the others do not" \
+   "review:semantic:Go,review:security" \
    "$(printf '%s' "$N" | jq -r '[.next.spawn[] | select(.prompt | contains("FRAGMENT project-rules")) | .id] | join(",")')"
 eq "with each file named" "true" "$(holds "$(lens_prompt "$N" review:semantic:Go)" '  docs/review.md')"
 rm -f "$SCOPE_R"
@@ -1696,13 +1721,13 @@ eq "and a held-back lens is counted rather than left unsaid" "true" \
 eq "every agent reports what it came back with, and what it cost" "true" \
    "$(printf '%s\n' "$PROG" | grep -qE '✓ semantic:Go .*finding.*\$0\.' && echo true || echo false)"
 eq "an agent that never returned usable JSON is marked, not dropped" "true" \
-   "$(printf '%s\n' "$PROG" | grep -q '✗ guidelines:Go' && echo true || echo false)"
+   "$(printf '%s\n' "$PROG" | grep -q '✗ concurrency' && echo true || echo false)"
 
 # The point of `as_completed`: a reader sees the panel drain rather than nothing for as
-# long as its slowest member. semantic is queued first and sleeps; guidelines is queued
+# long as its slowest member. semantic is queued first and sleeps; concurrency is queued
 # second and must still be reported first.
 eq "a concurrent phase reports each agent as it lands, not as it queued" "true" \
-   "$(printf '%s\n' "$PROG" | awk '/[✓✗] guidelines:Go/{g=NR} /[✓✗] semantic:Go/{s=NR} END{print (g && s && g < s) ? "true" : "false"}')"
+   "$(printf '%s\n' "$PROG" | awk '/[✓✗] concurrency/{g=NR} /[✓✗] semantic:Go/{s=NR} END{print (g && s && g < s) ? "true" : "false"}')"
 
 run "$RA" audit begin --base main --restart >/dev/null 2>&1
 Q=$(cd "$RA" && PATH="$FAKE:$PATH" "$CLERK" audit run --restart --quiet 2>&1 >/dev/null)
@@ -1760,12 +1785,12 @@ saw() { printf '%s\n' "$1" >> "$(dirname "$0")/spawns"; }
 case "$p" in
   *"FRAGMENT scope-open"*) saw scope
     [ -n "${BAD_SCOPE:-}" ] && { emit 'not json at all'; exit 0; }
-    emit '{"base":"abc","head":"def","summary":"s","files":["a.go","b.go","c.go"],"languages":["Go"],"by_language":[{"language":"Go","files":["a.go","b.go","c.go"]}],"signals":{"tests_changed":false,"concurrency":false,"performance":false},"has_code":true}' ;;
+    emit '{"base":"abc","head":"def","summary":"s","files":["a.go","b.go","c.go"],"languages":["Go"],"by_language":[{"language":"Go","files":["a.go","b.go","c.go"]}],"signals":{"tests_changed":false,"concurrency":true,"performance":false},"has_code":true}' ;;
   *"FRAGMENT lens-semantic"*) saw semantic; sleep "${SLOW:-0}"
     emit '{"verdict":"fail","findings":[{"id":"g1","severity":"high","nature":"runtime","file":"a.go","claim":"boom"}],"note":null}' ;;
   *"FRAGMENT refute-open"*) saw refute; emit '{"finding_id":"g1","refuted":false,"blocked":false,"basis":"ran it"}' ;;
   *"FRAGMENT report-open"*) saw report; emit '{"findings":[{"id":"g1"}],"coverage_gaps":[],"summary":"one real defect"}' ;;
-  *) saw guidelines; emit '{"verdict":"pass","findings":[],"note":null}' ;;
+  *) saw concurrency; emit '{"verdict":"pass","findings":[],"note":null}' ;;
 esac
 STUB
 chmod +x "$FAKE2/claude"
@@ -1776,15 +1801,15 @@ AJ=$(dirname "$LOG")/audit.json
 : > "$FAKE2/spawns"
 (cd "$RA" && PATH="$FAKE2:$PATH" SLOW=8 "$CLERK" audit run --restart --quiet >/dev/null 2>&1) &
 BG=$!
-for _ in $(seq 1 150); do grep -q '✓ guidelines:Go' "$LOG" 2>/dev/null && break; sleep 0.2; done
+for _ in $(seq 1 150); do grep -q '✓ concurrency' "$LOG" 2>/dev/null && break; sleep 0.2; done
 PID=$(jq -r '.live.runner.pid' "$AJ")
 kill -TERM "$PID" 2>/dev/null
 wait "$BG" 2>/dev/null
 eq "the lens that had landed is in the ledger before the round is over" "true" \
-   "$(jq -r '.live.agents.review["review:guidelines:Go"].ok' "$AJ")"
+   "$(jq -r '.live.agents.review["review:concurrency"].ok' "$AJ")"
 eq "the one still running is not" "false" \
    "$(jq -r '.live.agents.review["review:semantic:Go"] | has("landed_at")' "$AJ")"
-eq "the kill is on record: what sent it, what was kept, what was lost" "runner-killed|SIGTERM|review:guidelines:Go|review:semantic:Go" \
+eq "the kill is on record: what sent it, what was kept, what was lost" "runner-killed|SIGTERM|review:concurrency|review:semantic:Go" \
    "$(jq -r '.incidents[-1] | [.kind, .signal, (.kept|join(",")), (.lost|join(","))] | join("|")' "$AJ")"
 eq "and the progress log closes on it rather than trailing off" "true" \
    "$(grep -q 'killed by SIGTERM' "$LOG" && echo true || echo false)"
@@ -1794,12 +1819,12 @@ eq "status says the runner is gone, and does not write the same death twice" "fa
 RS=$(cd "$RA" && PATH="$FAKE2:$PATH" SLOW=0 "$CLERK" audit run --quiet 2>/dev/null)
 eq "the resume takes up the phase the kill interrupted" "review,refute,report" \
    "$(printf '%s' "$RS" | jq -r '[.phases[].phase] | join(",")')"
-eq "and keeps the lens that had landed rather than paying for it again" "review:guidelines:Go" \
+eq "and keeps the lens that had landed rather than paying for it again" "review:concurrency" \
    "$(printf '%s' "$RS" | jq -r '.phases[0].kept | join(",")')"
 eq "so the harness saw the kept lens once and the interrupted one twice" "1|2" \
-   "$(grep -c '^guidelines$' "$FAKE2/spawns" | tr -d ' ')|$(grep -c '^semantic$' "$FAKE2/spawns" | tr -d ' ')"
+   "$(grep -c '^concurrency$' "$FAKE2/spawns" | tr -d ' ')|$(grep -c '^semantic$' "$FAKE2/spawns" | tr -d ' ')"
 eq "the progress log names what it kept" "true" \
-   "$(grep -q 'guidelines:Go landed at .*, kept' "$LOG" && echo true || echo false)"
+   "$(grep -q 'concurrency landed at .*, kept' "$LOG" && echo true || echo false)"
 eq "and the round still ends on the agent's report" "one real defect" \
    "$(printf '%s' "$RS" | jq -r '.report.summary')"
 
@@ -1810,14 +1835,14 @@ sleep 60 & GHOST=$!
 kill -9 "$GHOST"; wait "$GHOST" 2>/dev/null
 plant() {  # pid
   jq --argjson p "$1" '.live.runner = {pid: $p, phase: "review", started_at: "2026-01-01T00:00:00Z"}
-       | .live.agents = {review: {"review:guidelines:Go": {started_at: "s", landed_at: "l"},
+       | .live.agents = {review: {"review:concurrency": {started_at: "s", landed_at: "l"},
                                   "review:semantic:Go": {started_at: "s"}}}' "$AJ" > "$AJ.new" && /bin/mv -f "$AJ.new" "$AJ"
 }
 plant "$GHOST"
 ST=$(run "$RA" audit status)
 eq "a runner that vanished without a word is reported dead, in the phase it was in" "false|review" \
    "$(printf '%s' "$ST" | jq -r '[(.runner.alive|tostring), .runner.phase] | join("|")')"
-eq "and its death is written down with what it kept and what it lost" "runner-died|review:guidelines:Go|review:semantic:Go" \
+eq "and its death is written down with what it kept and what it lost" "runner-died|review:concurrency|review:semantic:Go" \
    "$(printf '%s' "$ST" | jq -r '.incidents[-1] | [.kind, (.kept|join(",")), (.lost|join(","))] | join("|")')"
 eq "asking again does not write it again" "$(printf '%s' "$ST" | jq '.incidents | length')" \
    "$(run "$RA" audit status | jq '.incidents | length')"
@@ -1846,9 +1871,9 @@ printf '\nthe round outlives the command that started it — a stopped wait is n
 # Claude Code's low-memory guard stops a background command, and a runner under that
 # command went with it. `exec` makes the background job the command itself, so killing
 # $BG stops exactly what the guard stops.
-landed_fresh() {  # until this round's runner is on record and its guidelines lens has landed
+landed_fresh() {  # until this round's runner is on record and its concurrency lens has landed
   for _ in $(seq 1 150); do
-    [ -n "$(jq -r '.live.runner.pid // empty' "$AJ" 2>/dev/null)" ] && grep -q '✓ guidelines:Go' "$LOG" 2>/dev/null && return
+    [ -n "$(jq -r '.live.runner.pid // empty' "$AJ" 2>/dev/null)" ] && grep -q '✓ concurrency' "$LOG" 2>/dev/null && return
     sleep 0.2
   done
 }
@@ -1880,7 +1905,7 @@ landed_fresh
 eq "a second launch while a runner drives the round is refused, --restart or not" "3" \
    "$(cd "$RA" && PATH="$FAKE2:$PATH" "$CLERK" audit run --restart --quiet >/dev/null 2>&1; printf '%s' $?)"
 STP=$(run "$RA" audit stop)
-eq "audit stop ends the round and says what it kept and what it lost" "true|review:guidelines:Go|review:semantic:Go" \
+eq "audit stop ends the round and says what it kept and what it lost" "true|review:concurrency|review:semantic:Go" \
    "$(printf '%s' "$STP" | jq -r '[(.stopped|tostring), (.kept|join(",")), (.lost|join(","))] | join("|")')"
 wait "$BG" 2>/dev/null
 eq "the stop is on record as a stop, not as a kill" "runner-stopped" "$(jq -r '.incidents[-1].kind' "$AJ")"

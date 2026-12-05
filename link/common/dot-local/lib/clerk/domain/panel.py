@@ -98,7 +98,7 @@ def listed(path, paths):
 
 
 def _panels(ls):
-    return [l for l in ls if re.match(r"^(?:semantic|guidelines|tests):", l["key"])]
+    return [l for l in ls if re.match(r"^(?:semantic|tests):", l["key"])]
 
 
 def _narrow(lenses, not_run, scope, lenses_override, fixed_files):
@@ -127,7 +127,7 @@ def _narrow(lenses, not_run, scope, lenses_override, fixed_files):
         return remit is None or any(listed(f, fixed_files) for f in remit)
 
     def keep(l):
-        m = re.match(r"^(?:semantic|guidelines|tests):(.+)$", l["key"])
+        m = re.match(r"^(?:semantic|tests):(.+)$", l["key"])
         # concurrency, performance and security read the whole diff rather than one
         # language's remit, and are one agent each against a language panel's three.
         return lang_touched(m.group(1)) if m else True
@@ -191,17 +191,14 @@ class Panel:
     def __init__(self, scope):
         self.scope = scope
 
-    def lenses(self, fixed_files=None, lenses_override=None):
-        """(lenses, not_run): one spec for each lens that the diff needs, with the kind of
-        prompt that it gets, and why each lens that the diff does not need is left out."""
+    def _languages(self):
+        """(primary, earned, not_run): the first language of the scope, each language that
+        earns a panel with its remit, and why each other language earns none."""
         scope = self.scope
         languages = [canonical_lang(l) for l in (scope.get("languages") or ["Generic"])]
         primary = languages[0] if languages else "Generic"
-        signals = scope.get("signals") or {}
-
-        not_run, lenses = [], []
+        earned, not_run = [], []
         for lang in languages:
-            cfg = LANG[lang]
             remit = remit_for(scope, lang)
             if lang != primary and remit is not None and len(remit) < MIN_REMIT:
                 # Named, not silently dropped. These files still travel to every other lens
@@ -211,15 +208,23 @@ class Panel:
                     f"every lens ({lang}) — {lang} owns {len(remit)} changed file(s) here "
                     f"({', '.join(remit)}), too few to earn a panel of its own; read them yourself")
                 continue
+            earned.append((lang, remit))
+        return primary, earned, not_run
+
+    def lenses(self, fixed_files=None, lenses_override=None):
+        """(lenses, not_run): one spec for each lens that a round of this diff needs, with
+        the kind of prompt that it gets, and why each lens that the diff does not need is
+        left out. The guidelines and design lenses are not in a round: see `final_lenses`."""
+        scope = self.scope
+        primary, earned, not_run = self._languages()
+        signals = scope.get("signals") or {}
+
+        lenses = []
+        for lang, remit in earned:
+            cfg = LANG[lang]
             lenses.append({"key": f"semantic:{lang}", "agent": cfg["semantic"],
                            "kind": "semantic", "lang": lang, "remit": remit,
                            "precedents": True})
-            if cfg["guidelines"]:
-                lenses.append({"key": f"guidelines:{lang}", "agent": cfg["guidelines"],
-                               "kind": "guidelines", "lang": lang, "remit": remit})
-            else:
-                not_run.append(f"guidelines ({lang}) — no conventions reviewer exists for {lang}, "
-                               f"so its files got no conventions pass")
             owns_test = remit is None or any(TEST_FILE_RE.search(f) for f in remit)
             owns_rows = mutant_rows(scope) and (remit is None or any(f in remit for f in mutated_files(scope)))
             if (signals.get("tests_changed") and owns_test) or owns_rows:
@@ -249,10 +254,6 @@ class Panel:
                            "permissions, signing, personal data or input from outside")
         if not signals.get("tests_changed") and not any(l["key"].startswith("tests:") for l in lenses):
             not_run.append("test integrity — no test file changed")
-        if signals.get("design"):
-            lenses.append({"key": "design", "agent": LANG["Generic"]["semantic"], "kind": "design", "lang": primary})
-        else:
-            not_run.append(f"design — {signals.get('design_reason') or 'the change adds or changes no type, function or exported name'}")
 
         # A file no language claims has nothing a code lens can judge, and used to be left to
         # nobody on that ground. What lands in one is still a criterion: two rounds passed over
@@ -269,6 +270,34 @@ class Panel:
 
         lenses, not_run = _narrow(lenses, not_run, scope, lenses_override, fixed_files)
         return lenses, not_run
+
+    def final_lenses(self):
+        """(lenses, not_run) for the final pass: the guidelines lens of each language and the
+        design lens, once, after the last round. Their findings are names and structure, and
+        a rename touches many lines that a later round would review again."""
+        primary, earned, not_run = self._languages()
+        signals = self.scope.get("signals") or {}
+        lenses = []
+        for lang, remit in earned:
+            agent = LANG[lang]["guidelines"]
+            if agent:
+                lenses.append({"key": f"guidelines:{lang}", "agent": agent,
+                               "kind": "guidelines", "lang": lang, "remit": remit})
+            else:
+                not_run.append(f"guidelines ({lang}) — no conventions reviewer exists for {lang}, "
+                               f"so its files got no conventions pass")
+        if signals.get("design"):
+            lenses.append({"key": "design", "agent": LANG["Generic"]["semantic"], "kind": "design", "lang": primary})
+        else:
+            not_run.append(f"design — {signals.get('design_reason') or 'the change adds or changes no type, function or exported name'}")
+        return lenses, not_run
+
+    @property
+    def needs_final(self):
+        """Whether the final pass has a lens to run. The design lens judges only Go and
+        Elixir, and both have a guidelines lens, so the guidelines lenses decide."""
+        _, earned, _ = self._languages()
+        return any(LANG[lang]["guidelines"] for lang, _ in earned)
 
     def refuters(self, findings, depth):
         """The refuter jobs for the findings, without their prompts: one or three for each

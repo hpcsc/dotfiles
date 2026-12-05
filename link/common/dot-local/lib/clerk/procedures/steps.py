@@ -260,10 +260,10 @@ def row_audit(situation):
     if runner:
         fields["runner"] = runner
     if runner and runner["alive"]:
-        why = (f"round {live.number} is running: pid {runner['pid']}, in {runner['phase']} — "
+        why = (f"{live.name} is running: pid {runner['pid']}, in {runner['phase']} — "
                f"`clerk audit wait` waits for it and ends on its summary")
     elif runner and not runner.get("finished_at"):
-        why = (f"round {live.number} is in flight but its runner (pid {runner['pid']}) is gone — "
+        why = (f"{live.name} is in flight but its runner (pid {runner['pid']}) is gone — "
                f"it entered {runner['phase']} at {runner['started_at']}, {len(runner['landed'])} agent(s) "
                f"kept, {len(runner['in_flight'])} to run again; `clerk audit run` resumes it")
     elif not rounds:
@@ -273,7 +273,7 @@ def row_audit(situation):
     else:
         why = "the acceptance describes an earlier code tree — the code changed since"
     return row("audit", False, why_not_done=why,
-               done_by="clerk audit plan --rounds <n>; audit-implement; clerk audit round --report <json>; fix + clerk fixup + suite + clerk receipt; ...; clerk audit accept",
+               done_by="clerk audit plan --rounds <n>; audit-implement; clerk audit round --report <json>; fix + clerk fixup + suite + clerk receipt; ...; clerk audit run --final; clerk audit round --report <json>; fix + fold + suite; clerk audit accept",
                **fields)
 
 

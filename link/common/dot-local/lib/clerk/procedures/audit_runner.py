@@ -62,7 +62,11 @@ def _phase_line(nxt, jobs, kept=()):
     held = nxt.get("held_back") or []
     notes = ([f"{len(held)} held back"] if held else []) + ([f"{len(kept)} kept"] if kept else [])
     tail = f"  ({', '.join(notes)})" if notes else ""
-    return f"{nxt['phase']} · round {nxt['round']} · {n} agent{'s' if n != 1 else ''}, {how}{tail}"
+    return f"{nxt['phase']} · {_pass_name(nxt['round'])} · {n} agent{'s' if n != 1 else ''}, {how}{tail}"
+
+
+def _pass_name(number):
+    return "final pass" if number == "final" else f"round {number}"
 
 
 class Runner:
@@ -297,7 +301,7 @@ def drive(situation, audit, mode, dry_run=False, harness_cmd=None, model=None, r
 
     runner.finish()
     lv = audit.live.record
-    out.step(f"round {lv['round']} done · ${round(spent, 4)}")
+    out.step(f"{_pass_name(lv['round'])} done · ${round(spent, 4)}")
     # Every exit from the round goes through the renderer, so `--raw` stays one stream and
     # the summary is its last line rather than a second, differently-shaped document.
     out.final({"ran": True, "round": lv["round"], "cost_usd": round(spent, 4),

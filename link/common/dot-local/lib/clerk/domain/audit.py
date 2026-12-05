@@ -227,6 +227,10 @@ class Round:
         return self.record["round"]
 
     @property
+    def name(self):
+        return "the final pass" if self.record.get("final") else f"round {self.number}"
+
+    @property
     def phase(self):
         return self.record["phase"]
 
@@ -421,6 +425,19 @@ class Audit:
         return self.data.get("rounds_planned")
 
     @property
+    def last_scope(self):
+        """The scope of the last round or final pass, or None."""
+        return self.data.get("last_scope")
+
+    @property
+    def final(self):
+        """The final pass that follows the last round, or None. A round after a final pass
+        changes the code that the pass read, so that pass no longer counts."""
+        finals = self.data.get("finals") or []
+        last = finals[-1] if finals else None
+        return last if last and last.get("after_round") == len(self.rounds) else None
+
+    @property
     def live(self):
         """The round in flight, or None."""
         return Round(self.data["live"]) if self.data.get("live") else None
@@ -449,12 +466,14 @@ class Audit:
     def incidents(self):
         return self.data.get("incidents") or []
 
-    def begin(self, args, at, restart=False, rounds=None, declined_ids=()):
+    def begin(self, args, at, restart=False, rounds=None, declined_ids=(), final=False):
         live = self.live
         if live and not restart:
             raise Refusal({"began": False, "phase": live.phase, "round": live.number,
                            "reason": "a round is already in flight here — continue it with `clerk audit next`, "
                                      "or start it over with --restart"})
+        if final:
+            return self._begin_final(args, at)
         if rounds is not None:
             self.data["rounds_planned"] = rounds
         last = self.last_round
@@ -479,6 +498,20 @@ class Audit:
                              "started_at": at}
         return self.live
 
+    def _begin_final(self, args, at):
+        """The final pass: the same phases as a round, over the branch after the last round.
+        It is not a round, so the plan of rounds and the rule that earns a round do not
+        apply to it."""
+        if not self.rounds:
+            raise Refusal({"began": False,
+                           "reason": "the final pass reads the branch after the last round, and no round is "
+                                     "recorded — run a round first"})
+        self.data["live"] = {"round": "final", "final": True, "phase": "scope", "args": args,
+                             "scope": None, "reviews": [], "candidates": [], "verdicts": [],
+                             "not_run": [], "lens_notes": [], "report": None,
+                             "prior_scope": self.last_scope or None, "started_at": at}
+        return self.live
+
     def close_round(self, read_summary, report, code_tree, sha, at, suite_fresh, suite_why, clean, replan=None):
         if not suite_fresh:
             raise Refusal({"recorded": False,
@@ -486,29 +519,15 @@ class Audit:
         if not clean:
             raise Refusal({"recorded": False,
                            "reason": "the tree is dirty — a refuter left residue or work is in flight; restore the branch tip first"})
+        if (self.data.get("live") or {}).get("final"):
+            return self._close_final(read_summary(), report, code_tree, sha, at)
         if replan is not None:
             self.data["rounds_planned"] = replan
         planned = self.rounds_planned
         if planned is not None and len(self.rounds) >= planned:
             raise Refusal({"recorded": False,
                            "reason": f"{planned} round(s) were planned and {len(self.rounds)} recorded — say why another is needed with --replan <n>"})
-        summary = read_summary()
-        live = self.data.get("live") or {}
-        landed = {ph: {jid: rec for jid, rec in by_id.items() if rec.get("landed_at")}
-                  for ph, by_id in (live.get("agents") or {}).items()}
-        ended = max((rec.get("at") for by_id in landed.values() for rec in by_id.values() if rec.get("at")),
-                    default=None)
-        n = len(self.rounds) + 1
-        entry = {"n": n, "at": at, "sha": sha, "code_tree": code_tree,
-                 "started_at": live.get("started_at"), "ended_at": ended or (at if live else None),
-                 "suppressed": live.get("suppressed") or [],
-                 "report": report, **summary,
-                 "incidents": [i for i in self.incidents if i.get("round") == n],
-                 "mutants": Round(live).mutants(),
-                 "agents": [{"phase": ph, "id": jid, "ok": rec.get("ok"), "seconds": rec.get("seconds"),
-                             "cost_usd": rec.get("cost_usd"), "attempts": rec.get("attempts"),
-                             "session_id": rec.get("session_id"), "at": rec.get("at")}
-                            for ph, by_id in landed.items() for jid, rec in by_id.items()]}
+        entry = self._entry(len(self.rounds) + 1, read_summary(), report, code_tree, sha, at)
         self.rounds.append(entry)
         # Recording is the statement that this round is over, so the live round retires with
         # it. Left in place it still reads as a round in flight, and `clerk audit run` skips
@@ -519,7 +538,32 @@ class Audit:
         self.data["live"] = None
         return entry
 
-    def accept(self, code_tree, sha, at, early=None, survivors_after=lambda last: None):
+    def _close_final(self, summary, report, code_tree, sha, at):
+        entry = {**self._entry("final", summary, report, code_tree, sha, at),
+                 "final": True, "after_round": len(self.rounds)}
+        self.data.setdefault("finals", []).append(entry)
+        self.data["live"] = None
+        return entry
+
+    def _entry(self, n, summary, report, code_tree, sha, at):
+        """The record of the live round, or of the live final pass, as it ends."""
+        live = self.data.get("live") or {}
+        landed = {ph: {jid: rec for jid, rec in by_id.items() if rec.get("landed_at")}
+                  for ph, by_id in (live.get("agents") or {}).items()}
+        ended = max((rec.get("at") for by_id in landed.values() for rec in by_id.values() if rec.get("at")),
+                    default=None)
+        return {"n": n, "at": at, "sha": sha, "code_tree": code_tree,
+                "started_at": live.get("started_at"), "ended_at": ended or (at if live else None),
+                "suppressed": live.get("suppressed") or [],
+                "report": report, **summary,
+                "incidents": [i for i in self.incidents if i.get("round") == n],
+                "mutants": Round(live).mutants(),
+                "agents": [{"phase": ph, "id": jid, "ok": rec.get("ok"), "seconds": rec.get("seconds"),
+                            "cost_usd": rec.get("cost_usd"), "attempts": rec.get("attempts"),
+                            "session_id": rec.get("session_id"), "at": rec.get("at")}
+                           for ph, by_id in landed.items() for jid, rec in by_id.items()]}
+
+    def accept(self, code_tree, sha, at, early=None, survivors_after=lambda last: None, needs_final=False):
         rounds = self.rounds
         if not rounds:
             raise Refusal({"accepted": False, "reason": "no audit round is recorded — record one first"})
@@ -535,6 +579,13 @@ class Audit:
         if planned is not None and len(rounds) < planned and not early:
             raise Refusal({"accepted": False,
                            "reason": f"{planned} rounds planned, {len(rounds)} recorded — run the rest, or pass --early \"<why>\""})
+        if needs_final and not early and not self.final:
+            raise Refusal({"accepted": False,
+                           "reason": "the guidelines and design lenses run once, in a final pass after the last "
+                                     "round, and no final pass follows round "
+                                     f"{len(rounds)} — `clerk audit run --final`, then `clerk audit round "
+                                     "--report <its report>`, fold what you fix, and accept again; or pass "
+                                     "--early \"<why>\""})
         held = survivors_after(rounds[-1])
         if held:
             raise Refusal({"accepted": False, **held})
@@ -543,11 +594,12 @@ class Audit:
         return claim
 
     def decide(self, finding_id, plan, chosen, code_tree, at):
-        found = next(((r.get("n"), f) for r in reversed(self.rounds)
+        passes = sorted(self.rounds + (self.data.get("finals") or []), key=lambda r: r.get("at") or "")
+        found = next(((r.get("n"), f) for r in reversed(passes)
                       for f in r.get("findings_list") or [] if str(f.get("id")) == finding_id), None)
         if not found:
             raise Refusal({"decided": False,
-                           "reason": f"no recorded round has a finding '{finding_id}': record the round first"})
+                           "reason": f"no recorded round or final pass has a finding '{finding_id}': record it first"})
         n, finding = found
         entry = {"finding": finding_id, "round": n, "file": finding.get("file"), "plan": plan, "chosen": chosen,
                  "at": at, "code_tree": code_tree}

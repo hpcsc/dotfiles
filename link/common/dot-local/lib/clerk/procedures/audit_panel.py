@@ -479,13 +479,14 @@ class _PromptCtx:
 
 def build_panel(scope, prompts, *, fixed_files=None, lenses_override=None,
                 request="", brief="", recheck=(), test_commands=None, precedents=(), breakdown=None,
-                project_guidelines=()):
-    """(lenses, not_run) for this diff. `lenses` are dicts the caller spawns verbatim."""
+                project_guidelines=(), final=False):
+    """(lenses, not_run) for this diff, in a round or with `final` in the final pass.
+    `lenses` are dicts the caller spawns verbatim."""
     ctxb = _PromptCtx(scope, prompts, request, brief, recheck, test_commands or {},
                       precedents=precedents, breakdown=breakdown,
                       project_guidelines=project_guidelines)
     precedent_paths = [p["path"] for p in precedents or []]
-    specs, not_run = Panel(scope).lenses(fixed_files, lenses_override)
+    specs, not_run = Panel(scope).final_lenses() if final else Panel(scope).lenses(fixed_files, lenses_override)
     lenses = []
     for s in specs:
         lens = {"key": s["key"], "agent": s["agent"], "prompt": _lens_prompt(ctxb, s)}

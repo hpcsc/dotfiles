@@ -1,0 +1,3 @@
+THE CRITERIA. The breakdown of this work is named below. Read every acceptance criterion in it, also each criterion that it marks done. For each criterion, find the code that meets it, and judge that code against the words of the criterion and of the request, not against the summary of the diff. A criterion that the code does not meet, meets only in part, or meets through a proxy is a finding, also when the breakdown marks it done and every test passes. Quote the criterion in the claim.
+
+This check covers the whole change set, not only your remit: you are the one lens that holds every criterion. Set `file` to the file that must deliver the criterion. An example in a criterion is part of it: when the example cannot happen with the code, the criterion is not met.

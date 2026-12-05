@@ -1027,7 +1027,7 @@ git -C "$RA" switch -qc story 2>/dev/null
 PR=$(cd "$(mktemp -d)" && pwd -P); mkdir -p "$PR/audit-implement/prompts"
 for f in scope-open scope-rules review-open review-rules finding-contract lens-semantic \
          lens-guidelines lens-tests lens-concurrency lens-performance lens-security lens-deliverables \
-         precedents project-rules dedupe-open \
+         precedents project-rules criteria dedupe-open \
          dedupe-rules dedupe-output refute-open refute-file-rule refute-runtime \
          refute-quality report-open report-rules report-tail regrade mechanical \
          mechanical-tail mutants kills; do printf 'FRAGMENT %s\n' "$f" > "$PR/audit-implement/prompts/$f.md"; done
@@ -1633,6 +1633,8 @@ eq "a dry run before the scope phase shows the precedents that the round names" 
 mstub 0 "$MA/kills.json"
 N=$(run "$RP" audit record --phase scope --results "$SCOPE_P")
 P=$(lens_prompt "$N" review:semantic:Go)
+eq "the semantic lens checks each criterion of the bound breakdown, and the tests lens does not" "true|true|false" \
+   "$(holds "$P" 'FRAGMENT criteria')|$(holds "$P" "The breakdown: $RP/tasks/story.md")|$(holds "$(lens_prompt "$N" review:tests:Go)" 'FRAGMENT criteria')"
 eq "the concurrency lens gets each change that a test caught too" "true" \
    "$(holds "$(lens_prompt "$N" review:concurrency)" '  a.go:3 BRANCH_IF: { f() } -> {} — --- FAIL: TestF (0.00s)')"
 eq "the lenses that judge behaviour get the precedents, and the lenses of names and structure do not" \
@@ -1682,6 +1684,17 @@ run "$RQ" audit begin --base main --precedent lib/x.go:3-7 --precedent lib/x.go:
 P=$(lens_prompt "$(run "$RQ" audit record --phase scope --results "$SCOPE_Q")" review:semantic:Go)
 eq "a branch with no breakdown gets the files given with --precedent, and names no breakdown" "true|false" \
    "$(holds "$P" '  lib/x.go: lines 3-7, line 9')|$(holds "$P" 'The breakdown is')"
+eq "a branch with no breakdown has no criteria to check" "false" "$(holds "$P" 'FRAGMENT criteria')"
+eq "with two languages, only the semantic lens of the first one holds the criteria" "semantic:Go" \
+   "$(cd "$LIB" && python3 -c '
+import clerk.procedures.audit_panel as p
+scope = {"base": "a", "head": "b", "summary": "s", "files": ["a.go", "b.go", "c.go", "x.js", "y.js", "z.js"],
+         "languages": ["Go", "JavaScript/TypeScript"],
+         "by_language": [{"language": "Go", "files": ["a.go", "b.go", "c.go"]},
+                         {"language": "JavaScript/TypeScript", "files": ["x.js", "y.js", "z.js"]}], "signals": {}}
+lenses, _ = p.build_panel(scope, p.load_prompts(), breakdown="tasks/story.md")
+print(",".join(l["key"] for l in lenses if "FRAGMENT criteria" in l["prompt"]))
+')"
 rm -f "$SCOPE_P" "$REV_P" "$SCOPE_Q"
 
 # --------------------------------------------------------------------------------

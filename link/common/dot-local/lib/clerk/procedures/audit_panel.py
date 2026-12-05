@@ -367,9 +367,14 @@ class _PromptCtx:
     def contract(self):
         return "\n\n" + self._p("finding-contract")
 
-    def semantic(self, lang, remit):
+    def criteria_block(self):
+        if not self.breakdown:
+            return ""
+        return "\n\n" + self._p("criteria") + f"\n\nThe breakdown: {self.breakdown}"
+
+    def semantic(self, lang, remit, criteria=False):
         return (self.preamble(remit) + self.precedent_block() + self.project_block() + self.kills()
-                + self._p("lens-semantic") + self.contract())
+                + self._p("lens-semantic") + (self.criteria_block() if criteria else "") + self.contract())
 
     def tests(self, lang, remit):
         return (self.preamble(remit) + self.precedent_block() + self.mutants() + self.kills()
@@ -498,7 +503,9 @@ def build_panel(scope, prompts, *, fixed_files=None, lenses_override=None,
 
 def _lens_prompt(ctxb, spec):
     kind = spec["kind"]
-    if kind in ("semantic", "guidelines", "tests"):
+    if kind == "semantic":
+        return ctxb.semantic(spec["lang"], spec["remit"], criteria=spec.get("criteria", False))
+    if kind in ("guidelines", "tests"):
         return getattr(ctxb, kind)(spec["lang"], spec["remit"])
     if kind == "specialist":
         return ctxb.specialist(spec["name"])

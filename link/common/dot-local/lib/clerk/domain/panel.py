@@ -222,9 +222,11 @@ class Panel:
         lenses = []
         for lang, remit in earned:
             cfg = LANG[lang]
+            # One lens holds every criterion of the breakdown, so that two lenses do not each
+            # raise a criterion that the other language delivers.
             lenses.append({"key": f"semantic:{lang}", "agent": cfg["semantic"],
                            "kind": "semantic", "lang": lang, "remit": remit,
-                           "precedents": True})
+                           "precedents": True, "criteria": lang == primary})
             owns_test = remit is None or any(TEST_FILE_RE.search(f) for f in remit)
             owns_rows = mutant_rows(scope) and (remit is None or any(f in remit for f in mutated_files(scope)))
             if (signals.get("tests_changed") and owns_test) or owns_rows:

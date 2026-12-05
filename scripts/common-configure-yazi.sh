@@ -10,4 +10,5 @@ source "$SCRIPT_DIR/_utilities.sh"
 set -e
 
 echo_yellow "=== Installing the yazi packages in package.toml"
-~/.local/bin/mise exec yazi -- ya pkg install
+# without --discard, ya stops when an installed package differs from the hash in package.toml
+~/.local/bin/mise exec yazi -- ya pkg install --discard

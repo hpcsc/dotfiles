@@ -70,6 +70,8 @@ map("n", "<leader>cp", function()
 	vim.fn.setreg("+", path)
 	print("Copied: " .. path)
 end, opts("Copy file path", { silent = true }))
+map("n", "<M-n>", "]b", opts("Next buffer", { remap = true, silent = true }))
+map("n", "<M-p>", "[b", opts("Previous buffer", { remap = true, silent = true }))
 
 -- insert newline in normal mode
 map("n", "<leader><space>", "o<Esc>", opts("Blank line below", { silent = true }))

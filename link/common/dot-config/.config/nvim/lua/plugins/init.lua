@@ -13,6 +13,13 @@ return {
 	{ "junegunn/vim-peekaboo" },
 	{ "mhinz/vim-signify" },
 	{ "osyo-manga/vim-over" },
-	{ "jiangmiao/auto-pairs" },
+	{
+		"jiangmiao/auto-pairs",
+		init = function()
+			-- Its <M-n> and <M-p> maps are local to each buffer and hide the global <M-n> and <M-p> maps.
+			vim.g.AutoPairsShortcutJump = ""
+			vim.g.AutoPairsShortcutToggle = ""
+		end,
+	},
 	{ "vim-scripts/argtextobj.vim" },
 }

@@ -510,7 +510,10 @@ def next_phase(situation, audit):
         live.prepare_review(not_run + held_back, precedents)
         audit.save()
         return {"phase": "review", "round": lv["round"], "concurrent": True,
-                "spawn": [_spawn(f"review:{l['key']}", l["prompt"], "REVIEW_SCHEMA", l["agent"], tools=tools,
+                "spawn": [_spawn(f"review:{l['key']}", l["prompt"], "REVIEW_SCHEMA", l["agent"],
+                                 isolation=l["isolation"],
+                                 tools=job_tools(a.get("test_commands"), l["isolation"],
+                                                 lv["scope"].get("languages") or ()),
                                  precedents=l.get("precedents"))
                           for l in lenses],
                 "held_back": lv["not_run"],
@@ -525,7 +528,7 @@ def next_phase(situation, audit):
     if phase == "refute":
         settle_mutations(lv, situation.cwd)
         audit.save()
-        settled = {v["finding_id"] for v in lv["clerk_verdicts"]}
+        settled = {v["finding_id"] for v in lv["clerk_verdicts"] + live.reproduced()}
         jobs = panel.refute_jobs(lv["scope"], prompts, [f for f in lv["candidates"] if f["id"] not in settled],
                                  a["depth"],
                                  request=a["request"], brief=a["brief"],

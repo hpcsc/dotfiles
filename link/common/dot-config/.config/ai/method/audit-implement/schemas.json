@@ -254,6 +254,26 @@
                 }
               },
               "description": "an exact edit that the claim says no test catches: old occurs once in file, and new replaces it"
+            },
+            "reproduction": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": false,
+              "required": [
+                "command",
+                "output"
+              ],
+              "properties": {
+                "command": {
+                  "type": "string"
+                },
+                "output": {
+                  "type": "string"
+                }
+              },
+              "description": "for a runtime finding: the command of a run in your own checkout that showed the defect, and the raw tail of its output"
             }
           }
         }

@@ -243,7 +243,7 @@ class Panel:
                            "kind": "semantic", "lang": lang,
                            "remit": remit + unowned if first and remit is not None else remit,
                            "unowned": unowned if first else [],
-                           "precedents": True, "criteria": first})
+                           "precedents": True, "criteria": first, "isolation": "worktree"})
             owns_test = remit is None or any(TEST_FILE_RE.search(f) for f in remit)
             owns_rows = mutant_rows(scope) and (remit is None or any(f in remit for f in mutated_files(scope)))
             if (signals.get("tests_changed") and owns_test) or owns_rows:
@@ -256,18 +256,18 @@ class Panel:
 
         if signals.get("concurrency"):
             lenses.append({"key": "concurrency", "agent": LANG[primary]["concurrency"],
-                           "kind": "specialist", "name": "concurrency", "precedents": True})
+                           "kind": "specialist", "name": "concurrency", "precedents": True, "isolation": "worktree"})
         else:
             not_run.append("concurrency — the diff does not add or change concurrent code")
         if signals.get("performance"):
             lenses.append({"key": "performance", "agent": LANG[primary]["performance"],
-                           "kind": "specialist", "name": "performance", "precedents": True})
+                           "kind": "specialist", "name": "performance", "precedents": True, "isolation": "worktree"})
         else:
             not_run.append("performance — the diff has no I/O, query, unbounded loop or "
                            "hot-path allocation to measure")
         if signals.get("security"):
             lenses.append({"key": "security", "agent": SECURITY_AGENT,
-                           "kind": "specialist", "name": "security", "precedents": True})
+                           "kind": "specialist", "name": "security", "precedents": True, "isolation": "worktree"})
         else:
             not_run.append("security — the diff does not touch sign-in, sessions, credentials, "
                            "permissions, signing, personal data or input from outside")

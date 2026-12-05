@@ -377,6 +377,10 @@ class _PromptCtx:
     def contract(self):
         return "\n\n" + self._p("finding-contract")
 
+    def reproduce(self, language=None):
+        langs = self.scope.get("languages") or []
+        return fill(self._p("reproduce"), {"test_command": self.test_cmd(language or (langs[0] if langs else None))})
+
     def criteria_block(self):
         if not self.breakdown:
             return ""
@@ -503,7 +507,10 @@ def build_panel(scope, prompts, *, fixed_files=None, lenses_override=None,
     specs, not_run = Panel(scope).final_lenses() if final else Panel(scope).lenses(fixed_files, lenses_override)
     lenses = []
     for s in specs:
-        lens = {"key": s["key"], "agent": s["agent"], "prompt": _lens_prompt(ctxb, s)}
+        lens = {"key": s["key"], "agent": s["agent"], "prompt": _lens_prompt(ctxb, s),
+                "isolation": s.get("isolation") or "none"}
+        if lens["isolation"] == "worktree":
+            lens["prompt"] += "\n\n" + ctxb.reproduce(s.get("lang"))
         if s.get("precedents"):
             lens["precedents"] = precedent_paths
         lenses.append(lens)

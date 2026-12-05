@@ -1027,7 +1027,7 @@ git -C "$RA" switch -qc story 2>/dev/null
 PR=$(cd "$(mktemp -d)" && pwd -P); mkdir -p "$PR/audit-implement/prompts"
 for f in scope-open scope-rules review-open review-rules finding-contract lens-semantic \
          lens-guidelines lens-tests lens-concurrency lens-performance lens-security semantic-unowned \
-         precedents project-rules criteria fixes dedupe-open \
+         precedents project-rules criteria fixes reproduce dedupe-open \
          dedupe-rules dedupe-output refute-open refute-file-rule refute-runtime \
          refute-quality report-open report-rules report-tail regrade mechanical \
          mechanical-tail mutants kills; do printf 'FRAGMENT %s\n' "$f" > "$PR/audit-implement/prompts/$f.md"; done
@@ -1440,6 +1440,28 @@ eq "one id raised by two lenses is one finding, carrying both lenses, with no de
 eq "a refuter given a worktree may edit it and run the repo's tests, vet and build" "true" \
    "$(printf '%s' "$RV" | jq -r '.next.spawn[0].allowed_tools | (index("Edit") != null) and (index("Bash(go test:*)") != null) and (index("Bash(go vet:*)") != null) and (index("Bash(clerk:*)") != null)')"
 
+# A lens with a checkout of its own can show a runtime claim with a run, and a claim that
+# carries that run goes to no refuter: its output is its evidence.
+run "$RA" audit begin --base main --restart >/dev/null 2>&1
+run "$RA" audit record --phase scope --results "$RA/scope.json" >/dev/null 2>&1
+cat > "$RA/review-shown.json" <<'JSON'
+[{"lens":"semantic:Go","verdict":"fail","findings":[
+  {"id":"r1","severity":"medium","nature":"runtime","file":"a.go","claim":"boom","reproduction":{"command":"go test -run TestBoom ./...","output":"--- FAIL: TestBoom"}},
+  {"id":"r2","severity":"medium","nature":"runtime","file":"b.go","claim":"bang"},
+  {"id":"r3","severity":"low","nature":"quality","file":"c.go","claim":"a name","reproduction":{"command":"go vet ./...","output":"ok"}}],"note":null}]
+JSON
+run "$RA" audit record --phase review --results "$RA/review-shown.json" >/dev/null
+printf '{"clusters":[{"ids":["r1"]},{"ids":["r2"]},{"ids":["r3"]}]}' >| "$RA/dedupe-shown.json"
+RV=$(run "$RA" audit record --phase dedupe --results "$RA/dedupe-shown.json")
+eq "a runtime claim that its lens reproduced goes to no refuter, and a quality claim with a run still does" "refute:r2,refute:r3" \
+   "$(printf '%s' "$RV" | jq -r '[.next.spawn[].id] | sort | join(",")')"
+printf '[{"finding_id":"r2","refuted":false,"basis":"ran it"},{"finding_id":"r3","refuted":false,"basis":"naming.md line 3"}]' >| "$RA/refute-shown.json"
+run "$RA" audit record --phase refute --results "$RA/refute-shown.json" >/dev/null
+printf '{"findings":[{"id":"r1"},{"id":"r2"},{"id":"r3"}],"coverage_gaps":[],"summary":"s"}' >| "$RA/report-shown.json"
+run "$RA" audit record --phase report --results "$RA/report-shown.json" >/dev/null
+eq "and the report keeps it as confirmed, with the run as its evidence" "confirmed|true" \
+   "$(run "$RA" audit status | jq -r '.live.report.findings[] | select(.id == "r1") | [.confidence, (.evidence | contains("go test -run TestBoom") and contains("--- FAIL: TestBoom") | tostring)] | join("|")')"
+
 # The runner: the loop is a program, so the plan can be inspected without spending
 # anything, and the executor's parsing is tested against replies rather than agents.
 run "$RA" audit begin --base main --restart >/dev/null 2>&1
@@ -1452,8 +1474,8 @@ eq "and names the agent behind each job" "go-semantic-reviewer" \
 # A headless session has nobody to answer a permission prompt, so what a job may run is
 # said up front: clerk always, the repo's test command by its leading words, and a
 # checkout's edits only for the agent that was given one.
-eq "every job may run clerk without asking, and a lens may not edit the tree" "true|false" \
-   "$(printf '%s' "$DR" | jq -r '[([.plan[0].jobs[].allowed_tools | index("Bash(clerk:*)") != null] | all), (.plan[0].jobs[0].allowed_tools | index("Edit") != null)] | map(tostring) | join("|")')"
+eq "every job may run clerk without asking, and a lens with a checkout of its own may edit it" "true|worktree|true" \
+   "$(printf '%s' "$DR" | jq -r '[([.plan[0].jobs[].allowed_tools | index("Bash(clerk:*)") != null] | all), .plan[0].jobs[0].isolation, (.plan[0].jobs[0].allowed_tools | index("Edit") != null)] | map(tostring) | join("|")')"
 eq "a Go diff gets no Mix command" "false" \
    "$(printf '%s' "$DR" | jq -r '.plan[0].jobs[0].allowed_tools | index("Bash(mix test:*)") != null')"
 # A Mix project's suite often runs through `make test`, and a refuter proves a claim with one
@@ -1666,6 +1688,9 @@ eq "a dry run before the scope phase shows the precedents that the round names" 
 mstub 0 "$MA/kills.json"
 N=$(run "$RP" audit record --phase scope --results "$SCOPE_P")
 P=$(lens_prompt "$N" review:semantic:Go)
+eq "the semantic and specialist lenses get a checkout of their own and are told how to use it, and the tests lens does not" \
+   "review:semantic:Go=worktree,review:tests:Go=none,review:concurrency=worktree|true|false" \
+   "$(printf '%s' "$N" | jq -r '[.next.spawn[] | "\(.id)=\(.isolation)"] | join(",")')|$(holds "$P" 'FRAGMENT reproduce')|$(holds "$(lens_prompt "$N" review:tests:Go)" 'FRAGMENT reproduce')"
 eq "the semantic lens checks each criterion of the bound breakdown, and the tests lens does not" "true|true|false" \
    "$(holds "$P" 'FRAGMENT criteria')|$(holds "$P" "The breakdown: $RP/tasks/story.md")|$(holds "$(lens_prompt "$N" review:tests:Go)" 'FRAGMENT criteria')"
 eq "the concurrency lens gets each change that a test caught too" "true" \

@@ -65,6 +65,20 @@ class Finding:
         the copy that says the most about what the defect costs."""
         return SEVERITY_RANK.get(self.severity, 3) * 2 + (0 if self.runtime else 1)
 
+    @property
+    def reproduced(self):
+        """A runtime finding that its lens showed with a run of its own, with the command and
+        the output of that run."""
+        r = self.record.get("reproduction")
+        return self.runtime and isinstance(r, dict) and bool(str(r.get("command") or "").strip()) \
+            and bool(str(r.get("output") or "").strip())
+
+    def reproduction_verdict(self):
+        """The verdict that the reproduction gives, in place of a refuter's."""
+        r = self.record["reproduction"]
+        return {"finding_id": self.id, "refuted": False,
+                "basis": f"reproduced by the lens that raised it: `{r['command']}`\n{r['output']}"}
+
     def earns_another(self):
         """High, or medium and runtime: a defect that something executes. A test's strength
         or a convention is fixed and proven by hand, and a round over it buys nothing."""
@@ -122,6 +136,10 @@ def _merged(members):
     """One finding standing for several: the most telling copy, carrying every lens that
     raised one of them and the ids it stands for."""
     rep = dict(sorted(members, key=lambda f: Finding(f).rank)[0])
+    if not Finding(rep).reproduced:
+        shown = next((m for m in members if Finding(m).reproduced), None)
+        if shown and rep.get("nature") == "runtime":
+            rep["reproduction"] = shown["reproduction"]
     if len(members) > 1:
         lenses = []
         for m in members:
@@ -289,7 +307,7 @@ class Round:
             from_agents = [v for r in rows
                            for v in (r["verdicts"] if isinstance(r, dict) and isinstance(r.get("verdicts"), list)
                                      else [r])]
-            self.record["verdicts"] = list(self.record.get("clerk_verdicts") or []) + from_agents
+            self.record["verdicts"] = list(self.record.get("clerk_verdicts") or []) + self.reproduced() + from_agents
             self.record["phase"] = "report"
         elif ph == "report":
             self.record["report"] = self.report(data if isinstance(data, dict) else (data[0] if data else {}))
@@ -315,6 +333,11 @@ class Round:
             self.record["clerk_settled"] = {"tried": tried, "refuted": sum(1 for v in verdicts if v["refuted"]),
                                              "stood": sum(1 for v in verdicts if not v["refuted"]),
                                              "seconds": seconds}
+
+    def reproduced(self):
+        """The verdicts of the findings that their lens reproduced. No refuter runs for them:
+        over 113 runs the refuters dropped 5 of 213 runtime claims."""
+        return [Finding(f).reproduction_verdict() for f in self.record["candidates"] if Finding(f).reproduced]
 
     def tally(self):
         """(confirmed, refuted): the majority over the usable verdicts on each finding."""

@@ -233,8 +233,9 @@ from these figures, which the step text points at rather than repeats.
   all in one language, and could drop a whole language panel; another had 11 of 19
   spanning both its languages and dropped nothing.
 
-Then the step no machine does: re-read the request verbatim against the finished branch
-and ask what it asked for that the branch does not do. `clerk verify` handles the mechanical checks and reports
+Then the step no machine does: re-read the request verbatim against what the audit could
+not see — the fixes after its last round, and the breakdown itself — and prove that a test
+fails when the headline of the request breaks. `clerk verify` handles the mechanical checks and reports
 what it could not settle; `run-verifier` works only what it left in `not_checked`. `clerk land` checks,
 archives on the feature branch, and integrates only when asked.
 

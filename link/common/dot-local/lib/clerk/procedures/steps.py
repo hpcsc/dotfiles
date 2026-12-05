@@ -25,10 +25,9 @@ from clerk.domain.breakdown import Breakdown, Task
 from clerk.procedures.verify import verify
 
 MATCH_QUESTIONS = [
-    "What does the request ask for that this branch does not do?",
-    "Where does the branch satisfy a task's acceptance criteria by measuring a proxy for what was asked rather than the thing itself?",
-    "Where did a criterion the request stated as a category become a list in the breakdown? Check the list against the source that defines the set.",
-    "Which test fails when a criterion is violated? Name one per criterion, and make the headline one fail.",
+    "Did a fix that you made after the last audit round narrow what the request asks for? The last round reviewed the code before that fix.",
+    "Where does the breakdown say less than the request: a category that became a list, or a criterion that measures a proxy? Check a list against the source that defines the set.",
+    "Which test fails when the headline of the request breaks? Break it in the code, see the test fail, and restore the code.",
 ]
 
 
@@ -282,6 +281,9 @@ def row_match_request(situation):
     base = situation.facts.get("merge_base")
     log = gitout("log", "--oneline", f"{base}..HEAD", cwd=situation.cwd) if base else gitout("log", "--oneline", "-20", cwd=situation.cwd)
     fields = dict(request=situation.run.meta.get("request"), log=(log or "").splitlines(), questions=MATCH_QUESTIONS)
+    last = situation.run.audit.last_round
+    if last and last.get("sha"):
+        fields["fixes_since_last_round"] = f"git diff {last['sha']} HEAD"
     if claim and claim.holds_at(situation.head_ct):
         return row("match-request", True)
     why = "the request was not re-read against this code tree" if not claim else "matched at an earlier code tree — the code changed since"

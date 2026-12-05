@@ -56,7 +56,7 @@ Every file is in one layer. A file imports only from its own layer and from the 
 | build | Each task is done and committed. With gears on, a hard task pauses after its tests | `clerk finish <n> -- <files>`, then a commit |
 | suite | A passing receipt at this code tree | `clerk receipt --command <cmd> --passed --output-file <f>` |
 | audit | An acceptance at this code tree | `clerk audit run` and `clerk audit round` for each round, then the same with `--final` for the final pass, then `clerk audit accept` |
-| match-request | The request was re-read against the branch | `clerk step done match-request` |
+| match-request | The request was re-read against the fixes after the last audit round and against the breakdown, and a test that guards it was named | `clerk step done match-request` |
 | verify-run | `clerk verify` is clean, and its open items were read | `clerk step done verify-run` |
 | land | The breakdown is archived, and integrated when asked | `clerk land` |
 | learn | A learning is written, or there is none | `clerk learn add`, or `clerk step done learn --none` |

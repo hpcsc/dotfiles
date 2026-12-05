@@ -468,7 +468,8 @@ printf '\nmatch-request — the request is re-read against the branch, and the r
 V=$(run "$WT" step)
 eq "match-request hands over the request and the log" "Add a widget --gears|true" \
    "$(printf '%s' "$V" | jq -r '[.request, ((.log|length) > 3 | tostring)] | join("|")')"
-eq "and the four questions" "4" "$(printf '%s' "$V" | jq -r '.questions | length')"
+eq "and the three questions, with the diff of the fixes since the last audit round" "3|true" \
+   "$(printf '%s' "$V" | jq -r '[(.questions | length | tostring), (.fixes_since_last_round | startswith("git diff ") | tostring)] | join("|")')"
 # Residue for the section below, seeded before the step that closes match-request: a
 # `--done` computes the next row too, and a clean verify-run caches its pass.
 WTREC="$(git -C "$WT" rev-parse --absolute-git-dir)/clerk/tasks/w1"

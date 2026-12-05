@@ -216,6 +216,7 @@ None of these is a finding. Each one sends you to read something.
 | Processes with no reason at run time | any | G1 |
 | Spellings for one concept in the glossary | > 1 | naming §1 |
 | Hits of the name scans in the language map | any | naming in Phase 3 |
+| Two-way dependencies between the target and another top-level module | any | 2.11, E7, then the dependency figure of the report |
 
 Compare with the other modules of the same codebase, not with absolute numbers.
 
@@ -239,6 +240,26 @@ rg -n --type elixir 'defmodule .*\bHold\b|def hold\b|:hold\b' <repo>
 Text search is the right tool here, because you look for each spelling of a word across the repository, not for the references to one symbol.
 
 The last list finds design work, not renames. A domain word with no home in the code is often a missing struct, a missing state or a missing error reason.
+
+### 2.11 The dependency map
+
+The report draws the target with its neighbours, so measure them. Record four things:
+
+- each top-level module that the target references, and whether that module references the target back
+- for each two-way pair, what each side uses: the module and the function, with `file:line`
+- each cycle between two modules inside the target
+- each reference that points against the layer direction of the project, such as domain code that names the web layer, and each module of the web layer that calls an internal module of the target in place of its top module
+
+```bash
+# the top-level modules that the target references
+rg -o --no-filename '<App>(Web)?\.[A-Z]\w+' <target files> | sort | uniq -c | sort -rn
+# for each module M of that list: the files of M that reference the target
+rg -l '<App>\.<Target>\b' lib/<app>/<m>.ex lib/<app>/<m>/
+```
+
+Run a loop over these scans in `bash`. `zsh` does not split an unquoted variable into words, so a list of paths in one variable gives no hits and no error.
+
+Group the two-way pairs by the reason that each one exists: a function in the wrong module that the other side calls, data that both sides read, or a finding of this review. A finding of this review that is behind an edge goes on the edge. The fix of a boundary with no finding behind it stays with `review-module-structure`. Report the edge, and leave the new boundary to that review.
 
 ---
 
@@ -351,6 +372,8 @@ Before you propose a shape, **find a module in the same repository that already 
 
 Rank the proposals by (cost of the problem) ÷ (blast radius). Give the top three. List the others as optional.
 
+The block above is the evidence of a proposal, and it goes in the folded evidence of the report. The report draws the top proposal as a before and an after (Phase 7, section 7).
+
 Go to Phase 7.
 
 ---
@@ -389,120 +412,56 @@ Run Phases 2 to 4 on the design as if another person wrote it, and report what y
 
 ## Phase 7: Report
 
-### Diagram
+The report is a page of diagrams, not a page of prose. In the first screen, a reader sees the state of the code and the recommendation. Each proof is one click further down.
 
-Draw a flowchart for each workflow with three or more steps. Skip it below that: a picture of two boxes is decoration.
+### The deliverable
 
-```mermaid
-flowchart LR
-    show["MemberLive.Show<br/>handle_event borrow"] --> cast["C: Request.cast/1"]
-    cast --> load["L: load_facts/1"]
-    load --> decide["D: Decision.decide/2"]
-    decide --> write["W: Loans.issue/2<br/>Holds.fulfil/2"]
-    write --> publish["P: Members.broadcast_change/1"]
-    classDef io fill:#F2DFD3,stroke:#A8501E
-    classDef calc fill:#D8E6E0,stroke:#2F5D50
-    class load,write,publish io
-    class cast,decide calc
-```
+- **One HTML file, from the template.** Copy `~/.config/ai/method/review-fp-design/report-template.html` to `<documents folder>/review-fp-design/<target slug>/index.html`. The documents folder is the place where this repository keeps documents of the same kind. In the copy, replace only the `REPORT` object at the top of the last script with the measurements of this review. The comment above the object gives the shape of each field.
+- **Keep the CSS and the renderers.** They hold the look: a navy first band, a soft grey ground with white tables, teal for calculations and owners, claret for I/O and problems, a switch for the theme, a dark theme and a layout for a phone. They also draw every figure from the data, so a review places no coordinate by hand. The page is self-contained: HTML, inline SVG and one script, with no chart library and no Mermaid. A terminal cannot show a diagram, and most hosts for a page cannot render Mermaid.
+- **Fix a defect in the template, not in the copy.** When a figure renders wrong, fix its renderer in the template file, check the template with its sample data, and copy it again.
+- **Publish it when the tool can.** If the tool can publish a private page, such as an artifact server, publish the file there. If the tool cannot, or a permission check refuses it, give the absolute path of the file and the command that opens it in a browser. Do not try another way to publish it.
+- **No second report.** The evidence goes in folded blocks at the end of the page, not in a separate document.
+- **The chat reply** has the verdict in one sentence, the top five findings as a table with one line each, the recommendation in two or three sentences, and the link or the path. It has no other prose.
 
-- One class for the I/O steps, one for the calculations, so a decision inside an action is visible.
-- Label each node with the letter of 2.2 and the function.
-- Put `⚠` in a label only when a numbered finding is behind it. Never make a claim that only the diagram shows.
-- Put labels with punctuation in quotes. Keep it under about 20 nodes.
+### The budget for prose
 
-A terminal cannot show Mermaid. If the diagram carries weight, offer to write the report to a file, in the place where this repository keeps documents of the same kind.
+- A section title states its finding as a sentence, such as "Most workflows load and write between their decisions". It is never a topic, such as "Workflows".
+- Under each figure, a caption of one or two sentences says what the picture shows and which finding is behind it.
+- A finding is one row of the table of findings: where, what, the cost today, the status. Its full form (the heuristic, the failure mode, the evidence, the counter-heuristic, the rename cost) goes in a folded block.
+- No paragraph has more than three sentences.
 
-### Format
+### The sections, in this order
 
-A target with no calculations is never `Sound` by default. Either the action map shows that its job is I/O, and the verdict says so and cites the map, or it shows rules inside actions.
+1. **The first screen** (`title`, `conclusion`, `recommendation`, `areas`, `figures`).
+   - The title is the verdict in the words of the target, such as "Borrowing keeps its rules inside its workflows". Then two sentences: the conclusion, and the recommendation.
+   - Four key figures: the workflows at the target shape, out of all of them; the rules with two owners, and how many of them differ; the two-way dependencies (2.11); the actions that decide on domain data.
+   - Beside them, one bar for each area or group of modules: the calculations, the actions with no rule, and the actions that decide on data. The last part is the one that matters, so give it the strongest colour.
+   - A row of links to the sections.
+2. **The workflow strips** (2.2, `workflows`). One row for each workflow, and one square for each step, coloured by its letter. Ring each I/O step that sits between the first and the last decision, and count those steps at the end of the row. Put the target row `C L D W P` first. Where one workflow crosses two layers, such as a LiveView and a context, draw a line between the layers in the strip. Put the number of a finding beside the name of a workflow that has one.
+3. **The dependency graph** (2.11, `deps`). Put the target in the centre, with its cycles inside it. Put each top-level module that depends on the target both ways around it, grouped by the reason that the edge exists, with the number of the finding on each edge that has one. Draw each reference against the layer direction apart, in the colour of a problem. Under it, a folded table says what each side of each pair uses.
+4. **The rule copies** (2.7, `copies`). One row for each rule with two or more owners: the rule, each owner, how the copies differ, and the finding. When the copies agree today, say so, in the plain colour.
+5. **The state machines** (2.3, `states`). Draw one for each struct whose status is changed in more than one module, or whose matrix has an illegal or stranded row. Draw the states as boxes, and each transition as an arrow in the colour of the module that writes it. Mark the illegal row or the stranded state with the number of its finding. Give each state a column and a row on a grid, so that no arrow crosses a box.
+6. **The findings** (Phase 4, `findings`). One table, ranked from the most severe, one line for each finding. "Confirmed by reading" means that nobody ran a test of the effect.
+7. **The recommendation** (Phase 5, `rec`).
+   - The top proposal as a before and after. Before: one row of steps for each path that has its own copy, with each step that a finding names in the colour of a problem. After: one row of steps, with each owner in the colour of a calculation.
+   - The steps of the top proposal, each with its effort.
+   - The next two proposals, in two sentences each.
+   - The change for the current branch, if the review found one.
+   - What goes to another review, such as `review-module-structure`.
+8. **The evidence, folded** (`evidence`). The action map rows for each module with a finding, the cohesion matrices, the state matrices, the boundary map, the return shapes, the four vocabulary lists with their domain source, the name scans, the Phase 5 block of each proposal, and the counts of the summary. Tables, not prose.
 
-````markdown
-## Functional Design Review: `<target>`
+A footer of one line (`footer`) gives the branch or the commit, the date, the size of the target, and how the counts were made.
 
-**Verdict**: Sound / Minor drift / Redesign recommended / Rules inside actions / Too much structure
-**Language map**: <language>; <heuristics in a weaker form, and why>
-**Project rules read**: <files>
+Leave out a section that has nothing to show: give its field no rows, and the page hides the section and its link. A target with no struct with a status has no state machine. A target with one workflow of two steps has no strips: a picture of two boxes is decoration.
 
-### Functions
+A target with no calculations is never `Sound` by default. Either the action map shows that its job is I/O, and the verdict says so and cites the map, or it shows rules inside actions. The verdict is one of: Sound, Minor drift, Redesign recommended, Rules inside actions, Too much structure.
 
-| Module | Calculations | Actions | Actions that decide on data | Hidden inputs |
-|---|---|---|---|---|
+### Rules for the data
 
-The action map from 2.1 for each module with a finding, with the rows that decide on data marked.
-
-### Workflows
-
-| Workflow | Entry point | Shape | Target | Holds the order |
-|---|---|---|---|---|
-| borrow | `MemberLive.Show` "borrow" | `C L D W P` | `C L D W P` | `Borrowing.borrow/3` |
-
-### State matrices
-
-`<Struct>`, the matrix from 2.3, with the functions that build it and the illegal rows that each one allows.
-
-### Boundary
-
-| Entry point | Cast at | Raw input read after the cast |
-|---|---|---|
-
-### Return shapes
-
-| Function | Shapes | Reasons | Note |
-|---|---|---|---|
-
-### Rule owners
-
-| Rule | Owner | Users | Copies |
-|---|---|---|---|
-
-### Cohesion and placement
-
-| Module | Level | Blocks | Functions in another owner's module | Expected module |
-|---|---|---|---|---|
-
-The cohesion matrix from 2.8 for each module with a finding, with the blocks and the rows that belong elsewhere marked.
-
-### Vocabulary and names
-
-Domain source checked against: <ticket, spec, set of rules, stakeholder thread>
-
-| Concept | Spelled | Declared | Domain's word |
-|---|---|---|---|
-
-Then the four lists from 2.10. Write "aligned" for each list that is empty.
-
-Name scans: one line for each scan of the language map, with its count of hits after you read them. Write "clean" for a scan with no hits.
-
-### Diagram
-
-<Mermaid, as above, and two or three sentences on what the shape shows that the prose does not>
-
-### Findings
-
-#### 1. [Action / Workflow / Data / Boundary / Error / Rule owner / Cohesion / Placement / Process / Concept / Vocabulary / Name] · `file:line` · Confirmed|Suspected
-
-**Heuristic**: A1 ("Take the calculation out of the action"), or `naming §<n>`, or a rule of `elixir/naming-patterns.md`
-**Failure mode**: decisions inside actions / structure with no rule / none, for a finding about placement or a name
-**What**: <the design fact>
-**Evidence**: <action map rows, workflow shape, matrix rows, cohesion level, scan hits, counts, call sites read>
-**Costs you**: <the concrete cost today>
-**Rename cost**: <call sites, local or across the repository; naming findings only>
-**Counter-heuristic**: <if one applies, and why it does not rescue this>
-
-### Proposal
-
-<as in Phase 5, or "None: the current design is fit for purpose because ...">
-
-### Summary
-
-- Modules: <n> | Calculations: <n> | Actions: <n> | Actions that decide on data: <n>
-- Workflows: <n> | At the target shape: <n> | State matrices: <n> | Illegal rows that a public function allows: <n>
-- Cohesion: modules at each level <level: n, ...> | modules with two or more blocks: <n> | functions in another owner's module: <n>
-- Vocabulary: checked against <source> | split concepts: <n> | code words with no domain word: <n> | domain words with no home in the code: <n> | name scan hits: <n>
-- Heuristics that started a look: <n> | Passed the gates: <n> (Confirmed <n> / Suspected <n>)
-- Top recommendation: <one line, or "no change">
-````
+- **A figure makes no claim of its own.** A finding number goes on a module, a workflow or a state only when a numbered finding is behind it. Every other mark comes from a measurement of Phase 2.
+- **Every label is a name from the code or a word of the domain**, such as `Borrowing.borrow/3` or "hold".
+- **A text field takes two marks only:** backticks for code, and double asterisks for bold. The renderers escape everything else, so no field holds HTML.
+- **Check the page before you hand it over.** Run `node --check` on the script block. Where a browser is available, render the page once, for example as a screenshot from headless Chrome, and look at each figure. On macOS, headless Chrome keeps a window at least about 500 px wide, so check the phone layout inside a 390 px `<iframe>`.
 
 ---
 

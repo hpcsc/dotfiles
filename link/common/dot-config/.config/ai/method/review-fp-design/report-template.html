@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<!-- The report template of the review-fp-design skill (Phase 7). Copy this file, then replace only the REPORT object
+     at the top of the last script with the measurements of the review. The CSS and the renderers hold the look and
+     place every figure. Fix a defect here, in the template, not in a copy. The REPORT below is sample data from
+     lending-library. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Holds design review</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* VOICE work: a code review that colleagues scan in one minute
+   IDEA the graphics page of a newspaper: finding as headline, figures, then the charts that prove it
+   PICTURE one strip per workflow, each step a coloured square: calculation teal, I/O claret
+   COLOUR a navy band for the first screen, a soft cool grey below with white cards and tables; teal for calculations and owners, claret for I/O and problems
+   TYPE Libre Franklin 800 for heads, Libre Franklin for text, IBM Plex Mono for code
+   LAYOUT headline beside the area bars, a row of figures that link to their proof, then one full-width section per question */
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f7,#10151c);--ink:light-dark(#1c2026,#eef1f4);--soft:light-dark(#48505a,#aab3bd);--rule:light-dark(#dce0e6,#2a3340);--card:light-dark(#ffffff,#171d26);--calc:light-dark(#0d7680,#4fb3bf);--io:light-dark(#990f3d,#e0567a);--iol:light-dark(#e7a3b5,#6a2a3d);--out:light-dark(#1c2026,#eef1f4);--onfill:light-dark(#fff,#10151c)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Libre Franklin",system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+::selection{background:var(--io);color:var(--onfill)}
+:focus-visible{outline:2px solid var(--io);outline-offset:3px}
+a{color:inherit}
+[hidden]{display:none!important}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px);border-top:1px solid var(--rule)}
+.wrap{max-width:1240px;margin:0 auto}
+.mast{border-top:0;background:light-dark(#13243a,#0c1726);--ink:#f3eeea;--soft:#c3bab4;--rule:rgba(255,255,255,.22);--card:rgba(255,255,255,.06);--calc:#5fc2cc;--io:#ff6f93;--iol:#8a3a52;--out:#f3eeea;--onfill:#14110f;color:var(--ink)}
+h1{font-weight:800;font-size:clamp(30px,4.4vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 16px;text-wrap:balance;max-width:21ch}
+h2{font-weight:800;font-size:clamp(22px,2.6vw,30px);line-height:1.1;letter-spacing:-.01em;margin:0 0 8px;text-wrap:balance}
+p{margin:0 0 12px;max-width:70ch}
+.lede{font-size:18px;max-width:58ch}
+.cap{color:var(--soft);font-size:15px;margin-top:10px;max-width:78ch}
+.cap.top0{margin-top:0}
+code,.mono{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:.86em;overflow-wrap:anywhere}
+.top{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(24px,5vw,72px);align-items:end}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(12px,2vw,28px);margin-top:clamp(24px,3vw,40px)}
+.fig1{display:block;border-top:1px solid var(--ink);padding-top:10px;text-decoration:none}
+.fig1 b{display:block;font-weight:800;font-size:clamp(30px,3.6vw,44px);line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.fig1 span{display:block;font-size:14px;color:var(--soft);margin-top:6px}
+.fig1 u{display:inline-block;margin-top:6px;font-size:13px;text-decoration:underline;text-decoration-color:var(--io);text-underline-offset:3px;color:var(--ink)}
+.fig1:hover{border-top-color:var(--io)}
+nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px 20px;margin-top:22px;font-size:15px}
+nav a{text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:4px}
+nav a:hover{text-decoration-color:var(--io)}
+.theme{margin-left:auto;display:inline-flex;border:1px solid var(--rule);border-radius:4px;overflow:hidden}
+.theme button{font:inherit;font-size:13px;color:var(--soft);background:transparent;border:0;padding:0 12px;min-height:36px;cursor:pointer}
+.theme button+button{border-left:1px solid var(--rule)}
+.theme button[aria-pressed=true]{background:var(--ink);color:#13243a;font-weight:600}
+.theme button:hover{color:var(--ink)}
+.bars{display:grid;gap:11px;margin-top:8px}
+.bar{display:grid;grid-template-columns:9em minmax(0,1fr) 6.5em;gap:12px;align-items:center;font-size:14px}
+.track{display:flex;height:22px}
+.track i{display:block;height:100%}
+.val{font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.val .c{color:var(--calc)}.val .d{color:var(--io);font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--soft);margin:10px 0 0}
+.sw{display:inline-block;width:12px;height:12px;vertical-align:-1px;margin-right:6px}
+.wf{display:grid;grid-template-columns:16em minmax(0,1fr) 6.5em;gap:8px 16px;align-items:center;padding:8px 0;border-bottom:1px solid var(--rule)}
+.wf.tg{border-bottom:2px solid var(--ink)}
+.wf .nm{font-size:14px;line-height:1.25}
+.wf .nm small{display:block;color:var(--soft);font-size:12.5px;overflow-wrap:anywhere;font-family:"IBM Plex Mono",ui-monospace,monospace}
+.strip{display:flex;flex-wrap:wrap;gap:3px;align-items:center}
+.sq{width:22px;height:22px;display:grid;place-items:center;font-size:12px;font-weight:600;color:var(--onfill)}
+.sq.C{background:transparent;color:var(--calc);box-shadow:inset 0 0 0 2px var(--calc)}
+.sq.D{background:var(--calc)}
+.sq.L{background:var(--iol);color:var(--ink)}
+.sq.W{background:var(--io)}
+.sq.P{background:transparent;color:var(--io);box-shadow:inset 0 0 0 2px var(--io)}
+.sq.X{background:var(--out);color:var(--bg)}
+.sq.mid{outline:2px solid var(--ink);outline-offset:1px}
+.sep{width:2px;height:26px;background:var(--ink);margin:0 7px}
+.n{font-size:14px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.n.ok{color:var(--calc);font-weight:600}
+.n.bad{color:var(--io);font-weight:600}
+.scroll{overflow-x:auto;scrollbar-color:var(--rule) transparent}
+svg text{font-family:"Libre Franklin",system-ui,sans-serif}
+.dg{width:100%;min-width:760px;height:auto;display:block;color:var(--ink)}
+.dg.sm{min-width:640px;max-width:1000px;margin:8px auto 0}
+.dg .lb{paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+.hd2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(16px,3vw,48px);align-items:end}
+.machine+.machine{margin-top:clamp(28px,4vw,48px);padding-top:clamp(20px,3vw,32px);border-top:1px solid var(--rule)}
+table{border-collapse:collapse;width:100%;font-size:15px;background:var(--card)}
+th{text-align:left;font-weight:600;font-size:13px;color:var(--soft);border-bottom:2px solid var(--ink);padding:6px 10px}
+td{border-bottom:1px solid var(--rule);padding:10px;vertical-align:top}
+td.num{font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+td.loc code{display:block;white-space:nowrap;overflow-wrap:normal}
+.pill{display:inline-block;padding:2px 8px;border-radius:3px;font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:12.5px;white-space:nowrap;color:var(--onfill)}
+.pill.own{background:var(--calc)}
+.pill.cp{background:var(--io)}
+.diff{color:var(--io);font-weight:600}
+.same{color:var(--soft)}
+.st{display:inline-block;padding:1px 8px;border:1px solid currentColor;border-radius:3px;font-size:13px;white-space:nowrap}
+.st.ok{color:var(--calc)}.st.rd{color:var(--io)}.st.ds{color:var(--soft)}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(16px,3vw,40px)}
+.card{background:var(--card);border:1px solid var(--rule);padding:18px 20px}
+.card h3{font-size:16px;font-weight:600;margin:0 0 12px}
+.path{margin-bottom:14px}
+.path .who{display:block;font-weight:600;font-size:14px;margin-bottom:6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chip{font-size:13px;padding:3px 8px;border:1px solid var(--ink);white-space:nowrap}
+.chip.bad{border-color:var(--io);color:var(--io);font-weight:600;border-width:2px;padding:2px 7px}
+.chip.good{background:var(--calc);border-color:var(--calc);color:var(--onfill)}
+.ar{width:14px;height:10px;color:var(--soft);flex:none}
+ol{padding-left:1.3em;margin:14px 0 0}
+li{margin-bottom:8px}
+details{margin-top:14px;border-top:1px solid var(--rule);padding-top:10px}
+summary{cursor:pointer;font-weight:600;list-style:none;display:inline-flex;align-items:center;gap:10px}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"";width:0;height:0;border-left:7px solid var(--io);border-block:5px solid transparent;transition:transform .15s ease-out}
+details[open] summary::before{transform:rotate(90deg)}
+details .scroll{margin-top:10px}
+.foot{color:var(--soft);font-size:14px;margin-top:28px;border-top:1px solid var(--rule);padding-top:12px;max-width:none}
+@media(prefers-reduced-motion:reduce){summary::before{transition:none}}
+@media(max-width:860px){.top,.cols,.hd2{grid-template-columns:minmax(0,1fr)}.figs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.wf{grid-template-columns:minmax(0,1fr) 5em}.wf .strip{grid-column:1/-1;grid-row:2}.bar{grid-template-columns:6.5em minmax(0,1fr) 5.5em;gap:8px}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--soft);font-size:12px}}
+</style>
+<script>try{const t=localStorage.getItem("fpTheme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="arr" viewBox="0 0 14 10"><path d="M1 5h11M8 1l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol></svg>
+
+<section class="band mast">
+<div class="wrap">
+<div class="top">
+<div><h1 id="title"></h1><p class="lede" id="conclusion"></p><p class="lede" id="recline" style="margin-bottom:0"></p></div>
+<div id="areasBox">
+<h2>Where the actions are</h2>
+<p class="cap top0">Public functions in each area. The pink part is the actions that also decide on domain data: a rule inside I/O.</p>
+<div class="bars" id="bars"></div>
+<div class="legend"><span><i class="sw" style="background:var(--calc)"></i>calculation</span><span><i class="sw" style="background:var(--iol)"></i>action, no rule</span><span><i class="sw" style="background:var(--io)"></i>action that decides</span></div>
+</div>
+</div>
+<div class="figs" id="figs"></div>
+<nav id="nav"><a href="#workflows">Workflows</a><a href="#dependencies">Dependencies</a><a href="#copies">Rule copies</a><a href="#states">States</a><a href="#findings">Findings</a><a href="#recommendation">Recommendation</a><a href="#evidence">Evidence</a><span class="theme" role="group" aria-label="Theme"><button type="button" data-t="">System</button><button type="button" data-t="light">Light</button><button type="button" data-t="dark">Dark</button></span></nav>
+</div>
+</section>
+
+<section class="band" id="workflows">
+<div class="wrap">
+<h2 data-k="title"></h2>
+<p class="cap top0">One square for each step. A ringed square is I/O between the first and the last decision. The number on the right counts them; the target is 0.</p>
+<div class="legend" style="margin-bottom:12px"><span><i class="sw" style="box-shadow:inset 0 0 0 2px var(--calc)"></i>C check input</span><span><i class="sw" style="background:var(--calc)"></i>D decide</span><span><i class="sw" style="background:var(--iol)"></i>L load</span><span><i class="sw" style="background:var(--io)"></i>W write</span><span><i class="sw" style="box-shadow:inset 0 0 0 2px var(--io)"></i>P publish</span><span><i class="sw" style="background:var(--out)"></i>X outside service</span></div>
+<div id="wfs"></div>
+<p class="cap" data-k="caption"></p>
+</div>
+</section>
+
+<section class="band" id="dependencies">
+<div class="wrap">
+<h2 data-k="title"></h2>
+<p class="cap top0">Every line with two arrowheads is a two-way dependency. The groups say why each one exists.</p>
+<div class="scroll" id="depfig"></div>
+<p class="cap" data-k="caption"></p>
+<details><summary>What each side uses</summary><div class="scroll"><table class="stack" id="deps"><thead><tr><th>Module</th><th>The target uses</th><th>It uses the target</th></tr></thead><tbody></tbody></table></div></details>
+</div>
+</section>
+
+<section class="band" id="copies">
+<div class="wrap">
+<h2 data-k="title"></h2>
+<p class="cap top0">Each row names the places that hold one rule. A rule whose copies agree today must still change in each place.</p>
+<div class="scroll"><table class="stack" id="rules"><thead><tr><th>Rule</th><th>One owner</th><th>Other owner</th><th>How they differ</th><th>Finding</th></tr></thead><tbody></tbody></table></div>
+</div>
+</section>
+
+<section class="band" id="states"><div class="wrap" id="machines"></div></section>
+
+<section class="band" id="findings">
+<div class="wrap">
+<h2 data-k="title"></h2>
+<p class="cap top0">Ranked from the most severe. "By reading" means that nobody ran a test of the effect.</p>
+<div class="scroll"><table class="stack" id="fnd"><thead><tr><th>#</th><th>Where</th><th>What</th><th>Cost today</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+</div>
+</section>
+
+<section class="band" id="recommendation">
+<div class="wrap">
+<h2 data-k="title"></h2>
+<div class="cols" style="margin-top:16px">
+<div class="card"><h3 id="beforeTitle"></h3><div id="before"></div></div>
+<div class="card"><h3 id="afterTitle"></h3><div id="after"></div><ol id="steps"></ol></div>
+</div>
+<div class="cols" style="margin-top:22px"><div id="next"></div><div id="extra"></div></div>
+</div>
+</section>
+
+<section class="band" id="evidence">
+<div class="wrap">
+<h2>The evidence</h2>
+<p class="cap top0">The measurements behind the findings, as the review recorded them.</p>
+<div id="ev"></div>
+<p class="foot" id="foot"></p>
+</div>
+</section>
+
+<script>
+{
+/* ---- REPORT: the only part that a review replaces ---------------------------------------------------------
+   Text fields take `code` and **bold**. An empty array hides its section and its link.
+   pageTitle: two to four words for the browser tab, such as "Holds design review".
+   workflows[].shape: letters C L D W P X, separated by spaces; "|" marks a layer boundary inside the workflow.
+   deps.groups[].modules[].to and deps.outside[].at name an inner module; the edge then lands on that module.
+   states[].states[]: col and row on a grid. Place them so that no arrow crosses a box.
+   states[].moves[].writer: an index into writers. A move whose from equals its to is a stranded state.
+   writers[].colour: calc, io or ink.  findings[].status: Confirmed, Confirmed by reading, or Confirmed (design). */
+const REPORT={
+pageTitle:"Holds design review",
+title:"Holds keeps the ready rule inside its workflows, so each new path copies it",
+conclusion:"The fee and the loan rules are calculations, and `Borrowing.Decision` combines them well. But the expiry of holds and the member page decide between their loads and writes. Two rules now have two owners, and one of the copies differs.",
+recommendation:"**Recommendation:** give \"a hold becomes ready\" one owner in `Holds`. It fixes the two most costly findings, and `Borrowing` already shows the correct shape.",
+areas:[{name:"Borrowing",calc:9,act:6,decide:0},{name:"Holds",calc:5,act:9,decide:4},{name:"Loans",calc:7,act:8,decide:1},{name:"Fines",calc:6,act:4,decide:1},{name:"Members",calc:3,act:7,decide:2}],
+figures:[
+{value:"2 of 5",label:"workflows at the target shape `C L D W P`",href:"#workflows",link:"Workflows"},
+{value:"2",label:"rules with two owners; 1 of them differs",href:"#copies",link:"Rule copies"},
+{value:"2",label:"top modules that use Holds and that Holds uses",href:"#dependencies",link:"Dependencies"},
+{value:"8",label:"actions that decide on domain data",href:"#findings",link:"Findings"}],
+workflows:{title:"Two of five workflows load between their decisions",caption:"The expiry loads the member inside its loop over holds: finding 1.",rows:[
+{name:"Borrow a copy",holder:"Borrowing.borrow/3",shape:"C L D W P"},
+{name:"Return a copy",holder:"Returning.return/3",shape:"C L D W P"},
+{name:"Place a hold",holder:"Holds.place/3",shape:"C L W P"},
+{name:"Expire holds (1)",holder:"ExpireHolds.run/1",shape:"L D L D W L D W P"},
+{name:"Member page (2)",holder:"MemberLive.Show | Holds.ready_for/2",shape:"L D L | L D"}]},
+deps:{title:"Two modules and Holds depend on each other",target:"Library.Holds",
+caption:"`Loans` calls `Holds.Policy.ready_until/1`, a pure function inside `Holds`. The notice worker builds a web link, so domain code references the web layer.",
+groups:[
+{title:"Use a rule of Holds",modules:[{name:"Loans",to:"Holds.Policy",uses:"Hold",usedBy:"Holds.Policy.ready_until/1 (loans.ex:88)"}]},
+{title:"A finding is behind the edge",modules:[{name:"Members",finding:2,uses:"Member",usedBy:"Holds.active_for/2 (members.ex:40)"}]}],
+inner:[{name:"Holds.Policy",calc:true,note:"pure; 1 outside module calls it"},{pair:[{name:"Holds"},{name:"Holds.Notice",finding:3}]}],
+outside:[{name:"MemberLive.Show",sub:"web layer",dir:"in",label:"2 internals",at:"Holds"},{name:"LibraryWeb",sub:"Endpoint.url",dir:"out",label:"points up",at:"Holds.Notice",problem:true}]},
+copies:{title:"Two rules have two owners",rows:[
+{rule:"A hold is ready",one:"Holds.ready?/1",other:"MemberLive.Show",differ:"the page also counts an expired hold as ready",finding:2},
+{rule:"The loan limit",one:"Loans.max_open_loans/0",other:"Borrowing.Decision",differ:"the same number today",finding:4,agree:true}]},
+states:[{title:"Two modules change a hold, and a blocked member strands it",
+caption:"The states of `holds.status`. Each arrow has the colour of the module that writes it.",
+note:"A hold of a blocked member stays `ready` after its date, because the expiry skips blocked members (finding 3).",
+writers:[{name:"Holds",colour:"calc"},{name:"Borrowing",colour:"io"},{name:"Members",colour:"ink"}],
+states:[{id:"waiting",col:0,row:0},{id:"ready",col:1,row:0},{id:"fulfilled",col:2,row:0},{id:"cancelled",col:0,row:1},{id:"expired",col:1,row:1}],
+moves:[{from:"waiting",to:"ready",label:"copy returned",writer:0},{from:"ready",to:"waiting",label:"pass to next",writer:0},{from:"ready",to:"fulfilled",label:"borrow",writer:1},{from:"ready",to:"expired",label:"expire",writer:0},{from:"waiting",to:"cancelled",label:"member cancels",writer:2},{from:"ready",to:"ready",label:"member blocked: stays here (3)",writer:0}]}],
+findings:{title:"Four findings passed the checks",rows:[
+{where:["expire_holds.ex:31"],what:"The expiry loads each member inside its loop and decides in the loop",cost:"The expiry tests need the database to check a date rule",status:"Confirmed"},
+{where:["member_live/show.ex:52"],what:"The member page holds a copy of the ready rule",cost:"The page shows an expired hold as ready",status:"Confirmed"},
+{where:["expire_holds.ex:44","holds.ex:120"],what:"A blocked member's hold has no exit from ready",cost:"The copy stays reserved for a member who cannot borrow it",status:"Confirmed by reading"},
+{where:["borrowing/decision.ex:18"],what:"The loan limit is a second constant",cost:"A change to the limit must change two modules",status:"Confirmed (design)"}]},
+rec:{title:"Give \"a hold becomes ready\" one owner, then move the expiry rule out of its loop",
+beforeTitle:"Now: two paths, two copies of the ready rule",
+before:[{who:"ExpireHolds",steps:[{t:"load holds"},{t:"load member",bad:true},{t:"ready rule (copy)",bad:true},{t:"write"}]},{who:"MemberLive.Show",steps:[{t:"load holds"},{t:"ready rule (copy)",bad:true},{t:"render"}]}],
+afterTitle:"After: one owner of the rule, I/O at the edges",
+after:{who:"Every path",steps:[{t:"load holds and members"},{t:"Holds.ready?/2",good:true},{t:"write or render"}]},
+steps:["`MemberLive.Show` calls `Holds.ready?/2` and deletes its copy. Effort S.","`ExpireHolds` loads the members before its loop, and passes them to `Holds.expire/2`. Effort M."],
+next:[{title:"2. One loan limit.",text:"`Borrowing.Decision` calls `Loans.max_open_loans/0`. Finding 4. Effort S."}],
+extra:[{title:"For the module-structure review:",text:"move `Holds.Policy.ready_until/1` to `Loans`, which is its only outside caller. That removes one of the two cycles."}]},
+evidence:[
+{title:"Action map: Holds",columns:["Function","Kind","Hidden in","Hidden out","Decides on data"],rows:[["place/3","action","—","insert hold","·"],["ready?/1","calculation","—","—","● status, ready_until"],["send_ready_notice/2","action","holds, members","the notice","● status == :ready"]]},
+{title:"Cohesion",columns:["Module","Level","Blocks","Functions in another owner's module"],rows:[["Holds","communicational","1","—"],["ExpireHolds","sequential","1","—"]]}],
+footer:"Sample data from lending-library. A review replaces the REPORT object with its own measurements: the branch or the commit, the date, the size of the target, and how the counts were made."
+};
+/* ---- renderers: change only to fix a defect --------------------------------------------------------------- */
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const md=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');
+const $=id=>document.getElementById(id);
+const arrow='<svg class="ar" aria-hidden="true"><use href="#arr"/></svg>';
+const R=REPORT;
+const hide=(id,empty)=>{if(!empty)return false;$(id).hidden=true;const a=document.querySelector(`#nav a[href="#${id}"]`);if(a)a.hidden=true;return true};
+const head=(id,o)=>{const s=$(id);s.querySelectorAll('[data-k]').forEach(e=>{e.innerHTML=md(o[e.dataset.k]||'');if(!o[e.dataset.k])e.hidden=true})};
+document.title=R.pageTitle;
+$('title').innerHTML=md(R.title);$('conclusion').innerHTML=md(R.conclusion);$('recline').innerHTML=md(R.recommendation);
+if(R.areas.length){const max=Math.max(...R.areas.map(a=>a.calc+a.act+a.decide));
+$('bars').innerHTML=R.areas.map(a=>`<div class="bar"><span>${esc(a.name)}</span><div class="track" role="img" aria-label="${a.calc} calculations, ${a.act+a.decide} actions, ${a.decide} of them decide"><i style="width:${a.calc/max*100}%;background:var(--calc)"></i><i style="width:${a.act/max*100}%;background:var(--iol)"></i><i style="width:${a.decide/max*100}%;background:var(--io)"></i></div><span class="val"><span class="c">${a.calc}</span> · ${a.act+a.decide} · <span class="d">${a.decide}</span></span></div>`).join('')}else $('areasBox').hidden=true;
+$('figs').innerHTML=R.figures.map(f=>`<a class="fig1" href="${esc(f.href)}"><b>${esc(f.value)}</b><span>${md(f.label)}</span><u>${esc(f.link)}</u></a>`).join('');
+if(!hide('workflows',!R.workflows.rows.length)){head('workflows',R.workflows);
+const rows=[{name:"Target",holder:"every workflow",shape:"C L D W P",target:true},...R.workflows.rows];
+$('wfs').innerHTML=rows.map(w=>{const t=w.shape.split(' ');const ds=t.map((x,j)=>x==='D'?j:-1).filter(j=>j>=0);const lo=ds[0]??0,hi=ds[ds.length-1]??0;let k=0;
+const cells=t.map((x,j)=>{if(x==='|')return '<span class="sep" title="layer boundary"></span>';const mid=j>lo&&j<hi&&'LWPX'.includes(x);if(mid)k++;return `<span class="sq ${esc(x)}${mid?' mid':''}">${esc(x)}</span>`}).join('');
+const lab=w.target?'<span class="n ok">target</span>':`<span class="n ${k?(k>=5?'bad':''):'ok'}">${k?k+' between':'0'}</span>`;
+return `<div class="wf${w.target?' tg':''}"><div class="nm">${esc(w.name)}<small>${esc(w.holder)}</small></div><div class="strip" role="img" aria-label="${esc(w.shape)}">${cells}</div>${lab}</div>`}).join('')}
+const D=R.deps;
+if(!hide('dependencies',!D.groups.length&&!D.outside.length)){head('dependencies',D);
+const p=[],e=[],ipos={},CX=380,CW=260,IX=400,IW=220,OX=736,OW=208;let y=16;
+const fnum=m=>m.finding?`  (${m.finding})`:'';
+const box=(x,yy,w,h,txt,o={})=>`<rect x="${x}" y="${yy}" width="${w}" height="${h}" fill="${o.fill||'var(--card)'}" stroke="${o.stroke||'currentColor'}"${o.sw?` stroke-width="${o.sw}"`:''}/><text x="${o.anchor==='start'?x+10:x+w/2}" y="${yy+h/2+5}" font-size="13" text-anchor="${o.anchor||'middle'}" fill="${o.tfill||'currentColor'}">${esc(txt)}</text>`;
+D.groups.forEach(g=>{const h=40+g.modules.length*32;p.push(`<rect x="16" y="${y}" width="260" height="${h}" fill="none" stroke="var(--rule)"/><text x="28" y="${y+22}" font-size="13" font-weight="600" fill="currentColor">${esc(g.title)}</text>`);
+g.modules.forEach((m,i)=>{const my=y+34+i*32;p.push(box(28,my,236,26,m.name+fnum(m),{anchor:'start'}));e.push({y:my+13,to:m.to,gy:y+h/2,i,n:g.modules.length})});y+=h+16});
+let iy=60;
+D.inner.forEach(it=>{if(it.pair){const[a,b]=it.pair;p.push(box(IX,iy,IW,28,a.name+fnum(a)));ipos[a.name]=iy+14;iy+=54;p.push(box(IX,iy,IW,28,b.name+fnum(b)));ipos[b.name]=iy+14;
+p.push(`<path d="M${IX+IW/2} ${iy-24}L${IX+IW/2} ${iy-2}" stroke="var(--io)" stroke-width="1.6" marker-start="url(#dh)" marker-end="url(#dh)"/>`);iy+=50}
+else if(it.calc){p.push(box(IX,iy,IW,32,it.name,{fill:'var(--calc)',stroke:'var(--calc)',tfill:'var(--onfill)'}));ipos[it.name]=iy+16;iy+=32;if(it.note){p.push(`<text x="${IX+IW/2}" y="${iy+20}" font-size="13" text-anchor="middle" fill="currentColor">${esc(it.note)}</text>`);iy+=30}iy+=22}
+else{p.push(box(IX,iy,IW,28,it.name+fnum(it)));ipos[it.name]=iy+14;iy+=50}});
+let oy=40;const outs=[];
+D.outside.forEach(o=>{let cy=ipos[o.at]??oy+24;cy=Math.max(cy,oy+24);outs.push({...o,cy});oy=cy+24+16});
+const H=Math.max(y,iy+10,oy)+16;
+p.unshift(`<rect x="${CX}" y="16" width="${CW}" height="${H-32}" fill="none" stroke="currentColor" stroke-width="2"/><text x="${CX+CW/2}" y="42" font-size="16" font-weight="800" text-anchor="middle" fill="currentColor">${esc(D.target)}</text>`);
+e.forEach(x=>{const ty=x.to&&ipos[x.to]!=null?ipos[x.to]:x.gy;const tx=x.to&&ipos[x.to]!=null?IX-2:CX-2;const off=(x.i-(x.n-1)/2)*4;p.push(`<path d="M266 ${x.y}L${tx} ${ty+off}" stroke="var(--io)" stroke-width="1.6" fill="none" marker-start="url(#dh)" marker-end="url(#dh)"/>`)});
+outs.forEach(o=>{const col=o.problem?'var(--io)':'currentColor',mk=o.problem?'dh':'dk';p.push(box(OX,o.cy-24,OW,48,'',{stroke:col,sw:o.problem?2:1}).replace(/<text[^>]*><\/text>/,''));
+p.push(`<text x="${OX+OW/2}" y="${o.cy-4}" font-size="13" text-anchor="middle" fill="currentColor">${esc(o.name)}</text><text x="${OX+OW/2}" y="${o.cy+14}" font-size="12" text-anchor="middle" fill="currentColor">${esc(o.sub||'')}</text>`);
+const inner=o.at&&ipos[o.at]!=null;const x1=o.dir==='out'?(inner?IX+IW+2:CX+CW+2):OX,x2=o.dir==='out'?OX-2:(inner?IX+IW+2:CX+CW+2);
+p.push(`<path d="M${x1} ${o.cy}L${x2} ${o.cy}" stroke="${col}" stroke-width="1.6" marker-end="url(#${mk})"/><text class="lb" x="${(CX+CW+OX)/2+4}" y="${o.cy-10}" font-size="12" text-anchor="middle" fill="${col}">${esc(o.label)}</text>`)});
+$('depfig').innerHTML=`<svg class="dg" viewBox="0 0 960 ${H}" role="img" aria-label="${esc(D.title)}"><defs><marker id="dh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--io)"/></marker><marker id="dk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>${p.join('')}</svg>`;
+document.querySelector('#deps tbody').innerHTML=D.groups.flatMap(g=>g.modules).map(m=>`<tr><td><b>${esc(m.name)}</b></td><td>${md(m.uses)}</td><td>${md(m.usedBy)}</td></tr>`).join('')}
+if(!hide('copies',!R.copies.rows.length)){head('copies',R.copies);
+document.querySelector('#rules tbody').innerHTML=R.copies.rows.map(r=>`<tr><td>${esc(r.rule)}</td><td><span class="pill own">${esc(r.one)}</span></td><td><span class="pill cp">${esc(r.other)}</span></td><td class="${r.agree?'same':'diff'}">${md(r.differ)}</td><td class="num">${esc(r.finding??'')}</td></tr>`).join('')}
+if(!hide('states',!R.states.length)){
+const colour=c=>c==='calc'?'var(--calc)':c==='io'?'var(--io)':'currentColor';
+$('machines').innerHTML=R.states.map((m,mi)=>{const BW=180,BH=36,GX=310,GY=130,PX=40,loops=m.moves.some(v=>v.from===v.to),top=loops?78:28;
+const cols=Math.max(...m.states.map(s=>s.col))+1,rows=Math.max(...m.states.map(s=>s.row))+1,W=PX*2+(cols-1)*GX+BW,H=top+(rows-1)*GY+BH+24;
+const pos={};m.states.forEach(s=>pos[s.id]={x:PX+s.col*GX,y:top+s.row*GY});
+const clip=(cx,cy,dx,dy)=>{const t=Math.min(dx?BW/2/Math.abs(dx):1e9,dy?BH/2/Math.abs(dy):1e9);return[cx+dx*t,cy+dy*t]};
+const marks=m.writers.map((w,i)=>`<marker id="s${mi}w${i}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="${colour(w.colour)}"/></marker>`).join('');
+const lines=[],labels=[];
+m.moves.forEach(v=>{const a=pos[v.from],b=pos[v.to],col=colour(m.writers[v.writer].colour),mk=`url(#s${mi}w${v.writer})`;
+if(v.from===v.to){const x=a.x+BW/2;lines.push(`<path d="M${x-30} ${a.y}C${x-40} ${a.y-62} ${x+40} ${a.y-62} ${x+30} ${a.y-2}" fill="none" stroke="${col}" stroke-width="2" stroke-dasharray="5 4" marker-end="${mk}"/>`);labels.push(`<text class="lb" x="${x+46}" y="${a.y-40}" font-size="14" font-weight="600" fill="var(--io)">${esc(v.label)}</text>`);return}
+const c1=[a.x+BW/2,a.y+BH/2],c2=[b.x+BW/2,b.y+BH/2],L=Math.hypot(c2[0]-c1[0],c2[1]-c1[1]),dx=(c2[0]-c1[0])/L,dy=(c2[1]-c1[1])/L,px=-dy,py=dx;
+const both=m.moves.some(u=>u.from===v.to&&u.to===v.from),horiz=Math.abs(dx)>=Math.abs(dy),k=both?(horiz?9:30):0;
+const s=clip(c1[0]+px*k,c1[1]+py*k,dx,dy),t=clip(c2[0]+px*k,c2[1]+py*k,-dx,-dy);t[0]-=dx*2;t[1]-=dy*2;
+const mx=(s[0]+t[0])/2,my=(s[1]+t[1])/2;let lx,ly,an;
+if(horiz){lx=mx;an='middle';ly=both&&py>0?my+19:my-8}else{ly=my+5;if(both&&px<0){lx=mx-10;an='end'}else{lx=mx+10;an='start'}}
+lines.push(`<path d="M${s[0].toFixed(1)} ${s[1].toFixed(1)}L${t[0].toFixed(1)} ${t[1].toFixed(1)}" fill="none" stroke="${col}" stroke-width="2" marker-end="${mk}"/>`);
+labels.push(`<text class="lb" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" font-size="14" text-anchor="${an}" fill="currentColor">${esc(v.label)}</text>`)});
+const boxes=m.states.map(s=>`<rect x="${pos[s.id].x}" y="${pos[s.id].y}" width="${BW}" height="${BH}" fill="var(--card)" stroke="currentColor"/><text x="${pos[s.id].x+BW/2}" y="${pos[s.id].y+23}" font-size="15" text-anchor="middle" fill="currentColor">${esc(s.id)}</text>`).join('');
+const legend=m.writers.map(w=>`<span><i class="sw" style="background:${w.colour==='ink'?'var(--out)':colour(w.colour)}"></i>${esc(w.name)}</span>`).join('');
+return `<div class="machine"><div class="hd2"><div><h2>${md(m.title)}</h2><p class="cap top0" style="margin-bottom:0">${md(m.caption)}</p></div><div><div class="legend" style="margin-top:0">${legend}</div><p class="cap" style="margin-bottom:0">${md(m.note||'')}</p></div></div><div class="scroll"><svg class="dg sm" viewBox="0 0 ${W} ${H}" style="max-width:${Math.max(W,640)*1.15}px" role="img" aria-label="${esc(m.title)}"><defs>${marks}</defs>${lines.join('')}${boxes}${labels.join('')}</svg></div></div>`}).join('')}
+if(!hide('findings',!R.findings.rows.length)){head('findings',R.findings);
+const stc=s=>s==='Confirmed'?'ok':s.includes('reading')?'rd':'ds';
+document.querySelector('#fnd tbody').innerHTML=R.findings.rows.map((r,i)=>`<tr><td class="num">${i+1}</td><td class="loc">${r.where.map(l=>`<code>${esc(l)}</code>`).join('')}</td><td>${md(r.what)}</td><td>${md(r.cost)}</td><td><span class="st ${stc(r.status)}">${esc(r.status)}</span></td></tr>`).join('')}
+const C=R.rec;
+if(!hide('recommendation',!C)){head('recommendation',C);
+const path=(w,s)=>`<div class="path"><span class="who">${esc(w)}</span><div class="chips">${s.map(x=>`<span class="chip${x.bad?' bad':x.good?' good':''}">${esc(x.t)}</span>`).join(arrow)}</div></div>`;
+$('beforeTitle').textContent=C.beforeTitle;$('afterTitle').textContent=C.afterTitle;
+$('before').innerHTML=C.before.map(b=>path(b.who,b.steps)).join('');$('after').innerHTML=path(C.after.who,C.after.steps);
+$('steps').innerHTML=C.steps.map(s=>`<li>${md(s)}</li>`).join('');
+const para=a=>(a||[]).map(x=>`<p><b>${esc(x.title)}</b> ${md(x.text)}</p>`).join('');$('next').innerHTML=para(C.next);$('extra').innerHTML=para(C.extra)}
+if(!hide('evidence',!R.evidence.length)){$('ev').innerHTML=R.evidence.map(t=>`<details><summary>${esc(t.title)}</summary><div class="scroll"><table class="stack"><thead><tr>${t.columns.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r=>`<tr>${r.map(c=>`<td>${md(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`).join('')}
+$('foot').innerHTML=md(R.footer);
+const root=document.documentElement,tbs=[...document.querySelectorAll('.theme button')];
+const mark=()=>{const cur=root.getAttribute('data-theme')||'';tbs.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.t===cur)))};
+tbs.forEach(b=>b.addEventListener('click',()=>{const t=b.dataset.t;if(t)root.setAttribute('data-theme',t);else root.removeAttribute('data-theme');try{if(t)localStorage.setItem('fpTheme',t);else localStorage.removeItem('fpTheme')}catch(e){}mark()}));
+mark();
+}
+</script>
+</body>
+</html>

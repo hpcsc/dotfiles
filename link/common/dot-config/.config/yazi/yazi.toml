@@ -10,7 +10,7 @@ preloaders = [
 ]
 
 previewers = [
-	{ name = "*/", run = "folder", sync = true },
+	{ mime = "folder/*", run = "folder" },
 	# Code
 	{ mime = "text/*", run = "code" },
 	{ mime = "*/{xml,javascript,wine-extension-ini}", run = "code" },
@@ -19,21 +19,21 @@ previewers = [
 	# Empty file
 	{ mime = "inode/empty", run = "empty" },
 	# Fallback
-	{ name = "*", run = "file" },
+	{ url = "*", run = "file" },
 ]
 
 [opener]
 edit = [
-	{ run = 'code $1', desc = "Edit with Code", block = true, for = "unix" },
-	{ run = '${EDITOR:-vi} "$@"', desc = "Edit with $EDITOR", block = true, for = "unix" },
-	{ run = 'code %*',    orphan = true, desc = "code",           for = "windows" },
-	{ run = 'code -w %*', block = true,  desc = "code (block)",   for = "windows" },
+	{ run = 'code %s1', desc = "Edit with Code", block = true, for = "unix" },
+	{ run = '${EDITOR:-vi} %s', desc = "Edit with $EDITOR", block = true, for = "unix" },
+	{ run = 'code %s',    orphan = true, desc = "code",           for = "windows" },
+	{ run = 'code -w %s', block = true,  desc = "code (block)",   for = "windows" },
 ]
 
 [open]
 rules = [
 	# Folder
-	{ name = "*/", use = [ "open", "reveal" ] },
+	{ mime = "folder/*", use = [ "open", "reveal" ] },
 	# HTML
 	{ mime = "text/{htm,html}", use = [ "open", "edit", "reveal" ] },
 	# Text
@@ -50,5 +50,5 @@ rules = [
 	# Empty file
 	{ mime = "inode/empty", use = [ "edit", "reveal" ] },
 	# Fallback
-	{ name = "*", use = [ "open", "reveal" ] },
+	{ url = "*", use = [ "open", "reveal" ] },
 ]

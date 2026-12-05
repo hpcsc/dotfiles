@@ -1026,7 +1026,7 @@ run "$RA" step start story --request "a story" >/dev/null 2>&1
 git -C "$RA" switch -qc story 2>/dev/null
 PR=$(cd "$(mktemp -d)" && pwd -P); mkdir -p "$PR/audit-implement/prompts"
 for f in scope-open scope-rules review-open review-rules finding-contract lens-semantic \
-         lens-guidelines lens-tests lens-concurrency lens-performance lens-security lens-deliverables \
+         lens-guidelines lens-tests lens-concurrency lens-performance lens-security semantic-unowned \
          precedents project-rules criteria dedupe-open \
          dedupe-rules dedupe-output refute-open refute-file-rule refute-runtime \
          refute-quality report-open report-rules report-tail regrade mechanical \
@@ -1370,8 +1370,8 @@ eq "and the reader is told which files nobody reviewed" "true" \
    "$(printf '%s' "$N" | jq -r '[.next.held_back[] | select(test("too few to earn a panel"))] | length > 0 | tostring')"
 
 # A file no language owns is still where a criterion can land: a README that documents a
-# step, a workflow that must not build the thing. One lens owns those and judges one
-# question — whether what the request asked for is guarded there.
+# step, a workflow that must not build the thing. The semantic lens of the first language
+# owns those files and judges there whether what the request asked for is guarded.
 cat > "$RA/docs.json" <<'JSON'
 {"base":"abc","head":"def","summary":"go plus a readme","files":["a.go","b.go","c.go","README.md",".github/workflows/ci.yml"],
  "languages":["Go"],
@@ -1380,14 +1380,32 @@ cat > "$RA/docs.json" <<'JSON'
 JSON
 run "$RA" audit begin --base main --restart >/dev/null 2>&1
 N=$(run "$RA" audit record --phase scope --results "$RA/docs.json")
-eq "files no language owns earn the deliverables lens" "semantic:Go,deliverables" \
+eq "files no language owns earn no lens of their own" "semantic:Go" \
    "$(printf '%s' "$N" | jq -r '[.next.spawn[].id | sub("^review:";"")] | join(",")')"
-eq "and its remit is exactly those files" "true" \
-   "$(printf '%s' "$N" | jq -r '[.next.spawn[] | select(.id == "review:deliverables")][0].prompt | (contains("README.md") and contains(".github/workflows/ci.yml") and contains("YOUR REMIT")) | tostring')"
-eq "a diff every changed file of which a language owns does not buy it" "true" \
+eq "the semantic lens of the first language reads them, with what to judge there" "true" \
+   "$(printf '%s' "$N" | jq -r '[.next.spawn[] | select(.id == "review:semantic:Go")][0].prompt | (contains("README.md") and contains(".github/workflows/ci.yml") and contains("FRAGMENT semantic-unowned")) | tostring')"
+eq "in a change of two languages, it holds them in its remit, and the other lens does not" "true|false" \
+   "$(cd "$LIB" && python3 -c '
+import clerk.procedures.audit_panel as p
+scope = {"base": "a", "head": "b", "summary": "s", "files": ["a.go", "b.go", "c.go", "x.js", "y.js", "z.js", "README.md"],
+         "languages": ["Go", "JavaScript/TypeScript"],
+         "by_language": [{"language": "Go", "files": ["a.go", "b.go", "c.go"]},
+                         {"language": "JavaScript/TypeScript", "files": ["x.js", "y.js", "z.js"]}], "signals": {}}
+lenses, _ = p.build_panel(scope, p.load_prompts())
+prompt = {l["key"]: l["prompt"] for l in lenses}
+remit = lambda key: prompt[key].split("YOUR REMIT")[1].split("Context, not remit")[0]
+print("|".join(str("README.md" in remit(k)).lower() for k in ("semantic:Go", "semantic:JavaScript/TypeScript")))
+')"
+jq '.files += ["README.md"]' "$RA/scope.json" >| "$RA/scope-readme.json"
+eq "a fix in one of those files keeps the semantic lens of the first language, and drops the other" "semantic:Go" \
+   "$(run "$RA" audit begin --base main --restart >/dev/null 2>&1
+      run "$RA" audit record --phase scope --results "$RA/scope-readme.json" >/dev/null 2>&1
+      run "$RA" audit begin --base main --restart --fixed-file README.md >/dev/null 2>&1
+      run "$RA" audit record --phase scope --results "$RA/scope-readme.json" | jq -r '[.next.spawn[].id | sub("^review:";"")] | join(",")')"
+eq "a diff every changed file of which a language owns gets no such text" "false" \
    "$(run "$RA" audit begin --base main --restart >/dev/null 2>&1
       run "$RA" audit record --phase scope --results "$RA/scope.json" \
-      | jq -r '[.next.held_back[] | select(test("^deliverables"))] | length > 0 | tostring')"
+      | jq -r '[.next.spawn[] | select(.id == "review:semantic:Go")][0].prompt | contains("FRAGMENT semantic-unowned") | tostring')"
 
 # A finding the author declined last round is settled. A lens that raises it again —
 # by the same id, or reworded — is dropped before anyone is paid to refute it.

@@ -91,6 +91,13 @@ def remit_for(scope, lang):
     return owned or None
 
 
+def unowned_files(scope):
+    """The changed files that no language owns: documentation, CI and release
+    configuration, build recipes, fixtures."""
+    owned = {f for e in (scope.get("by_language") or []) for f in (e.get("files") or [])}
+    return [f for f in (scope.get("files") or []) if f not in owned]
+
+
 def listed(path, paths):
     """Paths arrive from `clerk fixup mark` repo-relative and from the scope pass however it
     resolved them. Compare by suffix so one form does not silently match nothing."""
@@ -124,6 +131,8 @@ def _narrow(lenses, not_run, scope, lenses_override, fixed_files):
     # findings, every one landed in a file some fix had touched.
     def lang_touched(lang):
         remit = remit_for(scope, lang)
+        if remit is not None and lang == canonical_lang((scope.get("languages") or ["Generic"])[0]):
+            remit = remit + unowned_files(scope)
         return remit is None or any(listed(f, fixed_files) for f in remit)
 
     def keep(l):
@@ -219,14 +228,22 @@ class Panel:
         primary, earned, not_run = self._languages()
         signals = scope.get("signals") or {}
 
+        # A file no language owns is still where a criterion can land: two rounds passed over
+        # a README that documented a step that nothing ran, and a deletion of the section left
+        # the suite green. The semantic lens of the first language owns those files, because
+        # it also holds the criteria.
+        unowned = unowned_files(scope)
         lenses = []
         for lang, remit in earned:
             cfg = LANG[lang]
+            first = lang == primary
             # One lens holds every criterion of the breakdown, so that two lenses do not each
             # raise a criterion that the other language delivers.
             lenses.append({"key": f"semantic:{lang}", "agent": cfg["semantic"],
-                           "kind": "semantic", "lang": lang, "remit": remit,
-                           "precedents": True, "criteria": lang == primary})
+                           "kind": "semantic", "lang": lang,
+                           "remit": remit + unowned if first and remit is not None else remit,
+                           "unowned": unowned if first else [],
+                           "precedents": True, "criteria": first})
             owns_test = remit is None or any(TEST_FILE_RE.search(f) for f in remit)
             owns_rows = mutant_rows(scope) and (remit is None or any(f in remit for f in mutated_files(scope)))
             if (signals.get("tests_changed") and owns_test) or owns_rows:
@@ -256,19 +273,6 @@ class Panel:
                            "permissions, signing, personal data or input from outside")
         if not signals.get("tests_changed") and not any(l["key"].startswith("tests:") for l in lenses):
             not_run.append("test integrity — no test file changed")
-
-        # A file no language claims has nothing a code lens can judge, and used to be left to
-        # nobody on that ground. What lands in one is still a criterion: two rounds passed over
-        # a README documenting a step nothing executed, and deleting the section left the suite
-        # green. This lens owns those files and judges only whether what the request asked for
-        # is guarded there.
-        owned = {f for e in (scope.get("by_language") or []) for f in (e.get("files") or [])}
-        unowned = [f for f in (scope.get("files") or []) if f not in owned]
-        if unowned:
-            lenses.append({"key": "deliverables", "agent": LANG["Generic"]["semantic"],
-                           "kind": "deliverables", "files": unowned})
-        else:
-            not_run.append("deliverables — every changed file is owned by a language")
 
         lenses, not_run = _narrow(lenses, not_run, scope, lenses_override, fixed_files)
         return lenses, not_run

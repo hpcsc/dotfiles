@@ -372,9 +372,11 @@ class _PromptCtx:
             return ""
         return "\n\n" + self._p("criteria") + f"\n\nThe breakdown: {self.breakdown}"
 
-    def semantic(self, lang, remit, criteria=False):
-        return (self.preamble(remit) + self.precedent_block() + self.project_block() + self.kills()
-                + self._p("lens-semantic") + (self.criteria_block() if criteria else "") + self.contract())
+    def semantic(self, lang, remit, criteria=False, unowned=()):
+        label = "written in your language, and the files that no language owns" if unowned else "written in your language"
+        return (self.preamble(remit, label) + self.precedent_block() + self.project_block() + self.kills()
+                + self._p("lens-semantic") + (self.criteria_block() if criteria else "")
+                + ("\n\n" + self._p("semantic-unowned") if unowned else "") + self.contract())
 
     def tests(self, lang, remit):
         return (self.preamble(remit) + self.precedent_block() + self.mutants() + self.kills()
@@ -391,10 +393,6 @@ class _PromptCtx:
 
     def design(self, lang):
         return self.preamble(None) + design_lens(self.P, lang) + self.contract()
-
-    def deliverables(self, remit):
-        return (self.preamble(remit, label="no programming language owns")
-                + self._p("lens-deliverables") + self.contract())
 
     def specialist(self, kind):
         return (self.preamble(None) + self.precedent_block()
@@ -504,14 +502,13 @@ def build_panel(scope, prompts, *, fixed_files=None, lenses_override=None,
 def _lens_prompt(ctxb, spec):
     kind = spec["kind"]
     if kind == "semantic":
-        return ctxb.semantic(spec["lang"], spec["remit"], criteria=spec.get("criteria", False))
+        return ctxb.semantic(spec["lang"], spec["remit"], criteria=spec.get("criteria", False),
+                             unowned=spec.get("unowned") or ())
     if kind in ("guidelines", "tests"):
         return getattr(ctxb, kind)(spec["lang"], spec["remit"])
     if kind == "specialist":
         return ctxb.specialist(spec["name"])
-    if kind == "design":
-        return ctxb.design(spec["lang"])
-    return ctxb.deliverables(spec["files"])
+    return ctxb.design(spec["lang"])
 
 
 def refute_jobs(scope, prompts, findings, depth, *, request="", brief="", test_commands=None):

@@ -1,0 +1,5 @@
+YOUR REMIT ALSO HOLDS THE FILES THAT NO LANGUAGE OWNS — documentation, CI and release configuration, build recipes, fixtures. No other lens reads them. A criterion that the change set delivers in one of them is what you look for there: the request asks for something, the change set delivers it in prose or configuration, and nothing that runs would notice if it were deleted.
+
+Work from the request. For each thing it asks for that lands in one of these files, find what would fail if the file lost it. Delete the sentence, the step or the key in your head and ask which test, check or pipeline goes red. When the answer is nothing, that is a finding: name the criterion, the file, and the assertion that would hold it.
+
+Prose contains tokens that are not prose — a command, a path, a flag, a menu label, a job name. Those are what an assertion can pin, and pinning them does not freeze the wording around them. In these files, raise a finding only where a criterion that the request states is unguarded, or where the file contradicts the request or the code. Wording, tone and completeness are not yours to judge.

@@ -1027,7 +1027,7 @@ git -C "$RA" switch -qc story 2>/dev/null
 PR=$(cd "$(mktemp -d)" && pwd -P); mkdir -p "$PR/audit-implement/prompts"
 for f in scope-open scope-rules review-open review-rules finding-contract lens-semantic \
          lens-guidelines lens-tests lens-concurrency lens-performance lens-security semantic-unowned \
-         precedents project-rules criteria dedupe-open \
+         precedents project-rules criteria fixes dedupe-open \
          dedupe-rules dedupe-output refute-open refute-file-rule refute-runtime \
          refute-quality report-open report-rules report-tail regrade mechanical \
          mechanical-tail mutants kills; do printf 'FRAGMENT %s\n' "$f" > "$PR/audit-implement/prompts/$f.md"; done
@@ -1058,6 +1058,8 @@ eq "next before begin is refused" "3" "$(rc "$RA" audit next)"
 B=$(run "$RA" audit begin --base main --brief "a brief" --request "the request")
 eq "begin opens a round and hands over the scope phase" "true|1|scope" \
    "$(printf '%s' "$B" | jq -r '[(.began|tostring), (.round|tostring), .next.phase] | join("|")')"
+eq "a first round reviews the whole change set, with no fixes to focus on" "null" \
+   "$(run "$RA" audit status | jq -r '.live.args.since')"
 eq "and asks for exactly one scope agent" "1|scope|SCOPE_SCHEMA" \
    "$(printf '%s' "$B" | jq -r '[(.next.spawn|length|tostring), .next.spawn[0].id, .next.spawn[0].schema_name] | join("|")')"
 eq "the scope prompt carries the base it was given" "true" \
@@ -1607,6 +1609,19 @@ TL=$(run "$RA" audit record --phase scope --results "$RA/scope.json" | jq -r '[.
 eq "with no source file changed after the round before, it runs no mutants and keeps the rows and kills of that round" \
    "false|true|true|true" \
    "$([ -f "$MA/argv" ] && echo true || echo false)|$(printf '%s' "$TL" | jq -Rsr 'contains("[b.go:F:BRANCH_IF#1] LIVED b.go:3") | tostring')|$(printf '%s' "$TL" | jq -Rsr 'contains("KILLED:\n  a.go:3 BRANCH_IF") | tostring')|$(printf '%s' "$TL" | jq -Rsr 'contains("no source file changed after round 1") | tostring')"
+# A round after another reviews the fixes since that round, and the files that they changed
+# narrow its panel with no --fixed-file.
+SINCE=$(git -C "$RA" rev-parse HEAD)
+printf 'let x = 1\n' > "$RA/x.js"; git -C "$RA" add x.js; git -C "$RA" commit -qm "Fix x"
+run "$RA" audit begin --base main --restart >/dev/null 2>&1
+eq "a round after another keeps the round and the commit that its fixes start from" "1|$SINCE" \
+   "$(run "$RA" audit status | jq -r '.live.args.since | "\(.round)|\(.sha)"')"
+N=$(run "$RA" audit record --phase scope --results "$RA/scope.json")
+eq "the files that the fixes changed narrow its panel" "semantic:JavaScript/TypeScript" \
+   "$(printf '%s' "$N" | jq -r '[.next.spawn[].id | sub("^review:";"")] | join(",")')"
+eq "and each lens reviews the fixes, with the diff that holds them" "true" \
+   "$(printf '%s' "$N" | jq -r --arg d "\`git diff $SINCE HEAD\`" '.next.spawn[0].prompt | (contains("FRAGMENT fixes") and contains($d)) | tostring')"
+git -C "$RA" reset -q --hard HEAD~1
 /bin/mv -f "$RA/audit-before-round-2.json" "$AJ"
 mstub 0 "$MA/empty.json"
 

@@ -212,12 +212,13 @@ class _PromptCtx:
     the intent, recheck and mechanical blocks are built once and reused across lenses."""
 
     def __init__(self, scope, prompts, request, brief, recheck, test_commands, precedents=(), breakdown=None,
-                 project_guidelines=()):
+                 project_guidelines=(), since=None):
         self.scope, self.P = scope, prompts
         self.request, self.brief, self.recheck = request, brief, list(recheck or [])
         self.test_commands = test_commands
         self.precedents, self.breakdown = list(precedents or []), breakdown
         self.project_guidelines = list(project_guidelines or [])
+        self.since = since
 
     def _p(self, key):
         return self.P.get(key, f"<!-- missing prompt fragment: {key} -->")
@@ -267,9 +268,18 @@ class _PromptCtx:
                     "not argue the reason in `findings` — a finding that restates one of these is dropped unread. "
                     "If you believe the reason is wrong, say so in `note`, which is read.\n"
                     + rows + "\n")
-        out += ("Your remit is otherwise unchanged: review this diff as you normally would. A fix can "
-                "introduce a new defect, and you are the lens that would see it.\n\n")
+        if self.since:
+            out += "Then review the fixes, as the next block says. A fix can introduce a new defect.\n\n"
+        else:
+            out += ("Your remit is otherwise unchanged: review this diff as you normally would. A fix can "
+                    "introduce a new defect, and you are the lens that would see it.\n\n")
         return out
+
+    def fixes(self):
+        if not self.since:
+            return ""
+        return (self._p("fixes") + f"\n\nThe fixes since round {self.since['round']}: "
+                f"`git diff {self.since['sha']} HEAD`\n\n")
 
     def mechanical(self):
         if not self.scope.get("mechanical_ran"):
@@ -339,7 +349,7 @@ class _PromptCtx:
         staged = " (or `git diff --cached` — this target is the staged changes)" if base == "HEAD" else ""
         return (self._p("review-open") + "\n\n"
                 + f"Change set, as summarized from the diff: {self.scope.get('summary')}\n"
-                + self.intent() + self.recheck_block() + self.mechanical()
+                + self.intent() + self.recheck_block() + self.fixes() + self.mechanical()
                 + f"Diff: `git diff {base}...{head}`{staged}\n"
                 + self.file_block(remit, label)
                 + self._p("review-rules") + "\n\n")
@@ -482,12 +492,13 @@ class _PromptCtx:
 
 def build_panel(scope, prompts, *, fixed_files=None, lenses_override=None,
                 request="", brief="", recheck=(), test_commands=None, precedents=(), breakdown=None,
-                project_guidelines=(), final=False):
-    """(lenses, not_run) for this diff, in a round or with `final` in the final pass.
-    `lenses` are dicts the caller spawns verbatim."""
+                project_guidelines=(), final=False, since=None):
+    """(lenses, not_run) for this diff, in a round or with `final` in the final pass. With
+    `since`, the last round, each lens reviews the fixes since that round. `lenses` are dicts
+    the caller spawns verbatim."""
     ctxb = _PromptCtx(scope, prompts, request, brief, recheck, test_commands or {},
                       precedents=precedents, breakdown=breakdown,
-                      project_guidelines=project_guidelines)
+                      project_guidelines=project_guidelines, since=since)
     precedent_paths = [p["path"] for p in precedents or []]
     specs, not_run = Panel(scope).final_lenses() if final else Panel(scope).lenses(fixed_files, lenses_override)
     lenses = []

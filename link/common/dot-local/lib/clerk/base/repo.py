@@ -121,6 +121,12 @@ class Repo:
     def is_commit(self, rev):
         return gitout("cat-file", "-t", rev, cwd=self.cwd) == "commit"
 
+    def files_changed_since(self, rev):
+        """The files whose content differs between `rev` and HEAD. A fold rewrites the commits
+        after `rev` and keeps their content, so this is what changed since `rev` even when
+        `rev` is no longer an ancestor of HEAD."""
+        return [f for f in (gitout("diff", "--name-only", rev, "HEAD", cwd=self.cwd) or "").splitlines() if f]
+
     @cached_property
     def head_sha(self):
         return gitout("rev-parse", "HEAD", cwd=self.cwd)

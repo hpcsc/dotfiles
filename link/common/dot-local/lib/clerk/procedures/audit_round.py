@@ -162,8 +162,12 @@ def begin_round(situation, audit, target=None, base=None, brief=None, request=No
                 lenses=None, recheck=(), test_commands=None, precedents=(), restart=False,
                 rounds=None, final=False):
     """Open a round, or with `final` the final pass, with what its agents are told, and
-    return its first phase."""
+    return its first phase. A round after another reviews the fixes since that round, and
+    the files they changed narrow its panel."""
     tasks_file, record, _ = Breakdown.locate(situation.run)
+    since = None if final else fixes_since(situation, audit)
+    if since:
+        fixed_files = sorted(set(fixed_files or []) | set(since["files"]))
     args = {
         "target": target or "branch",
         "base_ref": base,
@@ -178,11 +182,23 @@ def begin_round(situation, audit, target=None, base=None, brief=None, request=No
         "breakdown": str(tasks_file) if tasks_file else None,
         "precedents": panel.group_precedents(list(precedents) + record_precedents(record)),
         "project_guidelines": situation.facts.get("project_guidelines") or [],
+        "since": {"round": since["round"], "sha": since["sha"]} if since else None,
     }
     live = audit.begin(args, now(), restart=restart, rounds=rounds,
                        declined_ids=[r["id"] for r in recheck if r.get("decision") == "declined"], final=final)
     audit.save()
     return {"began": True, "round": live.number, "phase": "scope", "next": next_phase(situation, audit)}
+
+
+def fixes_since(situation, audit):
+    """The last round and the files that changed after it, or None before the first round
+    or when its commit is gone."""
+    last = audit.last_round
+    sha = (last or {}).get("sha")
+    repo = Repo(situation.cwd)
+    if not sha or not repo.is_commit(sha):
+        return None
+    return {"round": last.get("n"), "sha": sha, "files": repo.files_changed_since(sha)}
 
 
 def close_round(situation, audit, report, replan=None):
@@ -490,7 +506,7 @@ def next_phase(situation, audit):
             lv["scope"], prompts, fixed_files=a["fixed_files"], lenses_override=a["lenses"],
             request=a["request"], brief=a["brief"], recheck=a["recheck"],
             test_commands=a["test_commands"], precedents=precedents, breakdown=a.get("breakdown"),
-            project_guidelines=a.get("project_guidelines") or [], final=final)
+            project_guidelines=a.get("project_guidelines") or [], final=final, since=a.get("since"))
         live.prepare_review(not_run + held_back, precedents)
         audit.save()
         return {"phase": "review", "round": lv["round"], "concurrent": True,

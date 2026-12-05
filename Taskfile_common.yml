@@ -214,7 +214,7 @@ tasks:
       - "{{.SCRIPT_DIR}}/_run_with_logging.sh {{.SCRIPT_DIR}}/common-gitconfig.sh"
 
   configure-yazi:
-    desc: Install yazi plugins - requires mise
+    desc: Install the yazi packages in package.toml - requires mise and stow
     run: once
     interactive: true
     cmds:

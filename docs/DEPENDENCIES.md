@@ -35,7 +35,7 @@ These can run in parallel after core completes:
 
 ### Langtools Scripts (Require Core)
 These can run in parallel after core completes:
-- `common-configure-yazi.sh`: Installs yazi plugins - **requires mise** (uses `mise exec yazi`)
+- `common-configure-yazi.sh`: Installs the yazi packages in `package.toml` - **requires mise and stow** (uses `mise exec yazi`)
 
 ### Optional Scripts
 These are run manually after main installation:

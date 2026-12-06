@@ -16,7 +16,7 @@ A module depends only on modules lower in this list. Inside one layer, the order
 | Contexts | A module with a folder, at the top of `lib/my_app/` | Subjects. Each one owns its tables and the rules for them. | Lower contexts and the base |
 | Base | A single file at the top of `lib/my_app/` | The scope of the caller, values with no domain rule such as money, and the tools that write to the database: `Repo` for rows, `Jobs` for jobs. Also `PubSub`. | Lower base modules |
 
-`MyApp.Application` and `config/` are the composition root. `MyApp.Application` starts the processes and can use any module. `config/` chooses the adapter for each port, and the worker for each job struct.
+`MyApp.Application` and `config/` are the composition root. `MyApp.Application` starts the processes and can use any module. `config/` chooses the adapter for each port, and the worker for each job struct. In an app with event-sourced contexts, `MyApp.EventSourcing` and `MyApp.EventSourcing.Supervisor` are part of the composition root too.
 
 ## The Rules
 
@@ -83,7 +83,7 @@ end
 - **The time is a value.** The use case reads the clock once at its edge, with `DateTime.utc_now(:second)`, and a `now:` option lets a test choose it. Randomness works the same way.
 - **The use case translates errors into its own terms.** It matches the four-element error of the `Multi`. A unique-constraint error becomes a domain reason, such as `{:error, :copy_on_loan}`. A lookup that two steps share gets a private function, so each step returns its own reason, such as `:member_not_found` or `:copy_not_found`.
 - **A use case that a job starts with ids that it reads itself has no step 1.** For example, a cron job that expires holds reads their ids, then runs steps 2 to 5 once for each hold, each in its own transaction, so one failure does not undo the others.
-- **A read model is a use-case module that only reads.** It reads the tables of many contexts and owns none, such as `MemberActivity` for a member page.
+- **A read model is a use-case module that only reads.** It reads the tables of many contexts and owns none, such as `MemberActivity` for a member page. A projector of the events of more than one context is the one read model that owns a table, as "Event-Sourced Contexts" tells.
 
 ## Ports and Adapters
 
@@ -168,6 +168,43 @@ end
 | `Phoenix.PubSub` | A broadcast after the commit is a step at the edge of the use case, not a rule |
 | Oban | `MyApp.Jobs` calls `Oban.insert/3` directly, as a base module beside `Repo`. A job is a row in the same database, inserted in the same transaction as the change. A port must still take an `Ecto.Multi`, so it hides little, and `Oban.Testing` gives `assert_enqueued/1` and `perform_job/3`. |
 
+## Event-Sourced Contexts
+
+These rules apply when a context keeps its data as events with Commanded and EventStore. The feature `commanded` of the catalog in `~/Personal/Code/feature-compose` is a reference implementation, with the sample context `Holds`.
+
+An event-sourced subject is a context. Its stream holds its data in place of tables, and its aggregate holds its rules.
+
+| Part | Layer | Place | Why |
+|---|---|---|---|
+| `MyApp.EventStore`, with `use EventStore` | Base | `lib/my_app/event_store.ex` | It stores events, as `Repo` stores rows. |
+| `MyApp.Commands.dispatch/2` | Base | `lib/my_app/commands.ex` | It is the one module that knows the Commanded application. It reads the application from `config/`, as `MyApp.Jobs` reads the map of workers. |
+| `MyApp.EventSourcing`, with `use Commanded.Application` | Composition root | `lib/my_app/event_sourcing.ex` | It names the router of each context, so it is above all contexts. |
+| `MyApp.EventSourcing.Supervisor` | Composition root | `lib/my_app/event_sourcing/supervisor.ex` | It starts the Commanded application, and then each projector, handler and process manager with the option `application:`. |
+| The aggregate | Context | `lib/my_app/<context>/<aggregate>.ex` | `execute/2` decides and `apply/2` changes the state. Both are pure functions. |
+| The commands and the router | Context, not exported | `lib/my_app/<context>/commands/`, `lib/my_app/<context>/router.ex` | Only the context that owns a stream dispatches commands to it. |
+| The events | Context | `lib/my_app/<context>/events/` | The layer list exports each event that a module of a higher layer matches on. |
+| A projector of the events of one context, and its schema | Context | `lib/my_app/<context>/` | The table has one writer, its context. |
+| A projector of the events of more than one context | Use case | `lib/my_app/use_cases/<read model>/` | It is a read model that owns one table. |
+| A process manager over more than one context | Use case | `lib/my_app/use_cases/<use case>/` | It runs one use case over more than one context. The layer list exports the commands that it sends. |
+| An event handler that calls an outside service | Inbound adapter | `lib/my_app/adapters/inbound/event_handlers/` | The stream starts it, as the queue starts a worker. It decodes the event and calls one function. |
+
+The five steps of a use case change in an event-sourced context:
+
+| Step | In an event-sourced context |
+|---|---|
+| 1. Check the input | The top module of the context casts the params with an embedded schema, and builds the command. |
+| 2. Load the facts | Commanded loads the aggregate from its stream. The aggregate runs one command at a time, and the append checks the version of the stream. |
+| 3. Decide | `execute/2` of the aggregate returns the events or `{:error, reason}`. |
+| 4. Write | Commanded appends the events. |
+| 5. Publish | Each handler and projector reads the stream after the append. The stream keeps each event, so it does the work of a job in the `Multi`. |
+
+1. **No module outside the composition root names the Commanded application.** A context sends a command with `MyApp.Commands.dispatch/2`, and the supervisor gives each handler the application when it starts it. The lint skips each reference to a module of the composition root, so it does not find this dependency.
+2. **An event-sourced context cannot join a `Multi`.** The process of the aggregate appends the events, and a transaction of `Repo` belongs to one process. A workflow over an event-sourced context and another context is a process manager or a handler, and the two contexts agree later.
+3. **The time is a field of the command.** The top module of the context reads the clock once, with a `now:` option, so `execute/2` reads no clock.
+4. **A projector is the one writer of its table.** It writes through the `Ecto.Multi` that `project` gives. A projector of the events of more than one context is a read model that owns its table, so it is a use case that writes.
+5. **A context waits for its projectors when a page reads their tables after the command.** It dispatches with `consistency: :strong`, and the projector declares `consistency: :strong`.
+6. **A handler must be safe to run again.** The stream gives each event at least once.
+
 ## The Lint
 
 Each project with this structure has `mix xref.layers` in `lib/mix/tasks/`, and `mix precommit` runs it. Copy it from the reference implementation. The task holds the layer list as code:
@@ -207,6 +244,8 @@ Each project with this structure has `mix xref.layers` in `lib/mix/tasks/`, and 
 | An inbound adapter | `Phoenix.LiveViewTest`, with `render_async/1` before each assertion that needs loaded data |
 | An outbound adapter | A contract test against the real service, with `@tag :integration` |
 | A worker | `perform_job/3` from `Oban.Testing`, with `testing: :manual` in `config/test.exs`. The test of the module that adds the job asserts it with `assert_enqueued/1`. |
+| An aggregate | `ExUnit.Case, async: true`, with no event store. Call `execute/2` and `apply/2` with structs that the test builds. |
+| An event-sourced context | `DataCase` with `async: false`, through its public functions, with the in-memory event store of Commanded in `config/test.exs`. `config/test.exs` also stops `MyApp.Application` from the start of `MyApp.EventSourcing.Supervisor`, and each test starts it with `start_supervised!/1`. So each test gets an empty event store. The projectors write through the shared connection of the SQL sandbox, so the test cannot be `async`. |
 | The lint | Inline sources, one for each kind of failure |
 
 ## Where New Code Goes
@@ -219,6 +258,7 @@ Each project with this structure has `mix xref.layers` in `lib/mix/tasks/`, and 
 6. **A new entry point**, such as a JSON API or a webhook, is an inbound adapter. It decodes its input and calls one function of the app.
 7. **A new job** gets a struct in its owner, the module whose function it calls, and a worker in `lib/my_app/adapters/inbound/jobs/` that decodes its args with `MyApp.Jobs.decode/2`. An entry in the map of workers in `config/` links the two, and the layer list exports the struct. Other modules add the job through a step function of the owner. A cron worker needs no struct.
 8. **A new top-level module** gets its place in the layer list in the same change.
+9. **A subject that keeps its data as events** is a context with an aggregate, commands, events and a router. The Commanded application gets its router, and the supervisor gets its projectors.
 
 ## Checklist
 
@@ -234,3 +274,6 @@ Each project with this structure has `mix xref.layers` in `lib/mix/tasks/`, and 
 - [ ] A message that must go out with a change is a job in the same `Multi`; a port only for an outside service, not for Oban
 - [ ] An inbound adapter decodes, calls one function and maps the result. It holds no business rule.
 - [ ] Folders group whole modules by role, module names follow the folders, and no folder splits a subject by the kind of code
+- [ ] An event-sourced context dispatches with `MyApp.Commands.dispatch/2`, and no module outside the composition root names the Commanded application
+- [ ] An aggregate decides in `execute/2` with the time from the command, and its tests need no event store
+- [ ] A workflow over an event-sourced context and another context is a process manager or a handler, not one `Multi`

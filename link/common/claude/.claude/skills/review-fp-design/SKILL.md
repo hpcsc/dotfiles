@@ -204,6 +204,7 @@ None of these is a finding. Each one sends you to read something.
 | Readers of raw input after the cast | > 0 | C2 |
 | Modules with the same rule on a primitive value | > 1 | C3 |
 | Modules that read one map with the same keys | ≥ 3 | C4 |
+| Fields that hold both observed values and the conclusions of a rule, or a rule that reads its own earlier output | any | C7 |
 | Return shapes for one function | > 1 for one outcome | D2 |
 | `with` with a catch-all `else` | any | D4 |
 | Parameters in the same order across signatures | ≥ 3 | E6 |

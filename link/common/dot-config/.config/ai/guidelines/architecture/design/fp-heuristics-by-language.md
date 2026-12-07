@@ -148,6 +148,7 @@ A break of a return contract, such as a `fetch` that returns `nil`, is a D2 find
 - **C3**: the usual case is an amount of money as an integer in many modules. `Money` in lending-library is the example of a value module.
 - **C5**: `@enforce_keys` on the `Facts` and `Plan` structs of each use case.
 - **C6**: replace the booleans with an `Ecto.Enum` field, or with one atom field in a struct.
+- **C7**: the usual form is an Ecto field that both an outside source and a rule write, such as a `status` that a webhook sets and a job later overwrites with a conclusion. Keep the field for what the source said, and put the conclusion in a field of its own, or in the outcome or the plan that the use case returns.
 - **D1 to D4**: `elixir/architecture-principles.md` §8 to §10, and the `fetch`/`fetch!`/`get` contracts in `elixir/naming-patterns.md` §3.
 - **E1**: a context holds one subject, and its internals live in its folder (`elixir/project-structure.md`, Folders).
 - **E2**: a rule that a LiveView holds breaks `elixir/phoenix-patterns.md` ("LiveView Modules") and `architecture-principles.md` §4. An inbound adapter decodes, calls one function and maps the result.

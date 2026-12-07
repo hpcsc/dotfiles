@@ -232,7 +232,7 @@ In event-sourced code, an aggregate is two calculations. `decide(command, state)
 - **Smell**: a command handler that loads, checks and appends in one function; an `evolve` that refuses an event or reads the clock; a `decide` that changes state; a state that holds fields that no `decide` reads.
 - **Check**: find the two functions. `evolve` must accept every event that `decide` can return, and it must not fail. `decide` takes only the command and the state, and the time is in the command.
 - **Fix**: split the handler into `decide` and `evolve`, and move the I/O to the shell.
-- **Not a finding when**: the code is not event-sourced. For the shape of the commands and events, see `domain-modeling.md` ("An Aggregate Takes Commands, Not Questions").
+- **Not a finding when**: the code is not event-sourced. C7 keeps facts and decisions apart in code that is not event-sourced. For the shape of the commands and events, see `domain-modeling.md` ("An Aggregate Takes Commands, Not Questions").
 
 Sources: Chassaing, "Functional Event Sourcing Decider"; `domain-modeling.md`.
 
@@ -305,6 +305,19 @@ Two or more booleans that together say one thing are one state, with many illega
 - **Not a finding when**: the booleans are independent. Each combination is legal and means something.
 
 Sources: `elixir/architecture-principles.md` §11; Elixir design anti-pattern "Boolean obsession"; Minsky, "Effective ML".
+
+### C7 — Keep facts and decisions apart
+
+A fact records what happened: an event, a reading, the answer of another system, the input of a user. A decision is what a rule concludes from facts, often from the facts of many records and from the time. Keep the two in different fields. When a decision goes into the field of a fact, a reader cannot tell what happened from what the code concluded. A rule that reads that field then reads its own earlier decisions as facts.
+
+- **Smell**: a field that holds both kinds of value, some that an observation sets and some that a rule sets; a value of a field that no observation can produce; a rule that reads its own earlier output as input, and must count it or it turns itself off; a function that changes the result of a calculation before it stores it; a value that every reader of a field must learn, although one rule makes it.
+- **Check**: for each value that a function writes into a field, ask two questions. Is the value something that happened, or a conclusion about it? With the same observed inputs, is the value the same at any time, whatever the other records hold? A conclusion, or a value that changes with time or with other records, is a decision. Then find the function that writes it, and list the inputs that it reads.
+- **Fix**: keep the field for the facts. Compute the conclusion in a calculation that takes the facts as arguments (A1), and put it where the code keeps its conclusions about the record, such as an outcome, the status of a workflow or the plan of a use case. Load the facts that the calculation needs before it runs (B1). A rule that reads only facts cannot read its own output.
+- **Not a finding when**: the field holds a decision by design, and its name says so. Or the value is a copy of a decision, in a field of its own, that no rule reads back as a fact.
+
+Example: the desk scans of a copy set the status of its loan: `:on_loan` or `:returned`. A rule reads "most loans of one branch went overdue on the same day" as a broken scanner, and writes `:scanner_fault` into that status. The rule must then count `:scanner_fault` as overdue, or it turns itself off during the fault, and every reader of the status must learn the value. The conclusion belongs in the fine decision: "waive, because the scanner failed", from facts that include the other loans of the branch.
+
+Sources: Normand, *Grokking Simplicity* (data as facts about events); Hickey, "The Value of Values"; Chassaing, "Functional Event Sourcing Decider" (`evolve` folds, `decide` concludes).
 
 ---
 

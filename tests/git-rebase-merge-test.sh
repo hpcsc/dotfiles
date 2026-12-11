@@ -74,5 +74,65 @@ eq "a conflict stops before the merge" "1" "$(run "$WORK/four")"
 eq "the default branch does not move after a conflict" "$main_before" "$(git -C "$WORK/four" rev-parse main)"
 eq "the branch stays after a conflict" "yes" "$(git -C "$WORK/four" show-ref --verify --quiet refs/heads/topic && echo yes || echo no)"
 
+exists() { [ -e "$1" ] && echo yes || echo no; }
+
+git init -q -b main "$WORK/five"
+commit "$WORK/five" base a.txt
+git -C "$WORK/five" worktree add -q -b topic "$WORK/five-topic"
+commit "$WORK/five-topic" "topic work" t.txt
+commit "$WORK/five" "main work" m.txt
+eq "in a linked worktree, the branch is rebased and the main worktree fast-forwards the default branch to it" \
+  "0|topic work|main work|base" "$(run "$WORK/five-topic")|$(git -C "$WORK/five" log --format=%s | paste -sd'|' -)"
+eq "the main worktree stays on the default branch, with the files of the branch" \
+  "main|topic work" "$(git -C "$WORK/five" branch --show-current)|$(cat "$WORK/five/t.txt")"
+eq "the linked worktree is removed and its branch is deleted" "no|main" "$(exists "$WORK/five-topic")|$(branches "$WORK/five")"
+
+git init -q -b main "$WORK/six"
+commit "$WORK/six" base a.txt
+git -C "$WORK/six" switch -qc parked
+git -C "$WORK/six" worktree add -q -b topic "$WORK/six-topic" main
+commit "$WORK/six-topic" "topic work" t.txt
+eq "in a linked worktree, a default branch that no worktree has moves to the branch" \
+  "0|topic work|base|parked|no|main parked" \
+  "$(run "$WORK/six-topic")|$(git -C "$WORK/six" log --format=%s main | paste -sd'|' -)|$(git -C "$WORK/six" branch --show-current)|$(exists "$WORK/six-topic")|$(branches "$WORK/six")"
+
+git init -q -b main "$WORK/seven"
+commit "$WORK/seven" base a.txt
+git -C "$WORK/seven" switch -qc parked
+git -C "$WORK/seven" worktree add -q "$WORK/seven-main" main
+git -C "$WORK/seven" worktree add -q -b topic "$WORK/seven-topic" main
+commit "$WORK/seven-topic" "topic work" t.txt
+eq "in a linked worktree, the default branch moves in the linked worktree that has it checked out" \
+  "0|topic work|no" "$(run "$WORK/seven-topic")|$(cat "$WORK/seven-main/t.txt")|$(exists "$WORK/seven-topic")"
+
+git init -q -b main "$WORK/eight"
+commit "$WORK/eight" base a.txt
+git -C "$WORK/eight" worktree add -q -b topic "$WORK/eight-topic"
+commit "$WORK/eight-topic" "topic work" t.txt
+printf 'scratch\n' > "$WORK/eight-topic/notes.txt"
+eq "a linked worktree with an untracked file refuses before the rebase, and nothing moves" \
+  "1|base|yes|main topic" \
+  "$(run "$WORK/eight-topic")|$(git -C "$WORK/eight" log -1 --format=%s main)|$(exists "$WORK/eight-topic/notes.txt")|$(branches "$WORK/eight")"
+
+git init -q -b main "$WORK/nine"
+commit "$WORK/nine" base a.txt
+git -C "$WORK/nine" worktree add -q -b topic "$WORK/nine-topic"
+commit "$WORK/nine-topic" "topic edit" a.txt
+commit "$WORK/nine" "main edit" a.txt
+main_before=$(git -C "$WORK/nine" rev-parse main)
+eq "a conflict in a linked worktree stops before the merge, and the worktree and its branch stay" \
+  "1|$main_before|yes|main topic" \
+  "$(run "$WORK/nine-topic")|$(git -C "$WORK/nine" rev-parse main)|$(exists "$WORK/nine-topic")|$(branches "$WORK/nine")"
+
+git init -q -b main "$WORK/ten"
+commit "$WORK/ten" base a.txt
+git -C "$WORK/ten" switch -qc topic
+commit "$WORK/ten" "topic work" t.txt
+git -C "$WORK/ten" worktree add -q "$WORK/ten-main" main
+commit "$WORK/ten-main" "main work" m.txt
+topic_before=$(git -C "$WORK/ten" rev-parse topic)
+eq "in the main worktree, it refuses before the rebase when a linked worktree has the default branch checked out" \
+  "1|$topic_before" "$(run "$WORK/ten")|$(git -C "$WORK/ten" rev-parse topic)"
+
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

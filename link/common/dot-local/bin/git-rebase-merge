@@ -7,6 +7,12 @@ Rebase the current branch onto the default branch, fast-forward the default
 branch to it, and delete the branch. Run it on the branch, not on the default
 branch. The default branch is origin/HEAD, or main, or master.
 
+In a linked worktree, it fast-forwards the default branch in the worktree that
+has it checked out, or moves the default branch when no worktree has it. Then
+it removes the linked worktree and deletes the branch, and names the main
+worktree to cd to. It refuses a linked worktree with changes or untracked
+files, because it cannot remove such a worktree.
+
 It does not fetch and does not push. If the rebase stops with a conflict,
 resolve it, run git rebase --continue, and run git rebase-merge again."
 
@@ -26,6 +32,17 @@ default_branch() {
   fi
 }
 
+# worktree_of prints the path of the worktree that has the branch checked out, and nothing when no worktree has it.
+worktree_of() {
+  git worktree list --porcelain | awk -v ref="branch refs/heads/$1" '
+    /^worktree / { path = substr($0, 10) }
+    $0 == ref { print path }'
+}
+
+main_worktree() {
+  git worktree list --porcelain | awk '/^worktree / { print substr($0, 10); exit }'
+}
+
 default=$(default_branch)
 branch=$(git branch --show-current)
 
@@ -34,9 +51,38 @@ if [[ -z "$branch" || "$branch" == "$default" ]]; then
   exit 1
 fi
 
+default_worktree=$(worktree_of "$default")
+
+if [[ "$(git rev-parse --absolute-git-dir)" == "$(git rev-parse --path-format=absolute --git-common-dir)" ]]; then
+  if [[ -n "$default_worktree" ]]; then
+    echo "git rebase-merge: the worktree $default_worktree has $default checked out; run git rebase-merge in a linked worktree of $branch, or switch $default_worktree to another branch first" >&2
+    exit 1
+  fi
+  git rebase "$default"
+  git switch "$default"
+  git merge --ff-only "$branch"
+  git merge-base --is-ancestor "$branch" "$default"
+  # -d compares with the upstream of the branch, which still has the commits from before the rebase
+  git branch -D "$branch"
+  exit 0
+fi
+
+here=$(git rev-parse --show-toplevel)
+if [[ -n "$(git status --porcelain)" ]]; then
+  echo "git rebase-merge: the worktree $here has changes or untracked files, so it cannot be removed; commit or remove them first" >&2
+  exit 1
+fi
+
 git rebase "$default"
-git switch "$default"
-git merge --ff-only "$branch"
+if [[ -n "$default_worktree" ]]; then
+  git -C "$default_worktree" merge --ff-only "$branch"
+else
+  # update-ref moves the branch only while it still points at the commit that the rebase used
+  git update-ref "refs/heads/$default" "$(git rev-parse "$branch")" "$(git rev-parse "$default")"
+fi
 git merge-base --is-ancestor "$branch" "$default"
-# -d compares with the upstream of the branch, which still has the commits from before the rebase
-git branch -D "$branch"
+
+main=$(main_worktree)
+git -C "$main" worktree remove "$here"
+git -C "$main" branch -D "$branch"
+echo "git rebase-merge: removed the worktree $here; cd $main"

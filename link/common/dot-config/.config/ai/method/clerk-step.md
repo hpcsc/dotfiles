@@ -124,7 +124,7 @@ command, is not logged: a mistyped invocation is not evidence of anything.
 
 - **ground:** a `guidelines` run that exited 0 with `--caller <pattern>`
 - **the gears signals:** `finish N --retried`, or a `finish N` that exited 1 (a lint refusal)
-- **learn:** a `learn` run that exited 0 with `--title`
+- **learn:** a `learn` run that exited 0 with `--title` or `--entries`
 - **the breakdown signals for the reflection:** the tasks the breakdown called `high` that showed a
   signal, the `low` ones that did not, and the `fixup` calls that exited 3
 

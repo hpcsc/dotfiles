@@ -765,13 +765,30 @@ NR=$(run "$RL" learn add --path "$RL/tasks/no-run.md" --type convention --title 
 eq "with two runs open on the default branch, a learning that names no run is written, and committed for neither" "0|null|yes" \
    "$NRRC|$(printf '%s' "$NR" | jq -r '.committed')|$([ -f "$RL/tasks/no-run.md" ] && echo yes || echo no)"
 rm -f "$RL/tasks/no-run.md"
+LF1=$(mktemp)
+printf '[{"type": "pattern", "title": "First of a run", "learning": "A fact.", "apply_when": "Always."},
+ {"type": "constraint", "title": "Second of a run", "learning": "A fact.", "apply_when": "Always.", "task": 2}]' > "$LF1"
+LH=$(git -C "$RL" rev-parse main)
+LN1=$(run "$RL" learn add --run lz --entries "$LF1" --feature lz)
+eq "a run that landed on the default branch commits the learnings of one call there, as one commit of that file" \
+   "1|Add learnings from the lz run|tasks/learnings.md||$(git -C "$RL" rev-parse --short main)" \
+   "$(git -C "$RL" rev-list --count "$LH"..main)|$(git -C "$RL" log -1 --format=%s main)|$(git -C "$RL" show --name-only --format= HEAD)|$(git -C "$RL" status --porcelain)|$(printf '%s' "$LN1" | jq -r '.committed')"
+eq "and its body lists the new entries" "- First of a run,- Second of a run|0" \
+   "$(git -C "$RL" log -1 --format=%b main | grep '^- ' | paste -sd, -)|$(git -C "$RL" log -1 --format=%b main | grep -c '^Entries that get a new case:')"
+eq "the learnings of the call count for the run it names, so that run is finished" "finished|finished" \
+   "$(printf '%s' "$LN1" | jq -r '.next.step')|$(run "$RL" step --run lz | field .step)"
 LL=$(run "$RL" learn add --run lz --type convention --title "Land from the main checkout" --learning "A fact." \
      --apply-when "Always." --feature lz)
-eq "a run that landed on the default branch commits its learning there, as a commit of that file" \
+eq "one learning keeps the subject of one learning" \
    "true|Record the learning \"Land from the main checkout\"|tasks/learnings.md|" \
    "$(printf '%s' "$LL" | jq -r '.committed != null')|$(git -C "$RL" log -1 --format=%s main)|$(git -C "$RL" show --name-only --format= HEAD)|$(git -C "$RL" status --porcelain)"
-eq "the learning counts for the run it names, so that run is finished" "finished|finished" \
-   "$(printf '%s' "$LL" | jq -r '.next.step')|$(run "$RL" step --run lz | field .step)"
+printf '[{"type": "pattern", "title": "Third of a run", "learning": "A fact.", "apply_when": "Always."},
+ {"type": "convention", "title": "Land from the main checkout", "learning": "A better fact.", "apply_when": "Always.", "replace": true}]' > "$LF1"
+LN2=$(run "$RL" learn add --run lz --entries "$LF1" --feature lz)
+eq "a changed entry is listed apart from the new ones" \
+   "New entries:|- Third of a run|Entries that get a new case:|- Land from the main checkout" \
+   "$(git -C "$RL" log -1 --format=%b main | grep -E '^(New entries:|Entries that get a new case:|- )' | paste -sd'|' -)"
+rm -f "$LF1"
 run "$RL" step rm other >/dev/null
 
 # The request typed to `clerk step start` outranks the repo's files for every flag, so a

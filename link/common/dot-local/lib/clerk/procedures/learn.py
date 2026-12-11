@@ -5,6 +5,7 @@ The file is append-only markdown. Each entry is a `## <title>` heading and a fix
 """
 
 import re
+import textwrap
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -13,6 +14,10 @@ from clerk.base.repo import Repo
 from clerk.domain.situation import prepare
 
 TYPES = ["convention", "recurring-finding", "constraint", "pattern"]
+FIELDS = ("type", "title", "learning", "apply_when")
+
+SUBJECT_WIDTH = 50
+BODY_WIDTH = 72
 
 HEADER = "# Implementation learnings\n"
 
@@ -42,12 +47,31 @@ def in_repo_history(path):
     return git("check-ignore", "-q", str(path), cwd=root).returncode != 0
 
 
-def commit_learning(path, title, run):
+def commit_message(slug, file, added, replaced):
+    """One entry keeps the subject it always had. Several get a subject that names the run,
+    and a body that lists the new entries apart from the changed ones."""
+    if len(added) + len(replaced) == 1:
+        return f'Record the learning "{(added + replaced)[0]}"'
+    subject = next((s for s in (f"Add learnings from the {slug} run", f"Add learnings from {slug}")
+                    if len(s) <= SUBJECT_WIDTH), "Add learnings from one run")
+    wrap = textwrap.TextWrapper(BODY_WIDTH, break_long_words=False, break_on_hyphens=False)
+    lines = [subject, ""] + wrap.wrap(
+        f"The run {slug} found {len(added) + len(replaced)} things that can go wrong again. "
+        f"The next run reads {file} when it plans and builds, so each thing now has an entry.")
+    item = textwrap.TextWrapper(BODY_WIDTH, initial_indent="- ", subsequent_indent="  ",
+                                break_long_words=False, break_on_hyphens=False)
+    for heading, titles in (("New entries:", added), ("Entries that get a new case:", replaced)):
+        if titles:
+            lines += ["", heading, ""] + [line for t in titles for line in item.wrap(t)]
+    return "\n".join(lines)
+
+
+def commit_learnings(path, added, replaced, run):
     """(commit, why not). A run that integrated has landed on the default branch, where
-    nobody reviews a branch for it, and the next land needs a clean checkout: so its learning
-    is committed there, as a commit of that one file. Any other learning stays uncommitted,
-    because a commit changes what every run of the team reads, and that is the decision of
-    the caller. (None, None) says that nothing was tried."""
+    nobody reviews a branch for it, and the next land needs a clean checkout: so what one
+    call wrote is committed there, as one commit of that one file. Any other learning stays
+    uncommitted, because a commit changes what every run of the team reads, and that is the
+    decision of the caller. (None, None) says that nothing was tried."""
     if run is None or not run.integrated:
         return None, None
     if not in_repo_history(path):
@@ -56,23 +80,58 @@ def commit_learning(path, title, run):
     root, held, default = repo.work_tree, repo.current_branch, repo.default_branch
     if held in ("", "HEAD") or held != default:
         return None, f"the checkout of the learnings file is on {'a detached HEAD' if held in ('', 'HEAD') else held}, not {default}"
-    for args in (("add", "--", str(path)), ("commit", "-q", "-m", f'Record the learning "{title}"', "--", str(path))):
+    message = commit_message(run.slug, path.resolve().relative_to(Path(root).resolve()), added, replaced)
+    for args in (("add", "--", str(path)), ("commit", "-q", "-m", message, "--", str(path))):
         r = git(*args, cwd=root)
         if r.returncode != 0:
             return None, (r.stderr or r.stdout).strip() or f"git {args[0]} failed"
     return gitout("rev-parse", "--short", "HEAD", cwd=root), None
 
 
-def record(situation, path, kind, title, learning, apply_when, task="", feature="", replace=False):
-    replaced = add(path, kind, title, learning, apply_when, task, feature, replace)
-    committed, not_committed = commit_learning(path, title, situation.run)
+def check(path, to_write):
+    """Refuse the whole call before anything is written: an entry that a later run cannot
+    act on, a title named twice, or a recorded title that the entry does not replace."""
+    if not to_write:
+        raise ClerkError("no entry to write")
+    for n, e in enumerate(to_write, 1):
+        missing = [f for f in FIELDS if not e.get(f)]
+        if missing:
+            raise ClerkError(f"entry {n} misses {', '.join(missing)} — every field of the block is required, "
+                             f"because an entry without one is the entry a later run cannot act on")
+        if e["type"] not in TYPES:
+            raise ClerkError(f"entry {n} has the type {e['type']!r}; the types are {', '.join(TYPES)}")
+    titles = [e["title"] for e in to_write]
+    twice = sorted({t for t in titles if titles.count(t) > 1})
+    if twice:
+        raise ClerkError(f"the entries name {', '.join(repr(t) for t in twice)} more than once")
+    present = set(existing_titles(path))
+    taken = [e["title"] for e in to_write if e["title"] in present and not e.get("replace")]
+    if taken:
+        raise Refusal({"ok": False, "reason": "duplicate-title", "recorded": taken,
+                       "detail": "already recorded. Dedup on substance is yours to judge — read it with "
+                                 "`clerk learn index`, then either fold your wording into it with replace "
+                                 "or give this one its own title"})
+
+
+def record(situation, path, to_write, feature=""):
+    """Write each entry of one call, and commit them all as one commit when the run landed
+    on the default branch."""
+    check(path, to_write)
+    added, replaced = [], []
+    for e in to_write:
+        if add(path, e["type"], e["title"], e["learning"], e["apply_when"], str(e.get("task") or ""),
+               feature, bool(e.get("replace"))):
+            replaced.append(e["title"])
+        else:
+            added.append(e["title"])
+    committed, not_committed = commit_learnings(path, added, replaced, situation.run)
     tracked = in_repo_history(path)
-    return {"ok": True, "path": str(path), "title": title, "type": kind,
+    return {"ok": True, "path": str(path), "written": [e["title"] for e in to_write],
             "replaced": replaced, "entries": len(existing_titles(path)),
             "in_tree": tracked, "committed": committed,
             **({"not_committed": not_committed} if not_committed else {}),
-            "note": (f"the run landed on the default branch, so the learning is committed there as "
-                     f"{committed}, with the other commits of the run" if committed else
+            "note": (f"the run landed on the default branch, so what this call wrote is committed there "
+                     f"as {committed}, one commit with the other commits of the run" if committed else
                      "this file is in the repo and not ignored, so committing it is what makes "
                      "teammates inherit the learning — and leaving it uncommitted leaves the "
                      "tree dirty for the next run" if tracked else
@@ -158,13 +217,8 @@ def drop(path, title):
 
 def add(path, kind, title, learning, apply_when, task="", feature="", replace=False):
     """Append the entry, or rewrite the one of the same title with `replace`. Returns whether
-    it replaced one."""
+    it replaced one. `check` refuses a recorded title that the entry does not replace."""
     titles = existing_titles(path)
-    if title in titles and not replace:
-        raise Refusal({"ok": False, "reason": "duplicate-title", "title": title,
-                       "detail": "already recorded. Dedup on substance is yours to judge — read it with "
-                                 "`clerk learn index`, then either fold your wording into it with --replace "
-                                 "or give this one its own title"})
 
     # The dash joins two parts, so it only belongs when there are two. A run that names
     # its feature and not a task is ordinary — the learning came from the whole of it

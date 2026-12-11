@@ -2456,11 +2456,48 @@ eq "--list is how substance gets judged before writing" "3" \
    "$(run "$RL" learn list | jq -r '.titles | length')"
 R=$(run "$RL" learn add --replace --type pattern --title "Second thing" \
       --learning "folded wording" --apply-when "y")
-eq "--replace rewrites in place" "true|3" \
-   "$(printf '%s|%s' "$(printf '%s' "$R" | jq -r '.replaced')" "$(grep -c '^## ' "$RL/tasks/learnings.md")")"
+eq "--replace rewrites in place" "Second thing|3" \
+   "$(printf '%s|%s' "$(printf '%s' "$R" | jq -r '.replaced | join(",")')" "$(grep -c '^## ' "$RL/tasks/learnings.md")")"
 eq "and the new wording is what is there" "1" \
    "$(grep -c 'folded wording' "$RL/tasks/learnings.md")"
 eq "with the old wording gone" "0" "$(grep -c 'superseded wording' "$RL/tasks/learnings.md")"
+
+# A run writes all its learnings in one call, because a run that landed gets one commit for each call.
+LE=$(mktemp)
+cat > "$LE" <<'EOF'
+[{"type": "pattern", "title": "Batch one", "learning": "x", "apply_when": "y", "task": 2},
+ {"type": "constraint", "title": "Batch two", "learning": "x", "apply_when": "y"},
+ {"type": "constraint", "title": "From the worktree", "learning": "batch wording", "apply_when": "y", "replace": true}]
+EOF
+LBR=$(run "$RL" learn add --entries "$LE" --feature sso)
+eq "--entries writes each entry of the file, and replaces the one that says replace" \
+   "5|Batch one,Batch two,From the worktree|From the worktree|1" \
+   "$(grep -c '^## ' "$RL/tasks/learnings.md")|$(printf '%s' "$LBR" | jq -r '.written | join(",")')|$(printf '%s' "$LBR" | jq -r '.replaced | join(",")')|$(grep -c 'batch wording' "$RL/tasks/learnings.md")"
+eq "each entry carries its own task, and the feature of the call" "- Observed: task 2 — sso" \
+   "$(grep -A3 '^## Batch one' "$RL/tasks/learnings.md" | grep '^- Observed:')"
+
+# One bad entry refuses the whole call before the first entry is written.
+refused() { run "$RL" learn add --entries "$LE" "$@" >/dev/null 2>&1; printf '%s|%s' $? "$(cksum < "$RL/tasks/learnings.md")"; }
+SUM=$(cksum < "$RL/tasks/learnings.md")
+printf '[{"type": "pattern", "title": "Batch three", "learning": "x", "apply_when": "y"},
+ {"type": "pattern", "title": "Batch one", "learning": "x", "apply_when": "y"}]' > "$LE"
+eq "a recorded title without replace refuses the call, and nothing is written" "3|$SUM" "$(refused)"
+eq "and the refusal names that title" "Batch one" \
+   "$(run "$RL" learn add --entries "$LE" 2>/dev/null | jq -r '.recorded | join(",")')"
+printf '[{"type": "pattern", "title": "No body", "apply_when": "y"}]' > "$LE"
+eq "an entry without a field refuses the call" "2|$SUM" "$(refused)"
+printf '[{"type": "invention", "title": "Odd", "learning": "x", "apply_when": "y"}]' > "$LE"
+eq "and so does a type outside the four" "2|$SUM" "$(refused)"
+printf '[{"type": "pattern", "title": "Twice", "learning": "x", "apply_when": "y"},
+ {"type": "pattern", "title": "Twice", "learning": "z", "apply_when": "y"}]' > "$LE"
+eq "and a title that the file names twice" "2|$SUM" "$(refused)"
+printf '{"type": "pattern", "title": "Alone", "learning": "x", "apply_when": "y"}' > "$LE"
+eq "and a file that is not a list" "2|$SUM" "$(refused)"
+printf '[]' > "$LE"
+eq "and a list with no entry" "2|$SUM" "$(refused)"
+printf '[{"type": "pattern", "title": "Flagged", "learning": "x", "apply_when": "y"}]' > "$LE"
+eq "and a field flag beside --entries, because each entry holds its own fields" "2|$SUM" "$(refused --title "Flagged")"
+rm -f "$LE"
 
 # The file is read whole by the run that plans the next story, and it only ever grew: one
 # repo's had 225 entries and 40,000 words. The index is what picking needs and a third of

@@ -51,7 +51,7 @@ class EvidenceLog:
 
     def learn_written(self):
         for e in self.events:
-            if e.get("cmd") == "learn" and e.get("exit") == 0 and "--title" in e.get("argv", []):
+            if e.get("cmd") == "learn" and e.get("exit") == 0 and {"--title", "--entries"} & set(e.get("argv", [])):
                 return {"at": e.get("at"), "title": _flag_value(e.get("argv", []), "--title"), "source": "clerk learn"}
         return None
 

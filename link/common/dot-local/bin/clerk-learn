@@ -27,9 +27,14 @@ bodies worth reading. `drop` is the other half: nothing could retire an entry th
 gone stale, so a learning written against code since rewritten stayed true-sounding
 forever.
 
+A run writes all its learnings in one call: `--entries` names a JSON list of them. A run
+that landed on the default branch gets one commit for each call, so a call for each
+learning gives the default branch a commit for each learning.
+
 Dispatched to by `clerk` when invoked as `clerk learn`, and runnable on its own.
 """
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -42,7 +47,30 @@ from clerk.procedures.learn import (TYPES, drop, existing_titles, index, matchin
 
 VERBS = ("add", "list", "index", "show", "drop")
 VALUE_FLAGS = ("--type", "--title", "--learning", "--apply-when", "--task", "--feature", "--path",
-               "--match", "--run")
+               "--match", "--run", "--entries")
+
+
+def to_write(args):
+    """The entries of one add: the flags give one, and the file of --entries gives a list."""
+    flags = [n for n, v in (("--type", args.type), ("--title", args.title), ("--learning", args.learning),
+                            ("--apply-when", args.apply_when), ("--task", args.task),
+                            ("--replace", args.replace)) if v]
+    if not args.entries:
+        missing = [n for n in ("--type", "--title", "--learning", "--apply-when") if n not in flags]
+        if missing:
+            die(f"missing {', '.join(missing)} — every field of the block is required, because "
+                f"an entry without one is the entry a later run cannot act on")
+        return [{"type": args.type, "title": args.title, "learning": args.learning,
+                 "apply_when": args.apply_when, "task": args.task, "replace": args.replace}]
+    if flags:
+        die(f"{', '.join(flags)} with --entries — each entry of the file holds its own fields")
+    try:
+        entries = json.loads(Path(args.entries).expanduser().read_text())
+    except (OSError, ValueError) as e:
+        die(f"--entries {args.entries}: {e}")
+    if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
+        die("--entries names a JSON list with one object for each entry")
+    return entries
 
 
 def main(argv):
@@ -59,6 +87,8 @@ def main(argv):
     ap.add_argument("--match", help="for index: the entries naming one of these terms (space- or comma-separated)")
     ap.add_argument("--text", action="store_true", help="for index: one line per entry, not JSON")
     ap.add_argument("--replace", action="store_true", help="rewrite an entry with this title")
+    ap.add_argument("--entries", help="for add: a JSON list of entries, each with type, title, learning, "
+                                      "apply_when, and task and replace when they apply")
     ap.add_argument("titles", nargs="*", help="for show and drop: which entries")
     args = ap.parse_args(rest)
 
@@ -66,6 +96,8 @@ def main(argv):
         print(__doc__.strip())
         print("\nUSAGE\n  clerk learn add --type <t> --title <s> --learning <s> --apply-when <s>"
               "\n                  [--task N[,M]] [--feature <s>] [--replace] [--run <slug>]"
+              "\n  clerk learn add --entries <file.json> [--feature <s>] [--run <slug>]"
+              "\n                               all the learnings of a run, in one commit when it landed"
               "\n  clerk learn list             titles only"
               "\n  clerk learn index            title, type and apply-when: what picking needs"
               "\n      [--match <terms>]         only the entries naming a term: a package, a path, a noun"
@@ -123,14 +155,8 @@ def main(argv):
               "note": "retiring a learning changes what every later run in this repo reads, "
                       "the same as writing one — commit it if the file is tracked"})
 
-    missing = [n for n, v in (("--type", args.type), ("--title", args.title),
-                              ("--learning", args.learning),
-                              ("--apply-when", args.apply_when)) if not v]
-    if missing:
-        die(f"missing {', '.join(missing)} — every field of the block is required, because "
-            f"an entry without one is the entry a later run cannot act on")
-    emit(record(Situation.here(args.run, pick=True), path, args.type, args.title, args.learning,
-                args.apply_when, args.task, args.feature, args.replace))
+    entries = to_write(args)
+    emit(record(Situation.here(args.run, pick=True), path, entries, args.feature))
 
 
 if __name__ == "__main__":

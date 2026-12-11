@@ -16,23 +16,34 @@ Dedup against the learnings file on substance, not wording — `clerk learn inde
 
 **Write what survives the filter, then show what you appended.** Nothing here waits on approval — the filter is the quality bar, and a learning that turns out to be wrong is cheaper to delete later than one that was never recorded.
 
+**Write them all in one call.** Collect every learning that survives into one JSON file, then add them together. A run that landed on the default branch gets one commit for each call, so a call for each learning gives the default branch a commit for each learning.
+
 ```
 clerk learn index         # every entry's title, type and apply-when, to dedup against
-clerk learn add --type convention --title "<short title>" \
-            --learning "<the durable fact, 1–2 sentences>" \
-            --apply-when "<the future situation where this is relevant>" \
-            --task 3 --feature "<feature name>" --run <slug>
+clerk learn add --entries <file.json> --feature "<feature name>" --run <slug>
 ```
 
-`--type` is one of `convention`, `recurring-finding`, `constraint`, `pattern`. Pass `--path` when this run was given its own learnings file; otherwise it writes to the one `facts.learnings_path` names — `tasks/learnings.md`, **which hangs off the repo root and not the worktree you are standing in**; hand-resolving it from here writes a file the next run will never read.
+The file is a list with one object for each learning:
+
+```json
+[
+  {"type": "convention", "title": "<short title>",
+   "learning": "<the durable fact, 1–2 sentences>",
+   "apply_when": "<the future situation where this is relevant>", "task": 3},
+  {"type": "pattern", "title": "<the title of an entry to rewrite>",
+   "learning": "<the new wording>", "apply_when": "<…>", "replace": true}
+]
+```
+
+`type` is one of `convention`, `recurring-finding`, `constraint`, `pattern`. `task` and `replace` are there only when they apply. Every entry is checked before the first one is written, so a refusal leaves the file as it was. For one learning, the flags still work: `--type`, `--title`, `--learning`, `--apply-when`, `--task` and `--replace`. Pass `--path` when this run was given its own learnings file; otherwise it writes to the one `facts.learnings_path` names — `tasks/learnings.md`, **which hangs off the repo root and not the worktree you are standing in**; hand-resolving it from here writes a file the next run will never read.
 
 `--run` names the run that the learning comes from, as the step's `done_by` gives it. A run that landed stands on the default branch, and the default branch names a run only while one run is open. With another run open, a learning with no `--run` belongs to no run: the step does not count it, and a landed run's learning stays uncommitted.
 
-**Dedup is still yours.** It refuses an exact title collision, and that is the whole of what a script can settle; matching on substance is judgment, which is what `--list` is for. `--replace` folds new wording into an entry that already exists.
+**Dedup is still yours.** It refuses an exact title collision, and that is the whole of what a script can settle; matching on substance is judgment, which is what `--list` is for. `replace` folds new wording into an entry that already exists.
 
 A clean run produces no learnings, and that is fine — say so rather than manufacturing one to fill the section, and record it with `clerk step done learn --none`; a `clerk learn` that wrote an entry is the evidence otherwise. The step's `breakdown_signals` lists the three observations above as the run recorded them: the tasks called `high` that were retried or refused by the lint, the `low` ones that were neither, the `fixup` calls that came back ambiguous.
 
-**Committing is a decision; writing is not.** A run that landed on the default branch is the exception: `clerk learn add` commits the entry there itself, as a commit of that one file, and gives the commit in `committed`, because nobody reviews a branch for that run and the next land needs a clean checkout. Otherwise `in_tree` in the output says which regime you are in. When it is true the file is part of the repo's history: offer to commit so teammates inherit it — writing changes what your next run reads, committing changes what everyone's does — and when you leave it uncommitted, say so, because the next run in this repo finds the tree dirty and stops to ask about a file this one left there.
+**Committing is a decision; writing is not.** A run that landed on the default branch is the exception: `clerk learn add` commits what the call wrote there itself, as one commit of that one file, and gives the commit in `committed`, because nobody reviews a branch for that run and the next land needs a clean checkout. Otherwise `in_tree` in the output says which regime you are in. When it is true the file is part of the repo's history: offer to commit so teammates inherit it — writing changes what your next run reads, committing changes what everyone's does — and when you leave it uncommitted, say so, because the next run in this repo finds the tree dirty and stops to ask about a file this one left there.
 
 Reflect comes **last** because it leaves that file modified and uncommitted by design, and a dirty tracked file blocks a rebase.
 

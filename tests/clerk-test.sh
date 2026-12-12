@@ -596,6 +596,17 @@ printf 'ok  \tt/b\t[no tests to run]\n' > "$R7/out.txt"
 run "$R7" receipt --command "go test ./..." --passed --output-file "$R7/out.txt" >/dev/null
 eq "and one where no package ran anything still is" "block" \
    "$(run "$R7" verify | jq -r '.findings[] | select(.check=="unproven-suite") | .severity')"
+
+# A count that ends in zero is a count, not a zero: 1170 holds the text `0 passed`.
+printf 'ok  \tt/a\t0.2s\n Test Files  25 passed (25)\n      Tests  1170 passed (1170)\n' > "$R7/out.txt"
+run "$R7" receipt --command "task test" --passed --output-file "$R7/out.txt" >/dev/null
+eq "a suite of 1170 passed tests is not vacuous" "0" \
+   "$(run "$R7" verify | jq -r '[.findings[] | select(.check=="unproven-suite")] | length')"
+
+printf '      Tests  0 passed (0)\n' > "$R7/out.txt"
+run "$R7" receipt --command "task test" --passed --output-file "$R7/out.txt" >/dev/null
+eq "and a suite of 0 passed tests still is" "block" \
+   "$(run "$R7" verify | jq -r '.findings[] | select(.check=="unproven-suite") | .severity')"
 rm -f "$R7/out.txt"
 receipt_ok "$R7" "go test ./..." >/dev/null
 

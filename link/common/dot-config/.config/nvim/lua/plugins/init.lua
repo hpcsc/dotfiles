@@ -9,7 +9,6 @@ return {
 	} },
 	{ "michaeljsmith/vim-indent-object" },
 	{ "morhetz/gruvbox" },
-	{ "christoomey/vim-tmux-navigator" },
 	{ "junegunn/vim-peekaboo" },
 	{ "mhinz/vim-signify" },
 	{ "osyo-manga/vim-over" },

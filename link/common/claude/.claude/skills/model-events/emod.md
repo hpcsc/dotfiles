@@ -14,12 +14,12 @@ case, ask the user to run `emod update --prerelease`.
 | Model element | Phase | emod construct |
 |---|---|---|
 | System or feature | 8 | `model`, one for each file |
-| Actor who uses a screen | 1–3 | `actor` |
+| Screen where a person acts | 1–3 | `screen`, declared at the top level, and a `shows` block inside each slice that uses it. `shows` names the screen, the views it `reads`, and the `command` it issues |
 | Autonomous component | 6 | `context` |
 | Aggregate (Aggregate pattern) | 7 | `aggregate`, in the `context` of its component |
 | Rule that refuses a command | 4 | an `invariants` entry on the aggregate, a `command -> rejected:` line in the `flow`, and a `rejected(...)` spec |
 | Implementation slice | 8 | `slice`, one for each use case: a command with its events, a view, or an automation with its command. When a row of the Implementation Slices table holds more than one use case, write one `slice` for each, and use the names of that table |
-| Screen action (UI Trigger) | 3, 7 | `trigger` with `actor`, and `reads` for the view that backs the screen |
+| Screen action (UI Trigger) | 3, 7 | `shows` block in a slice, referencing a top-level `screen`, with `reads` for the views that back it, and `command` for the action the person takes |
 | Command and the events it produces | 4 | `command`, `event`, and a `command -> event:` line in the `flow` of one slice |
 | View (Projection) | 4, 7 | `view` with `subscribes`, in a slice of its own |
 | Reactor, Policy, Process Manager | 7 | `automation` with `on`, `reads` (its todo list) and `command`. Add `after = "24h"` for a delay |
@@ -81,7 +81,7 @@ finding. These are the findings an event model meets most often:
 - **Each rule has a rejection spec.** Each invariant needs a `rejected(...)` spec in its own
   scope (`spec/invariant-never-exercised`). Each `command -> rejected:` line needs one in
   the same slice (`flow/rejection-without-spec`).
-- **Each view has a reader.** A `trigger`, an `automation` or a `translation` names it in
+- **Each view has a reader.** A `shows` block, an `automation` or a `translation` names it in
   `reads` (`view/never-read`).
 - **Each automation has a todo list** in `reads` (`automation/missing-todo-list`).
 - **Each command has a pathway and each event has a producer.** A `flow`, an `automation`
@@ -100,6 +100,9 @@ description of a rule.
 ## Syntax
 
 - The first line is `emod = 1`.
+- A `screen` is declared at the top level, before the first `context`. A slice that a
+  person reaches from a screen declares a `shows` block naming that screen, the views it
+  reads, and the command it issues.
 - A block label is quoted: `command "PlaceOrder" { ... }`. A reference is not quoted:
   `reads = OrderSummaryView`, `subscribes = [OrderPlaced, OrderCancelled]`.
 - `flow` is a heredoc, because HCL has no arrow operator.
@@ -120,8 +123,12 @@ model "Order Fulfillment" {
   description = "How the shop takes an order and gets it paid"
 }
 
-actor "Customer" {
-  description = "A person who buys from the shop"
+screen "CheckoutScreen" {
+  description = "The form where the customer enters the address and pays"
+}
+
+screen "OrderConfirmationScreen" {
+  description = "The read-only confirmation after placing an order"
 }
 
 context "OrderBooking" {
@@ -138,16 +145,16 @@ context "OrderBooking" {
     slice "Place Order" {
       description = "A customer orders the items in the cart"
 
-      trigger "Checkout Screen" {
-        description = "The form where the customer enters the address and pays"
-        actor       = Customer
+      shows {
+        screen  = CheckoutScreen
+        command = PlaceOrder
       }
 
       command "PlaceOrder" {
         description = "Ask the shop to take an order for the cart"
 
         fields {
-          orderId         = required(uuid)
+          orderId         = required(string)
           customerId      = required(string)
           shippingAddress = required(string)
           lineCount       = required(int)
@@ -159,7 +166,7 @@ context "OrderBooking" {
         description = "The shop took an order"
 
         fields {
-          orderId         = required(uuid)
+          orderId         = required(string)
           customerId      = required(string)
           shippingAddress = required(string)
           total           = required(decimal)
@@ -191,7 +198,7 @@ context "OrderBooking" {
         subscribes  = [OrderPlaced, PaymentSucceeded, PaymentFailed, OrderCancelled]
 
         fields {
-          orderNumber   = required(uuid)
+          orderNumber   = required(string)
           total         = required(decimal)
           paymentStatus = required(string)
         }
@@ -206,21 +213,22 @@ context "OrderBooking" {
     slice "Cancel Order" {
       description = "A customer cancels an order"
 
-      trigger "Order Confirmation Screen" {
-        actor = Customer
-        reads = OrderSummaryView
+      shows {
+        screen = OrderConfirmationScreen
+        reads  = OrderSummaryView
+        command = CancelOrder
       }
 
       command "CancelOrder" {
         fields {
-          orderId = required(uuid)
+          orderId = required(string)
           reason  = required(string)
         }
       }
 
       event "OrderCancelled" {
         fields {
-          orderId     = required(uuid)
+          orderId     = required(string)
           reason      = required(string)
           cancelledAt = required(timestamp)
         }
@@ -262,7 +270,7 @@ context "Payment" {
 
       command "ProcessPayment" {
         fields {
-          orderId = required(uuid)
+          orderId = required(string)
           amount  = required(decimal)
         }
       }
@@ -270,7 +278,7 @@ context "Payment" {
       event "PaymentSucceeded" {
         fields {
           paymentId = required(string)
-          orderId   = required(uuid)
+          orderId   = required(string)
           amount    = required(decimal)
           paidAt    = required(timestamp)
         }
@@ -278,7 +286,7 @@ context "Payment" {
 
       event "PaymentFailed" {
         fields {
-          orderId  = required(uuid)
+          orderId  = required(string)
           reason   = required(string)
           failedAt = required(timestamp)
         }
@@ -325,7 +333,7 @@ context "Payment" {
         subscribes = [OrderPlaced, PaymentSucceeded, PaymentFailed]
 
         fields {
-          orderId  = required(uuid)
+          orderId  = required(string)
           amount   = required(decimal)
           placedAt = required(timestamp)
         }
@@ -345,7 +353,7 @@ context "Payment" {
 
         fields {
           paymentId = required(string)
-          orderId   = required(uuid)
+          orderId   = required(string)
           amount    = required(decimal)
         }
       }
@@ -374,7 +382,7 @@ context "Payment" {
         event "RefundRecorded" {
           fields {
             paymentId  = required(string)
-            orderId    = required(uuid)
+            orderId    = required(string)
             amount     = required(decimal)
             refundedAt = required(timestamp)
           }

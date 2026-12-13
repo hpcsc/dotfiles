@@ -22,7 +22,7 @@ Before producing any output, read and internalize ALL of the following guideline
 4. `~/.config/ai/guidelines/event-modeling/multiple-producers.md`
 5. `~/.config/ai/guidelines/event-modeling/capabilities-vs-processes.md`
 6. `~/.config/ai/guidelines/event-modeling/message-processing-patterns.md`
-7. `emod.md` in this skill's directory — the emod DSL that the final model is written in, and the rules its checks enforce
+7. `emod.md` in this skill's directory — the emod DSL that the final model is written in, and the rules its checks enforce. The DSL syntax evolves; always verify the current grammar with `emod schema` or the repo's `docs/dsl-reference.md` before writing the model.
 
 Read `~/.config/ai/guidelines/event-modeling/diagram-templates.md` only when `emod` cannot draw the diagram (Phase 8).
 
@@ -423,13 +423,26 @@ Compile the approved process models into three files:
 
 | File | Holds |
 |------|-------|
-| `docs/event-model-[feature-name].emod` | The model in the emod DSL: contexts, aggregates, slices, triggers, commands, events, rules, views, automations, translations and specs |
+| `docs/event-model-[feature-name].emod` | The model in the emod DSL: contexts, aggregates, slices, screens, shows blocks, commands, events, rules, views, automations, translations and specs |
 | `docs/event-model-[feature-name].md` | The document: capabilities, storyboards, processes, field sources, view data lineage, patterns, components and implementation slices |
 | `docs/event-model-[feature-name].svg` | The diagram, drawn from the `.emod` file |
 
 Use the same names in all three files.
 
 ### Output Structure
+
+The `.emod` file is the canonical source for events, commands, views, invariants, flows, and specs. **Do not repeat these in the markdown.** The markdown holds only what emod cannot express — it complements the `.emod`, it does not summarize it. Before writing a section in the markdown, ask: "Is this already declared in the `.emod`?" If yes, skip it.
+
+| In the `.emod` file (do not repeat) | In the `.md` document (write these) |
+|---|---|
+| Events (names, fields, types) | Capabilities (from Phase 2) |
+| Commands (names, fields, rules) | Storyboards with screen descriptions (from Phase 3) |
+| Views (names, subscribes, fields) | Field sources — which screen field provides each command field |
+| Invariants (names, statements) | View data lineage — which event provides each view field |
+| Flows (command→event, command→rejected) | Message processing pattern labels (pattern name + component per transition) |
+| Specs (given/when/then) | Autonomous component rationale |
+| Slices and their ordering | Implementation slice ordering and grouping rationale |
+| | Design decisions and lint accommodations |
 
 ```markdown
 # Event Model: [System/Feature Name]
@@ -439,77 +452,87 @@ Use the same names in all three files.
 
 Model: `event-model-[feature-name].emod`. Diagram: `event-model-[feature-name].svg`.
 
+## Capabilities
+| # | Capability | Description |
+|---|-----------|-------------|
+| 1 | [Name] | [What the system can do] |
+
 ## Actors
 | Actor | Type | Description |
 |-------|------|-------------|
 | [Name] | Human / System / Automation | [Role] |
 
 ## Storyboards
-[Per-actor screen/touchpoint descriptions from Phase 3]
+[Per-actor screen/touchpoint descriptions from Phase 3 — describes what each screen shows and what actions it offers]
 
 ## Business Processes
 
 ### Process 1: [Name]
 
 #### Timeline
-[Chronological event flow with commands, events, views, automations]
+[Chronological event flow — commands → events in order]
 
-#### Events (The Facts)
-| Event | Description | Key Data |
-|-------|-------------|----------|
-| [EventName] | [What happened] | [Important fields] |
+#### Field Sources
+[Per command: where each field comes from — generated, form field on which screen, from auth context, from state]
 
-#### Commands (The Intentions)
-| Command | Actor | Produces Event | Refused When | Required Data |
-|---------|-------|----------------|--------------|---------------|
-| [CommandName] | [Who triggers it] | [Resulting event] | [Rule names] | [Field list with sources] |
-
-#### Views (Read Models)
-| View | Purpose | Backs Screen | Data Lineage |
-|------|---------|-------------|--------------|
-| [ViewName] | [What it shows] | [Screen name] | [Field ← Event.field mappings] |
-
-#### Automations
-| Trigger Event | Reactor | Command | Result Event |
-|---------------|---------|---------|--------------|
-| [Event] | [Reactor name] | [Command] | [Event] |
-
-#### Message Processing Patterns
-| # | From | To | Pattern | Component Name |
-|---|------|----|---------|----------------|
-| 1 | [Source] | [Target] | [Pattern name] | [Implementation component] |
+#### View Data Lineage
+[Per view: which event provides which field — this is the mapping that emod cannot express]
 
 ### Process 2: [Name]
 [Same structure...]
 
-## Autonomous Components
-| Component | Owned Events | Owned Commands | Consumes Events From |
-|-----------|-------------|----------------|---------------------|
-| [Name] | [Events] | [Commands] | [Cross-component dependencies] |
+## Message Processing Patterns
 
-## External Integrations
-| Integration | Direction | Pattern | Events Involved |
-|-------------|-----------|---------|-----------------|
-| [System] | Inbound / Outbound | Translation / Gateway | [Events] |
+[One table listing every transition with its pattern label and implementation component name. Count by pattern type.]
+
+## Autonomous Components
+| Component | Owns | Consumes From |
+|-----------|------|---------------|
+| [Name] | [Aggregate and its events/commands] | [Cross-component event dependencies] |
+
+[Rationale for each boundary — why these groups can evolve independently]
 
 ## Implementation Slices
-[Ordered list of vertical slices for implementation, each delivering end-to-end value]
+[Ordered list with rationale — what each slice delivers, why this order]
 
-| # | Slice | Component | Events | Commands | Views |
-|---|-------|-----------|--------|----------|-------|
-| 1 | [Name] | [Component] | [Events in this slice] | [Commands] | [Views] |
+| # | Slice | Component | Delivers |
+|---|-------|-----------|----------|
+| 1 | [Name] | [Component] | [Key events/views this slice delivers] |
+
+## Design Decisions
+[Lint accommodations, modeling choices, and their rationale]
 ```
 
 ### Write the emod Model
 
-Follow `emod.md` in this skill's directory: map each element, place the slices, and write the specs.
+Map each element of the approved model to an emod construct. A screen is a place where a person reads views and issues commands. A slice that a person reaches from a screen declares a `shows` block naming that screen, the views it reads, and the command it issues.
 
 Save to: `docs/event-model-[feature-name].emod`
 
-Then run the commands in "Check the Model" of `emod.md`:
-- `emod slices arrange` and `emod fmt` rewrite the file. Keep what they write.
-- `emod validate` and `emod lint` must exit 0. Fix each finding in the model.
+Then run the commands in order:
+- `emod slices arrange` — rearranges view slices; backward references in its output are normal, not errors
+- `emod fmt` — reformats; keep what it writes
+- `emod validate` — must exit 0
+- `emod lint` — must exit 0. Fix each finding; common patterns below.
 - If a fix needs a new rule, element or name, ask the user, as in Phase 5. If the user keeps the element, report the finding and the reason in the Final Presentation.
+
+#### Common Lint Findings
+
+**`bed` — a screen issues 3+ distinct commands across the model.** Split the screen into focused sub-screens, each with ≤2 commands. The logical UX surface becomes multiple emod `screen` declarations. Document the split in the markdown's Design Decisions section.
+
+**`left-chair` — a command is referenced by 3+ flows.** Reduce to ≤2 flow entries. The remaining events are still produced — document them in the markdown's process description. If the events represent genuinely separate business decisions, split the command instead.
+
+**`spec/no-rejection-path` — a command has a spec but no rejection spec.** If the command is first on its stream and has no natural invariant, add one that guards against a second invocation on the same stream (e.g. `NoFamilyYet = "A family does not already exist on this stream"`). The `given` of the rejection spec lists an event that precedes the command on that stream.
+
+**`view/never-read` — a view is read by no screen, automation, or translation.** Add `reads` to the `shows` block of the screen that displays it. A read-only screen works: `shows { screen = Overview; reads = [TheView] }` with no `command`.
+
+**`flow/rejection-without-spec` — a `command -> rejected:` line has no spec exercising it.** Add a spec with `then = rejected(<invariant>)`. The `given` sets up the state that makes the invariant fire.
+
+**`spec/outcome-without-spec` — a `command -> event:` line has no spec stating that outcome.** Add a spec with `then = [<Event>]` covering it.
+
+**`screen/never-shown` — a screen is declared but no slice shows it.** Add a `shows` block referencing it, or remove the declaration.
+
+**ID fields in specs.** Declare ID fields as `required(string)`, not `required(uuid)`. The `uuid` type requires full 36-character hex literals in spec payloads, making specs hard to read. The fields are semantically UUIDs — the implementation uses them as such — but typed as `string` in the emod model.
 
 ### Generate the Diagram
 
@@ -526,7 +549,7 @@ If `emod` is not on the PATH, or is older than the HCL grammar (see `emod.md`), 
 3. Draw the diagram by hand as a draw.io file, following the layout guidelines:
    - Swimlanes: UI/Triggers (top), Commands/Views (middle), Events (bottom)
    - Timeline flows left-to-right chronologically
-   - Use correct element styles (orange events, blue commands, green views, white triggers)
+   - Use correct element styles (orange events, blue commands, green views, white screen/shows shapes)
    - Reactors shown as gear icons with purple curved arrows from events
    - External systems shown as gray dashed boxes
 
@@ -577,3 +600,5 @@ Present the complete model to the user with a summary:
 | `emod` is not on the PATH | Write the `.emod` file, tell the user it is not checked, and draw the diagram by hand |
 | `emod validate` reports `invalid version header` on line 1 | The `emod` build is older than the HCL grammar; ask the user to run `emod update --prerelease`, then check again |
 | `emod lint` reports a finding on an element the user approved | Ask the user, as in Phase 5; report each finding the user keeps |
+| `emod diagram` exits with code 2 showing lint warnings | `emod diagram` runs lint internally. Fix all lint findings first — the diagram command will not produce output until lint exits 0. |
+| `emod slices arrange` reports backward references | Normal. These are informational — views and subscribes often reference elements declared later in the file. They do not prevent validation, lint, or diagram generation. |

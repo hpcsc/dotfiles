@@ -101,7 +101,6 @@ function M.on_attach(client, bufnr)
 	map("n", "<leader>fs", telescope("lsp_dynamic_workspace_symbols"), opts("LSP workspace symbols"))
 	map("n", "<leader>ci", telescope("lsp_incoming_calls"), opts("LSP incoming calls"))
 	map("n", "<leader>co", telescope("lsp_outgoing_calls"), opts("LSP outgoing calls"))
-	map("n", "<leader>d", telescope("diagnostics"), opts("LSP diagnostics list"))
 
 	map("n", "<leader>K", vim.lsp.buf.signature_help, opts("LSP signature help"))
 

@@ -59,6 +59,7 @@ return {
 			{ "<leader>fh", lazy_telescope("help_tags"), desc = "Telescope find help tags" },
 			{ "<leader>fc", lazy_telescope("git_bcommits"), desc = "Telescope git commits for buffer" },
 			{ "<leader>fr", lazy_telescope("resume"), desc = "Telescope resume last picker" },
+			{ "<leader>d", lazy_telescope("diagnostics"), desc = "Telescope diagnostics" },
 			{ "<leader>?", lazy_telescope("keymaps"), desc = "Telescope keymaps" },
 		}
 	end,

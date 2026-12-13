@@ -7,23 +7,21 @@
 # Source utility functions
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/_utilities.sh"
+source "$SCRIPT_DIR/_stow-packages.sh"
 set -e
 
 is_ubuntu || exit 0
 
-declare -A packages=(
-  [copyq]="$HOME/.config/copyq"
-  [vscode]="$HOME/.config/Code/User"
-)
-
 function stow_packages() {
-  for package in "${!packages[@]}"; do
-    mkdir -p "${packages[$package]}"
+  local dir package target
+
+  while IFS=$'\t' read -r -u 3 dir package target; do
+    mkdir -p "$target"
     stow -vv \
-      --dir=./link/ubuntu \
-      --target="${packages[$package]}" \
-      --stow $package || echo_red "Failed to stow $package"
-  done
+      --dir="$dir" \
+      --target="$target" \
+      --stow "$package" || echo_red "Failed to stow $package"
+  done 3< <(list_stow_packages ubuntu)
 }
 
 stow_packages

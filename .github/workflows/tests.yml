@@ -74,6 +74,15 @@ jobs:
           "$HOME/.local/bin/mise" install tmux@3.7c
           echo "$("$HOME/.local/bin/mise" where tmux@3.7c)" >> "$GITHUB_PATH"
 
+      # The doctor tests run the stow scripts of the repo.
+      - name: Install stow
+        run: |
+          if [ "${{ runner.os }}" = macOS ]; then
+            brew install stow
+          else
+            sudo apt-get update -q && sudo apt-get install -y -q stow
+          fi
+
       # clerk finds its own subcommands the way git does — an executable named clerk-<name>
       # on PATH. Without the repo's bin directory there, every plugin dispatch fails.
       - name: Put clerk and task on PATH
@@ -97,6 +106,7 @@ jobs:
           ast-grep --version
           go version
           tmux -V
+          stow --version
           task --version
 
       # jq here is whatever the runner ships, which trails the version mise pins. That is

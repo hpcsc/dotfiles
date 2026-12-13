@@ -63,6 +63,11 @@ tasks:
     cmds:
       - ./tests/git-rebase-merge-test.sh
 
+  test:doctor:
+    desc: Run the doctor fixture tests
+    cmds:
+      - ./tests/doctor-test.sh
+
   test:tmux-deliverables:
     desc: Run the tests of the tmux-deliverables TUI
     dir: ./tools/tmux-deliverables
@@ -83,6 +88,7 @@ tasks:
       - task: test:python
       - task: test:guidelines
       - task: test:tmux-custom-keys
+      - task: test:doctor
       - task: test:tmux-deliverables
       - task: gen:skills:check
       - task: gen:agent-models:check

@@ -95,6 +95,12 @@ tasks:
     cmds:
       - bash ./scripts/_status.sh
 
+  doctor:
+    desc: Compare this machine with the repo - links, settings, tools, builds and plugins
+    silent: true
+    cmds:
+      - bash ./scripts/_doctor.sh {{.CLI_ARGS}}
+
   status-quick:
     desc: Quick status summary (one line)
     silent: true

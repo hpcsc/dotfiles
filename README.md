@@ -64,3 +64,24 @@ task common:test          # everything, including the generated-file checks
 ## Setup a new machine
 
 To setup a new machine using this dotfiles repo, follow the instructions in [docs/setup](docs/setup/README.md)
+
+## Check a machine
+
+`task doctor` compares this machine with the repo. It prints each difference and the command that fixes it, and exits with 1 when it finds a difference.
+
+```sh
+task doctor                  # every check
+task doctor -- links mise    # only the checks that you name
+```
+
+| Check | Finds |
+|---|---|
+| `links` | A file in a stow package that has no link, a file in place of a link, a link to a file that the repo no longer has, and a file under `link/` that no stow package holds |
+| `claude-settings` | Shared settings in `scripts/common-claude-settings.json` that are not merged into `~/.claude/settings.json` |
+| `mise` | A tool in the mise config that mise has not installed |
+| `brew` | A Brewfile entry that Homebrew has not installed (macOS only) |
+| `builds` | A tool under `tools/` that has no binary in `~/.local/bin`, or a binary that is older than its source |
+| `plugins` | A tmux plugin in `.tmux.conf` or a Yazi package in `package.toml` that is not installed |
+| `files` | A machine-specific file that the install creates, for example `~/.gitconfig-work`, that is missing or still holds a placeholder |
+
+The stow scripts and the doctor read the packages and their targets from `scripts/_stow-packages.sh`. To add a stow package, add it there.

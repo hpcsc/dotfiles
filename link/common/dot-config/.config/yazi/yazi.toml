@@ -24,10 +24,8 @@ previewers = [
 
 [opener]
 edit = [
-	{ run = 'code %s1', desc = "Edit with Code", block = true, for = "unix" },
-	{ run = '${EDITOR:-vi} %s', desc = "Edit with $EDITOR", block = true, for = "unix" },
-	{ run = 'code %s',    orphan = true, desc = "code",           for = "windows" },
-	{ run = 'code -w %s', block = true,  desc = "code (block)",   for = "windows" },
+	{ run = 'nvim %s', desc = "Edit with Neovim", block = true, for = "unix" },
+	{ run = 'nvim %s', desc = "Edit with Neovim", block = true, for = "windows" },
 ]
 
 [open]

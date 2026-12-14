@@ -1,6 +1,7 @@
 local opt = vim.opt
 
 opt.compatible = false -- turn off vi compatibility
+opt.timeoutlen = 300 -- wait for the rest of a key sequence (leader keys), default 1000
 opt.cursorline = true -- highlight current line
 opt.tabstop = 2 -- number of visual spaces per TAB
 opt.softtabstop = 2 -- number of spaces in tab when editing

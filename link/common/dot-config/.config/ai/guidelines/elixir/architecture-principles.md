@@ -111,6 +111,8 @@ These apply to a boundary from principle 3. A plain module needs no injection.
 - When every clause returns `{:ok, value}` or `{:error, reason}`, write `with` without an `else`. The error goes back to the caller unchanged, and its reason names the step that failed.
 - Add an `else` only to change a value into the caller's terms, for example a `:error` from `Map.fetch/2` into `{:error, :missing_token}`. Each `else` clause matches a shape that only one clause can return.
 - Never write an `else` that must guess which clause failed, or a catch-all such as `_ -> {:error, :failed}`. It removes the reason. When two clauses return the same bare shape, change it in a private function that the clause calls, so the reason exists before `with` sees it.
+- Use the existing reason when a step returns a closed set of reasons that the module owns, such as `:not_configured` or `:unknown_provider`.
+- When a step returns an open or borrowed reason from another library or subsystem, normalize it before `with` into a step-specific shape, such as `{:error, {:register_person, reason}}`. Do this in a private function or a small reusable helper. Keep the original reason for logs and debugging; do not replace it with a generic `:failed`.
 
 ```elixir
 # ✅ Good — each step returns its own tagged error, and with passes it through

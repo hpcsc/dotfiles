@@ -72,6 +72,18 @@ map("n", "<leader>cp", function()
 end, opts("Copy file path", { silent = true }))
 map("n", "<M-n>", "]b", opts("Next buffer", { remap = true, silent = true }))
 map("n", "<M-p>", "[b", opts("Previous buffer", { remap = true, silent = true }))
+map("n", "<leader>bo", function()
+	local visible = {}
+	for _, win in ipairs(vim.api.nvim_list_wins()) do
+		visible[vim.api.nvim_win_get_buf(win)] = true
+	end
+
+	for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+		if vim.bo[buf].buflisted and not visible[buf] then
+			pcall(vim.api.nvim_buf_delete, buf, {})
+		end
+	end
+end, opts("Close buffers not visible in any split", { silent = true }))
 
 -- insert newline in normal mode
 map("n", "<leader><space>", "o<Esc>", opts("Blank line below", { silent = true }))

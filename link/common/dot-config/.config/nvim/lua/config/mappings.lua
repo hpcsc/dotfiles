@@ -117,6 +117,20 @@ map("n", "<leader>xq", function()
 	end
 end, opts("Toggle quickfix window", { silent = true }))
 
+-- navigate to atom source/definition in codebase and deps
+local function goto_atom(scope)
+	package.loaded["config.elixir_atom"] = nil
+	require("config.elixir_atom").goto({ scope = scope })
+end
+
+map("n", "<leader>gd", function()
+	goto_atom("smart")
+end, opts("Go to atom definition in codebase/deps", { silent = true }))
+
+map("n", "<leader>gD", function()
+	goto_atom("wide")
+end, opts("Go to atom definition (wide)", { silent = true }))
+
 -- Insert mode mappings
 map("i", "jk", "<Esc>", opts("Escape"))
 

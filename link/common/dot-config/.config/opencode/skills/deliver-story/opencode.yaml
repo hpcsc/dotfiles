@@ -1,0 +1,4 @@
+# The opencode deliver-story driver points workmux at opencode, whose global config
+# otherwise pins `agent: claude`. `--config` merges over the global config, so this file
+# only overrides the one field that differs.
+agent: opencode

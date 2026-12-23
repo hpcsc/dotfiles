@@ -1,0 +1,1 @@
+- **The agent command.** The driver launches opencode runs, not Claude sessions; the branch, worktree and window mechanics are identical, but the launch command and the auto/permission mode flags follow opencode.

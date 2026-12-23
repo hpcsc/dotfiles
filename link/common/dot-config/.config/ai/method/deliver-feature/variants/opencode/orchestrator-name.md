@@ -1,0 +1,1 @@
+`--orchestrator` takes the name of this session. Run `mesh_peers` to list the opencode sessions and take your own name.

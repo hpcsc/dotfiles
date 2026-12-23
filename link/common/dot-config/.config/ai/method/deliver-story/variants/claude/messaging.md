@@ -1,0 +1,1 @@
+Each deliverable sends this session a message when its work affects another deliverable, when it needs a decision, and when it finishes. The build step of `implement` lists the cases, in *When the run is one deliverable of a story*. A message arrives as a turn that starts with `<cross-session-message from="…">`. To answer, send `SendMessage` to its `from` attribute.

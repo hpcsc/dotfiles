@@ -1,0 +1,1 @@
+This session must run in auto mode, as the runs do, because a permission prompt here waits for a person. If this session is not in auto mode, ask the user to change it before they leave.

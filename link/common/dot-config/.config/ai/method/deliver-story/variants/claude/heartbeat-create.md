@@ -1,0 +1,1 @@
+Create a recurring job with `CronCreate`, about every 30 minutes and not on the hour or the half hour, for example `17,47 * * * *`. Its prompt is `/deliver-story --unattended <absolute plan path>`. A recurring job fires again without a new call, so a turn that the usage limit stops does not end the run. The job expires after 7 days.

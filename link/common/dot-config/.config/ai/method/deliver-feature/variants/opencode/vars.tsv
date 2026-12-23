@@ -1,0 +1,2 @@
+driver	$HOME/.config/opencode/skills/deliver-story/deliver.sh
+heartbeat_delete	automation.delete

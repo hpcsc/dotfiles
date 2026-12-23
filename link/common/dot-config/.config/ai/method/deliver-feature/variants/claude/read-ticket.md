@@ -1,0 +1,1 @@
+load the Linear tools with one `ToolSearch` call, `+linear issue`, and read the ticket.

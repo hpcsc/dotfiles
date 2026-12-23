@@ -1,0 +1,1 @@
+The heartbeat (below) runs this same command again every 30 minutes. When `CronList` already shows the heartbeat job for this feature, the run is a heartbeat: go to *During the run*.

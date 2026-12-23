@@ -1,0 +1,1 @@
+find the Linear MCP tools among this session's tools (the `mcp` toolset, or a `linear` MCP server tool), and read the ticket.

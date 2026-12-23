@@ -50,6 +50,12 @@ agents/run-verifier claude   $ROOT/link/common/claude/.claude/agents/run-verifie
 agents/run-verifier opencode $ROOT/link/common/dot-config/.config/opencode/agents/run-verifier.md
 agents/decompose-to-deliverables claude   $ROOT/link/common/claude/.claude/agents/decompose-to-deliverables.md
 agents/decompose-to-deliverables opencode $ROOT/link/common/dot-config/.config/opencode/agents/decompose-to-deliverables.md
+deliver-story claude   $ROOT/link/common/claude/.claude/skills/deliver-story/SKILL.md
+deliver-story opencode $ROOT/link/common/dot-config/.config/opencode/skills/deliver-story/SKILL.md
+deliver-feature claude   $ROOT/link/common/claude/.claude/skills/deliver-feature/SKILL.md
+deliver-feature opencode $ROOT/link/common/dot-config/.config/opencode/skills/deliver-feature/SKILL.md
+decompose-to-deliverables claude   $ROOT/link/common/claude/.claude/skills/decompose-to-deliverables/SKILL.md
+decompose-to-deliverables opencode $ROOT/link/common/dot-config/.config/opencode/skills/decompose-to-deliverables/SKILL.md
 "
 
 fail=0

@@ -29,6 +29,9 @@ lives in `clerk`, a shell tool both harnesses call.
         ├── decompose-to-tasks/{body.md,variants/*/frontmatter.md}
         ├── commit/
         └── run-verifier/
+    ├── deliver-story/           the orchestrator for one story: plan, gate, waves
+    ├── deliver-feature/         the orchestrator for many stories in dependency order
+    └── decompose-to-deliverables/  planning-only wrapper over the agent
 ```
 
 Edit `body.md`, a step or a variant, then run `task common:gen` — **not `common:gen:skills`

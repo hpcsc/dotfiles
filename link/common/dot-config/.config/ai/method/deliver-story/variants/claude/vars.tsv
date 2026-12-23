@@ -1,0 +1,4 @@
+driver	$HOME/.claude/skills/deliver-story/deliver.sh
+session_word	Claude session
+send_message	SendMessage
+heartbeat_delete	CronDelete

@@ -1,0 +1,1 @@
+With `--unattended`, the driver launches every ready deliverable, also one with `blast_radius: high`, and `--gears` has no effect. It adds `--no-gears` to each launch prompt, because a pause waits for a reader. It starts each agent with `unattended.yaml`, beside the driver, which starts Claude Code in auto mode.

@@ -1,0 +1,1 @@
+4. Send one `notify-send` desktop notification: how many stories landed, how many wait for the user, and the paths of the `decisions.md` files.

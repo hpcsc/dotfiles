@@ -1,0 +1,1 @@
+This session must run in auto mode, as the deliverables do. A message from a session in another permission mode waits for a person to approve it. If this session is not in auto mode, ask the user to change it before they leave.

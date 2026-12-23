@@ -1,0 +1,1 @@
+Pass `--orchestrator` with the name of this session on every run. Run `mesh_peers` to list the opencode sessions and take your own name.

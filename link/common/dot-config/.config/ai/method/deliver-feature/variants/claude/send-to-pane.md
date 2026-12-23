@@ -1,0 +1,1 @@
+Use `tmux send-keys -t <pane> -l '<text>'`, then `tmux send-keys -t <pane> Enter`. Each session in the main checkout has the same name, so `SendMessage` cannot find a run there by its name. The pane option finds each run.

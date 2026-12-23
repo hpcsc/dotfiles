@@ -1,0 +1,1 @@
+When the session has no Linear tools, stop. Say that this repo does not register a Linear MCP server, and ask for story files in place of the tickets.

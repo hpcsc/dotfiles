@@ -1,0 +1,1 @@
+The first line of `ListAgents` gives it: "This session is `<name>`".

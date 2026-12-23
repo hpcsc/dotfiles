@@ -1,0 +1,1 @@
+Use `tmux send-keys -t <pane> -l '<text>'`, then `tmux send-keys -t <pane> Enter`. Sessions in the main checkout can share a view, so `mesh_send` cannot target a run there by a stable session id. The pane option finds each run.

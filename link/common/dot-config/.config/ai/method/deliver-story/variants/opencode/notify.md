@@ -1,0 +1,1 @@
+4. Send one `notify-send` desktop notification: how many deliverables are finished, and how many wait for the user.

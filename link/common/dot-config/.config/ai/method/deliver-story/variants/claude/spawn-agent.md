@@ -1,0 +1,1 @@
+Spawn the `decompose-to-deliverables` agent, passing the story **as data**.

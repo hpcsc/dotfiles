@@ -1,0 +1,1 @@
+This session must approve its own permissions, as the runs do, because a permission prompt here waits for a person. When you will not be watching, run this session with permissions auto-approved (`opencode run --auto`) before the user leaves.

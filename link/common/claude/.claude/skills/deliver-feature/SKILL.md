@@ -162,7 +162,7 @@ When the agents finish, run `clerk feature` again. Each story that you planned m
 First mark the tmux pane of this session as the orchestrator of each plan in `approve`, so `tmux-deliverables` shows this window on each story while it waits for the approval:
 
 ```
-bash "$HOME/.claude/skills/deliver-story/deliver.sh" <plan.yaml> --mark
+bash "$HOME/.config/ai/method/deliver-story/deliver.sh" <plan.yaml> --mark
 ```
 
 For each story in `approve`, present the plan as the `/deliver-story` gate does: the deliverables, their waves, the base of each, the branch names, the certainty and blast radius of each, and the path to its planned design. Then add what only this layer can see:
@@ -192,8 +192,8 @@ For a rejected plan, take the feedback into the plan, or start `decompose-to-del
 Run `clerk feature next` again, because the approvals change `start`. For each entry in `start`:
 
 ```
-bash "$HOME/.claude/skills/deliver-story/deliver.sh" <plan> --only <deliverable ids, comma-separated> [--delivery <mode>] --dry-run
-bash "$HOME/.claude/skills/deliver-story/deliver.sh" <plan> --only <deliverable ids, comma-separated> [--delivery <mode>] --orchestrator <your name> [--gears]
+bash "$HOME/.config/ai/method/deliver-story/deliver.sh" <plan> --only <deliverable ids, comma-separated> [--delivery <mode>] --dry-run
+bash "$HOME/.config/ai/method/deliver-story/deliver.sh" <plan> --only <deliverable ids, comma-separated> [--delivery <mode>] --orchestrator <your name> [--gears]
 ```
 
 `--orchestrator` takes the name of this session, from the first line of `ListAgents`.
@@ -224,7 +224,7 @@ When a deliverable lands, in trunk mode, it is on the local default branch:
 
 1. Run `clerk story landed <plan.yaml> <deliverable id> --no-fetch`, and act on its `affected` list as *Changes across stories* says.
 2. Check the land. When the runs build in the main checkout, check it there. When they build in worktrees, other runs can land in the main checkout during the check. So check it in a worktree at the commit of the land, `git worktree add --detach <folder> <after>`, where `<after>` is the commit after `..` in the `range` of `clerk story landed`. Remove that worktree after the check.
-3. When the verdict of the check passes, close the window of the run with `$HOME/.claude/skills/deliver-story/deliver.sh <plan> --close --only <deliverable id>`, as *Trunk delivery* of `/deliver-story` says. When it fails, keep the window open.
+3. When the verdict of the check passes, close the window of the run with `$HOME/.config/ai/method/deliver-story/deliver.sh <plan> --close --only <deliverable id>`, as *Trunk delivery* of `/deliver-story` says. When it fails, keep the window open.
 4. Say how many commits the local default branch has that `origin` does not. Do not push.
 5. Run `clerk feature next --limit <n>` again, with 1 when the runs build in the main checkout, and start what `start` gives (Step 4). A story whose last deliverable landed makes its dependents `ready`. When `start` is empty, plan what `plan` gives (Step 2) and run the gate (Step 3), in this session. No new run of this skill is necessary, because no person merges anything.
 

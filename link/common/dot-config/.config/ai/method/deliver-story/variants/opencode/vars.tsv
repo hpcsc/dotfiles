@@ -1,4 +1,4 @@
-driver	$HOME/.config/opencode/skills/deliver-story/deliver.sh
+driver	$HOME/.config/ai/method/deliver-story/deliver.sh
 session_word	opencode session
 send_message	mesh_send
 heartbeat_delete	automation.delete

@@ -1,7 +1,0 @@
-# deliver.sh --unattended adds this to the workmux config for each launch. It is not in
-# the global config, because every other workmux launch has a person to answer a prompt.
-# It also names opencode as the agent, because the opencode driver's global config pins
-# `agent: claude` and only one --config is merged per invocation.
-agent: opencode
-agents:
-  opencode: "opencode run --auto"

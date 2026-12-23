@@ -7,7 +7,12 @@
 # tests/deliver-story-test.sh
 set -uo pipefail
 
-DRIVER="$(cd "$(dirname "$0")/.." && pwd)/link/common/claude/.claude/skills/deliver-story/deliver.sh"
+# The driver detects the harness from AI_AGENT/OPENCODE and defaults to claude. Unset
+# them here so the suite tests the claude path deterministically, not the session that
+# happens to run it.
+unset AI_AGENT OPENCODE 2>/dev/null || true
+
+DRIVER="$(cd "$(dirname "$0")/.." && pwd)/link/common/dot-config/.config/ai/method/deliver-story/deliver.sh"
 PASS=0
 FAIL=0
 ok()  { PASS=$((PASS + 1)); printf '  ok   %s\n' "$1"; }

@@ -1,2 +1,2 @@
-driver	$HOME/.claude/skills/deliver-story/deliver.sh
+driver	$HOME/.config/ai/method/deliver-story/deliver.sh
 heartbeat_delete	CronDelete

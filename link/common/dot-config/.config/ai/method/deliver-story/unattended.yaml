@@ -1,0 +1,5 @@
+# The deliver-story driver passes this to `workmux add` with `--config` when a run is
+# unattended. It no longer names an agent here: the driver detects the harness
+# (AI_AGENT/OPENCODE) and passes `workmux add --agent <name>` itself. workmux's `agents:`
+# map is global-only, so a per-run --config cannot carry the auto-mode flag — the driver
+# inlines that flag into the agent command on the in-place path instead.

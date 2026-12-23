@@ -111,12 +111,22 @@ while [ $# -gt 0 ]; do
 done
 
 UNATTENDED_CONFIG="$(cd "$(dirname "$0")" && pwd)/unattended.yaml"
-AGENT_CONFIG="$(cd "$(dirname "$0")" && pwd)/opencode.yaml"
 if [ "$UNATTENDED" -eq 1 ]; then
   # A held deliverable waits for a person to run it, and an unattended run has none.
   GEARS=0
   [ -f "$UNATTENDED_CONFIG" ] || die "--unattended needs $UNATTENDED_CONFIG"
 fi
+
+# Which harness is running this driver decides the agent command and its auto-mode flag.
+# opencode exports these markers; claude exports neither, so claude is the default.
+case "${AI_AGENT:-}:${OPENCODE:-}" in
+  opencode:*|*:1|opencode:1) HARNESS=opencode ;;
+  *)                          HARNESS=claude ;;
+esac
+case "$HARNESS" in
+  opencode) AGENT_NAME=opencode; AGENT_CMD="opencode run";  AGENT_CMD_AUTO="opencode run --auto" ;;
+  *)        AGENT_NAME=claude;   AGENT_CMD="claude";        AGENT_CMD_AUTO="claude --permission-mode auto" ;;
+esac
 
 case "$WAVE_SIZE" in
   ''|*[!0-9]*) [ -z "$WAVE_SIZE" ] || die "--wave-size takes a number, got '$WAVE_SIZE'" ;;
@@ -580,10 +590,10 @@ while IFS='|' read -r id branch base wave deps tasks status certainty blast; do
       fi
     fi
     flags="--in-place --integrate"
-    agent="opencode run"
+    agent="$AGENT_CMD"
     if [ "$UNATTENDED" -eq 1 ]; then
       flags="$flags --no-gears"
-      agent=$(yq -r '.agents.opencode' "$UNATTENDED_CONFIG")
+      agent="$AGENT_CMD_AUTO"
     fi
     prompt="/implement $tasks_abs $flags (adopt this task file; land it on $DEFAULT when it is done${ORCHESTRATOR:+; orchestrator: $ORCHESTRATOR})"
     window_command="$agent $(printf '%q' "$prompt")"
@@ -655,12 +665,10 @@ while IFS='|' read -r id branch base wave deps tasks status certainty blast; do
   if [ -n "$resume" ]; then
     set -- open "$(basename -- "$resume")" --prompt "$prompt"
   else
-    set -- add "$branch" --name "$handle" --base "$bc" --mode "$MODE" --background --prompt "$prompt"
+    set -- add "$branch" --name "$handle" --base "$bc" --mode "$MODE" --background --agent "$AGENT_NAME" --prompt "$prompt"
   fi
   if [ "$UNATTENDED" -eq 1 ]; then
     set -- "$@" --config "$UNATTENDED_CONFIG"
-  else
-    set -- "$@" --config "$AGENT_CONFIG"
   fi
 
   if [ "$DRY" -eq 1 ]; then

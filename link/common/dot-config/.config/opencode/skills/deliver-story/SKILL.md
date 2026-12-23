@@ -47,7 +47,7 @@ Two derivations worth knowing, because both have already been wrong in practice:
 As soon as the plan exists, mark the tmux pane of this session as its orchestrator: on adopt, and after the decompose step below, before the gate.
 
 ```
-bash "$HOME/.config/opencode/skills/deliver-story/deliver.sh" tasks/<slug>/plan.yaml --mark
+bash "$HOME/.config/ai/method/deliver-story/deliver.sh" tasks/<slug>/plan.yaml --mark
 ```
 
 The mark is the pane option `@orchestrates`, which holds the plan path. `tmux-deliverables` reads it to show this window on the story, and counts the window as one that needs a person while it waits, for example at the gate. Each run of the driver marks the pane too. While the pane orchestrates this one plan, its window takes the name `<prefix>-orchestrator`, with the prefix of the handles (Phase 2), beside the windows of the deliverables; when it orchestrates more than one, the window gets its automatic name back. A window in a worktree keeps its name, because workmux finds it by that name. Outside tmux the mark does nothing.
@@ -58,7 +58,7 @@ To build a single `ready` deliverable yourself, in front of you, rather than fir
 
 ```
 clerk story --table                                  # pick a `ready` one
-bash "$HOME/.config/opencode/skills/deliver-story/deliver.sh" tasks/<slug>/plan.yaml --only <id> --dry-run
+bash "$HOME/.config/ai/method/deliver-story/deliver.sh" tasks/<slug>/plan.yaml --only <id> --dry-run
 ```
 
 The dry run prints the worktree name, the resolved base commit and the absolute task-file path. Create the worktree from that, then in the new session:
@@ -112,9 +112,9 @@ Mark this pane first, with the `--mark` line above, so the window shows as the o
 
 Resolve the driver's path from `$HOME` (never hardcode a home dir) and run it in the repo:
 ```
-echo "$HOME/.config/opencode/skills/deliver-story/deliver.sh"     # -> use this absolute path
-bash "$HOME/.config/opencode/skills/deliver-story/deliver.sh" tasks/<story-slug>/plan.yaml --dry-run   # preview the workmux commands first
-bash "$HOME/.config/opencode/skills/deliver-story/deliver.sh" tasks/<story-slug>/plan.yaml --orchestrator <your name>   # fire every ready deliverable
+echo "$HOME/.config/ai/method/deliver-story/deliver.sh"     # -> use this absolute path
+bash "$HOME/.config/ai/method/deliver-story/deliver.sh" tasks/<story-slug>/plan.yaml --dry-run   # preview the workmux commands first
+bash "$HOME/.config/ai/method/deliver-story/deliver.sh" tasks/<story-slug>/plan.yaml --orchestrator <your name>   # fire every ready deliverable
 ```
 
 Pass `--delivery` when the request gave it. Pass `--orchestrator` with the name of this session on every run.
@@ -328,7 +328,7 @@ echo "TIMEOUT commits=${commits:-0} state=${state:-?}"
 3. When the check passes, close the window of the run. The opencode session of the run stops with its window.
 
    ```
-   bash "$HOME/.config/opencode/skills/deliver-story/deliver.sh" tasks/<slug>/plan.yaml --close --only <deliverable id>
+   bash "$HOME/.config/ai/method/deliver-story/deliver.sh" tasks/<slug>/plan.yaml --close --only <deliverable id>
    ```
 
    The driver closes a window only when its agent is done. When it reports `keep`, run the command again later. When the check fails, keep the window open, so that a person can read the run.
@@ -365,7 +365,7 @@ Create the recurring heartbeat with the `automation.create` tool: a `cron` trigg
 5. **The first launch.** Run the driver:
 
    ```
-   bash "$HOME/.config/opencode/skills/deliver-story/deliver.sh" tasks/<slug>/plan.yaml --unattended --orchestrator <your name>
+   bash "$HOME/.config/ai/method/deliver-story/deliver.sh" tasks/<slug>/plan.yaml --unattended --orchestrator <your name>
    ```
 
 With `--unattended`, the driver launches every ready deliverable, also one with `blast_radius: high`, and `--gears` has no effect. It adds `--no-gears` to each launch prompt, because a pause waits for a reader. It starts each agent with `unattended.yaml`, beside the driver, which starts opencode in auto mode.

@@ -335,7 +335,7 @@ echo "TIMEOUT commits=${commits:-0} state=${state:-?}"
 
 **Unattended.** `--unattended` works in trunk mode.
 
-The driver starts each agent with the command in `unattended.yaml`, in auto mode. At the heartbeat, read the state of an agent from the pane option `@workmux_pane_status` (🤖 working, 💬 waiting, ✅ done) of the pane that `@deliverable` names, not from `workmux status`. Send `Continue the run: call clerk step.` to the pane with `tmux send-keys -t <pane> -l '<text>'` and then `tmux send-keys -t <pane> Enter`. Sessions in the main checkout can share a view, so `mesh_send` cannot target a run there by a stable session id — the pane option finds each run.
+The driver starts each agent in auto mode (a generated workmux config carries the auto-mode flag on the launched command). At the heartbeat, read the state of an agent from the pane option `@workmux_pane_status` (🤖 working, 💬 waiting, ✅ done) of the pane that `@deliverable` names, not from `workmux status`. Send `Continue the run: call clerk step.` to the pane with `tmux send-keys -t <pane> -l '<text>'` and then `tmux send-keys -t <pane> Enter`. Sessions in the main checkout can share a view, so `mesh_send` cannot target a run there by a stable session id — the pane option finds each run.
 
 ---
 
@@ -368,7 +368,7 @@ Create the recurring heartbeat with the `automation.create` tool: a `cron` trigg
    bash "$HOME/.config/ai/method/deliver-story/deliver.sh" tasks/<slug>/plan.yaml --unattended --orchestrator <your name>
    ```
 
-With `--unattended`, the driver launches every ready deliverable, also one with `blast_radius: high`, and `--gears` has no effect. It adds `--no-gears` to each launch prompt, because a pause waits for a reader. It starts each agent with `unattended.yaml`, beside the driver, which starts opencode in auto mode.
+With `--unattended`, the driver launches every ready deliverable, also one with `blast_radius: high`, and `--gears` has no effect. It adds `--no-gears` to each launch prompt, because a pause waits for a reader. It starts each agent in auto mode, so that no permission prompt stops a run that nobody is watching.
 
 ### During the run
 

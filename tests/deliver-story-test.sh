@@ -210,8 +210,8 @@ eq "--unattended launches it, with or without --gears" "1 1" \
    "$(pass --unattended | grep -c '^deliver-story: launch: risky') $(pass --unattended --gears | grep -c '^deliver-story: launch: risky')"
 eq "--unattended turns off the gears pause of implement in the launch prompt" 1 \
    "$(pass --unattended | grep -e 'add age-8-risky' | grep -c -F -- '--no-integrate\ --no-gears\ ')"
-eq "and starts the agent with the unattended workmux config" 1 \
-   "$(pass --unattended | grep -e 'add age-8-risky' | grep -c -e '--config [^ ]*/deliver-story/unattended.yaml$')"
+eq "and starts the agent with the generated unattended config" 1 \
+   "$(pass --unattended | grep -e 'add age-8-risky' | grep -c -e '--config [^ ]*/deliver-story/unattended-auto.yaml$')"
 eq "without --unattended, the launch ends with the prompt" 1 "$(pass | grep -e 'add age-8-risky' | grep -c -F 'for\ review\)')"
 
 printf '\ndeliver-story driver — trunk delivery in a repo that sets in_place\n'

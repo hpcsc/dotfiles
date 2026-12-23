@@ -110,11 +110,9 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-UNATTENDED_CONFIG="$(cd "$(dirname "$0")" && pwd)/unattended.yaml"
 if [ "$UNATTENDED" -eq 1 ]; then
   # A held deliverable waits for a person to run it, and an unattended run has none.
   GEARS=0
-  [ -f "$UNATTENDED_CONFIG" ] || die "--unattended needs $UNATTENDED_CONFIG"
 fi
 
 # Which harness is running this driver decides the agent command and its auto-mode flag.
@@ -124,9 +122,31 @@ case "${AI_AGENT:-}:${OPENCODE:-}" in
   *)                          HARNESS=claude ;;
 esac
 case "$HARNESS" in
-  opencode) AGENT_NAME=opencode; AGENT_CMD="opencode run";  AGENT_CMD_AUTO="opencode run --auto" ;;
-  *)        AGENT_NAME=claude;   AGENT_CMD="claude";        AGENT_CMD_AUTO="claude --permission-mode auto" ;;
+  opencode) AGENT_NAME=opencode; AGENT_BIN=opencode; AGENT_CMD="opencode";        AGENT_CMD_AUTO="opencode --auto";         AGENT_AUTO_ARGS="--auto" ;;
+  *)        AGENT_NAME=claude;   AGENT_BIN=claude;   AGENT_CMD="claude";          AGENT_CMD_AUTO="claude --permission-mode auto"; AGENT_AUTO_ARGS="--permission-mode auto" ;;
 esac
+# The worktree-path launch hands the agent to workmux as a name (`--agent`), and workmux
+# resolves a built-in name to its executable with no flags. An unattended run needs the
+# auto-mode flag on the command, so the driver generates a per-run config whose `panes`
+# command is the binary plus that flag — the one workmux mechanism that carries inline flags
+# through to the launched process. Resolve the absolute binary when this harness is present;
+# fall back to the bare name otherwise, so a dry run does not demand the other harness.
+AGENT_BIN_ABS="$(command -v "$AGENT_BIN" 2>/dev/null || true)"
+[ -n "$AGENT_BIN_ABS" ] || AGENT_BIN_ABS="$AGENT_BIN"
+
+# An unattended run launches each worktree agent with the auto-mode flag on its command.
+# workmux resolves a `--agent` name to a bare executable, and its `agents:` map is
+# global-only, so neither carries a flag. A `panes:` override in a config is the one
+# mechanism that carries the command and its flags through verbatim to the launched
+# process. Generate that config per run into the driver's own directory.
+if [ "$UNATTENDED" -eq 1 ]; then
+  AUTO_CONFIG="$(cd "$(dirname "$0")" && pwd)/unattended-auto.yaml"
+  {
+    printf 'panes:\n'
+    printf '  - command: %s %s\n' "$AGENT_BIN_ABS" "$AGENT_AUTO_ARGS"
+    printf '    focus: true\n'
+  } > "$AUTO_CONFIG"
+fi
 
 case "$WAVE_SIZE" in
   ''|*[!0-9]*) [ -z "$WAVE_SIZE" ] || die "--wave-size takes a number, got '$WAVE_SIZE'" ;;
@@ -668,7 +688,7 @@ while IFS='|' read -r id branch base wave deps tasks status certainty blast; do
     set -- add "$branch" --name "$handle" --base "$bc" --mode "$MODE" --background --agent "$AGENT_NAME" --prompt "$prompt"
   fi
   if [ "$UNATTENDED" -eq 1 ]; then
-    set -- "$@" --config "$UNATTENDED_CONFIG"
+    set -- "$@" --config "$AUTO_CONFIG"
   fi
 
   if [ "$DRY" -eq 1 ]; then

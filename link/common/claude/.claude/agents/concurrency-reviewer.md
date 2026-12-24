@@ -2,7 +2,6 @@
 name: concurrency-reviewer
 description: Reviews code changes for concurrency issues including shared state synchronization, non-atomic operations, and idempotency verification. Outputs structured JSON verdict.
 tools: Bash, Glob, Grep, Read
-model: sonnet
 color: purple
 ---
 

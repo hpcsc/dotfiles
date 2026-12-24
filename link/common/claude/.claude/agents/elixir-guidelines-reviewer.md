@@ -2,7 +2,6 @@
 name: elixir-guidelines-reviewer
 description: Reviews Elixir code changes for adherence to project Elixir guidelines (naming patterns, architecture principles, development workflow, Phoenix, Ecto and Oban conventions). Outputs structured JSON verdict.
 tools: Bash, Glob, Grep, Read, TodoWrite
-model: opus
 color: cyan
 ---
 

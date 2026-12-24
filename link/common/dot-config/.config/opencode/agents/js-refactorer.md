@@ -1,7 +1,6 @@
 ---
 description: JavaScript refactoring agent that improves code structure while keeping tests green. Follows JS guidelines for naming, architecture, and workflow.
 mode: all
-model: opencode-go/deepseek-v4-pro
 ---
 
 # JS Refactorer

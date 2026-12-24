@@ -1,7 +1,6 @@
 ---
 description: Go implementation agent that writes tests first, then production code. Follows project Go guidelines for naming, architecture, testing, and workflow.
 mode: all
-model: opencode-go/deepseek-v4-pro
 ---
 
 # Go Implementer

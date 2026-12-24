@@ -1,7 +1,6 @@
 ---
 description: Reviews code changes for concurrency issues including shared state synchronization, non-atomic operations, and idempotency verification. Outputs structured JSON verdict.
 mode: subagent
-model: opencode-go/deepseek-v4-pro
 ---
 
 # Concurrency Reviewer

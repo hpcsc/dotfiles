@@ -2,7 +2,6 @@
 name: js-concurrency-reviewer
 description: Reviews JavaScript code changes for concurrency issues including async/await, promise handling, shared state synchronization, and idempotency verification. Outputs structured JSON verdict.
 tools: Bash, Glob, Grep, Read
-model: sonnet
 color: purple
 ---
 

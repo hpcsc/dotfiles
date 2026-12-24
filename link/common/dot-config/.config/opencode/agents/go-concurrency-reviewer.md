@@ -1,7 +1,6 @@
 ---
 description: Reviews Go code changes for concurrency issues using project Go concurrency guidelines. Outputs structured JSON verdict.
 mode: subagent
-model: opencode-go/deepseek-v4-pro
 ---
 
 # Concurrency Go Reviewer

@@ -2,7 +2,6 @@
 name: elixir-performance-reviewer
 description: Reviews Elixir code changes for performance issues using project Elixir performance guidelines. Outputs structured JSON verdict.
 tools: Bash, Glob, Grep, Read
-model: sonnet
 color: purple
 ---
 

@@ -2,7 +2,6 @@
 name: js-performance-reviewer
 description: Reviews JavaScript code changes for performance issues including DOM thrashing, closure leaks, large allocations, and inefficient event handling. Outputs structured JSON verdict.
 tools: Bash, Glob, Grep, Read
-model: sonnet
 color: purple
 ---
 

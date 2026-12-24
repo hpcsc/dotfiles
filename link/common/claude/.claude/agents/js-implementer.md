@@ -2,7 +2,6 @@
 name: js-implementer
 description: JavaScript implementation agent that writes tests first, then production code. Follows JS guidelines for naming, architecture, testing, and workflow.
 tools: Bash, Glob, Grep, Read, Edit, Write, TodoWrite
-model: opus
 color: green
 ---
 

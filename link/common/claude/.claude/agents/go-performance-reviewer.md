@@ -2,7 +2,6 @@
 name: go-performance-reviewer
 description: Reviews Go code changes for performance issues using project Go performance guidelines. Outputs structured JSON verdict.
 tools: Bash, Glob, Grep, Read
-model: sonnet
 color: purple
 ---
 

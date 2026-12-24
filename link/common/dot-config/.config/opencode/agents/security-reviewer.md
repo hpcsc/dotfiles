@@ -1,7 +1,6 @@
 ---
 description: Reviews code changes for security vulnerabilities including injection patterns, authorization gaps, and audit trail verification. Outputs structured JSON verdict.
 mode: subagent
-model: opencode-go/deepseek-v4-pro
 ---
 
 # Security Reviewer

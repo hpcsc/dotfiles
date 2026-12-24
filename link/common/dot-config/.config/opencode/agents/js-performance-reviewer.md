@@ -1,7 +1,6 @@
 ---
 description: Reviews JavaScript code changes for performance issues including DOM thrashing, closure leaks, large allocations, and inefficient event handling. Outputs structured JSON verdict.
 mode: subagent
-model: opencode-go/deepseek-v4-pro
 ---
 
 # Performance JS Reviewer

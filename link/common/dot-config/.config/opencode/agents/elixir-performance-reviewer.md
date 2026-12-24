@@ -1,7 +1,6 @@
 ---
 description: Reviews Elixir code changes for performance issues using project Elixir performance guidelines. Outputs structured JSON verdict.
 mode: subagent
-model: opencode-go/deepseek-v4-pro
 ---
 
 # Performance Elixir Reviewer

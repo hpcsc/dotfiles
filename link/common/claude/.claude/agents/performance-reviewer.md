@@ -2,7 +2,6 @@
 name: performance-reviewer
 description: Reviews code changes for performance issues including missing timeouts, resource leaks, and lack of graceful degradation. Outputs structured JSON verdict.
 tools: Bash, Glob, Grep, Read
-model: haiku
 color: purple
 ---
 

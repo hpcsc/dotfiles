@@ -2,7 +2,6 @@
 name: elixir-concurrency-reviewer
 description: Reviews Elixir code changes for concurrency issues using project Elixir concurrency guidelines. Outputs structured JSON verdict.
 tools: Bash, Glob, Grep, Read
-model: sonnet
 color: purple
 ---
 

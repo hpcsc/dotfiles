@@ -3,6 +3,10 @@
   "plugin": ["opencode-mesh"],
   "permissions": [
     { "action": "subagent", "resource": "*", "effect": "allow" },
+    { "action": "mesh_register", "resource": "*", "effect": "allow" },
+    { "action": "mesh_peers", "resource": "*", "effect": "allow" },
+    { "action": "mesh_send", "resource": "*", "effect": "allow" },
+    { "action": "mesh_broadcast", "resource": "*", "effect": "ask" },
     { "action": "external_directory", "resource": "~/.config/ai/**", "effect": "allow" },
     { "action": "external_directory", "resource": "~/dotfiles/link/common/dot-config/.config/ai/**", "effect": "allow" },
     { "action": "external_directory", "resource": "~/.claude/implement-learnings/**", "effect": "allow" },
@@ -12,6 +16,7 @@
     { "action": "edit", "resource": "tasks/.checkpoint", "effect": "allow" },
     { "action": "shell", "resource": "*", "effect": "ask" },
     { "action": "shell", "resource": "cat*", "effect": "allow" },
+    { "action": "shell", "resource": "clerk*", "effect": "allow" },
     { "action": "shell", "resource": "grep*", "effect": "allow" },
     { "action": "shell", "resource": "go build*", "effect": "allow" },
     { "action": "shell", "resource": "go vet*", "effect": "allow" },

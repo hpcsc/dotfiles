@@ -314,6 +314,15 @@ def describe(deliverable, tasks_home, ref, checkout, branches, prefix):
         ahead = int(gitout("rev-list", "--count", f"{ref}..{effective}") or 0)
         unmerged = unmerged_count(ref, effective)
         worktree = worktree_for(effective, checkout.worktrees)
+
+    # When the deliverable has a worktree on a different checkout, read the task record
+    # from that worktree: the branch there carries every task-done commit, which the
+    # current checkout on another branch may not have.
+    if worktree and worktree != checkout.repo_root:
+        wt_total, wt_done, wt_archived, wt_affected = task_record_progress(worktree, task_files)
+        if wt_total > 0 or wt_done > 0:
+            total, done, archived, affected = wt_total, wt_done, wt_archived, wt_affected
+
     linked = worktree if worktree and worktree != checkout.repo_root else None
 
     return {

@@ -101,7 +101,7 @@ eq "and only where the step's text is printed, not on every later call" "false" 
    "$(run "$R" step | jq -r 'has("usage")')"
 # Every command, not only the ones a step names: `clerk step` reads the USAGE block out of
 # each --help it needs, so a command that answers in another shape answers with nothing.
-CMDS="audit design feature finish fixup guidelines isolate land learn lint prepare receipt stats status step story verify watch"
+CMDS="audit design feature finish fixup guidelines isolate land learn lint prepare receipt runs stats status step story verify watch"
 HELPED=0; MISSING=""
 for c in $CMDS; do
   if "$CLERK" $c --help 2>/dev/null | grep -q '^USAGE'; then
@@ -526,6 +526,9 @@ eq "with the commit the run hands over, so a later correction is told apart from
 
 RUNDIR="$R/.git/clerk/runs/w1"
 eq "the step that finishes a run keeps its statistics in the ledger" "w1" "$(jq -r .run "$RUNDIR/stats.json")"
+eq "clerk runs gives the run as one row, with its steps, its tasks and its audit" "w1|true|9|2|3" \
+   "$(run "$WT" runs | jq -r '.[] | select(.run=="w1") | [.run, .finished, (.steps|length), (.tasks|length), (.audit.rounds|length)] | map(tostring) | join("|")')"
+eq "and no tokens, while the ledger has none" "null" "$(run "$WT" runs | jq -c '.[0].tokens')"
 TK=$(mktemp -d); mkdir -p "$TK/any"
 /bin/cp -f "$RUNDIR/run.json" "$TK/run.keep.json"
 jq -c '{type:"assistant", timestamp:.started_at, message:{id:"m1", model:"test-model", usage:{input_tokens:1, output_tokens:47}, content:[]}}' \
@@ -536,6 +539,8 @@ eq "a run that finishes with a transcript keeps its tokens" "47" "$(jq -r '.toke
 rm "$TK/any/kept-1.jsonl"
 eq "clerk stats still has them when the transcript is gone" "47" \
    "$(CLERK_TRANSCRIPTS_DIR="$TK" run "$WT" stats --run w1 --json | jq -r '.tokens.total.output')"
+eq "and so does clerk runs" "47" "$(CLERK_TRANSCRIPTS_DIR="$TK" run "$WT" runs | jq -r '.[0].tokens.output')"
+eq "clerk runs --text has a line for each run under its heading" "2" "$(run "$WT" runs --text | wc -l | tr -d ' ')"
 /bin/cp -f "$TK/run.keep.json" "$RUNDIR/run.json"; rm "$RUNDIR/stats.json"
 
 # --------------------------------------------------------------------------------

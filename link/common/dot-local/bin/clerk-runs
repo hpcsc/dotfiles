@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""clerk runs — every run of the repository, one row for each, newest first.
+
+A row holds the times of the run, of its steps and of its tasks, the rounds, the findings
+and the cost of its audit, and when it landed. `tokens` and `waiting` are null for a run
+whose ledger keeps no statistics; `clerk stats --run <slug>` reads its transcript instead,
+while the harness still has it.
+
+    clerk runs [--text]
+"""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from clerk.base.lib import Parser, call_main, die, emit, usage_if_asked  # noqa: E402
+from clerk.procedures.runs import every_run  # noqa: E402
+from clerk.procedures.stats import local, span, tokens  # noqa: E402
+
+
+def render(rows):
+    width = max([len(r["run"]) for r in rows] + [3])
+    lines = [f"{'run':<{width}}  {'started':<11} {'time':>7} {'out':>6} {'rounds':>6} {'findings':>8} {'audit':>8}"]
+    for r in rows:
+        audit = r["audit"]
+        out = tokens(r["tokens"]["output"]) if r["tokens"] else "-"
+        lines.append(f"{r['run']:<{width}}  {local(r['started_at']):<11} {span(r['seconds']):>7} {out:>6} "
+                     f"{len(audit['rounds']):>6} {audit['findings']:>8} {'$%.2f' % audit['cost_usd']:>8}")
+    return "\n".join(lines)
+
+
+def main(argv):
+    usage_if_asked(argv, __doc__)
+    ap = Parser()
+    ap.add_argument("--text", action="store_true")
+    ap.add_argument("rest", nargs="*")
+    o = ap.parse_args(argv)
+    if o.rest:
+        die(f"unexpected argument '{o.rest[0]}'")
+    rows = every_run()
+    if o.text:
+        print(render(rows))
+        return 0
+    emit(rows)
+
+
+if __name__ == "__main__":
+    call_main(main)

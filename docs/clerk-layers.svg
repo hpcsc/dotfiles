@@ -54,24 +54,27 @@
 <rect x="382" y="218" width="71" height="30" rx="6" fill="#FFFFFF" stroke="#B89B72" stroke-opacity="0.55"/>
 <text x="392" y="237" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">receipt</text>
 <rect x="388" y="243" width="4" height="2.5" rx="1.2" fill="#B89B72" opacity="0.8"><title>47 lines</title></rect>
-<rect x="461" y="218" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#B89B72" stroke-opacity="0.55"/>
-<text x="471" y="237" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">stats</text>
-<rect x="467" y="243" width="3" height="2.5" rx="1.2" fill="#B89B72" opacity="0.8"><title>41 lines</title></rect>
-<rect x="525" y="218" width="63" height="30" rx="6" fill="#FFFFFF" stroke="#B89B72" stroke-opacity="0.55"/>
-<text x="535" y="237" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">status</text>
-<rect x="531" y="243" width="2" height="2.5" rx="1.2" fill="#B89B72" opacity="0.8"><title>32 lines</title></rect>
-<rect x="596" y="218" width="49" height="30" rx="6" fill="#FFFFFF" stroke="#B89B72" stroke-opacity="0.55"/>
-<text x="606" y="237" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">step</text>
-<rect x="602" y="243" width="9" height="2.5" rx="1.2" fill="#B89B72" opacity="0.8"><title>179 lines</title></rect>
-<rect x="653" y="218" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#B89B72" stroke-opacity="0.55"/>
-<text x="663" y="237" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">story</text>
-<rect x="659" y="243" width="15" height="2.5" rx="1.2" fill="#B89B72" opacity="0.8"><title>239 lines</title></rect>
-<rect x="717" y="218" width="63" height="30" rx="6" fill="#FFFFFF" stroke="#B89B72" stroke-opacity="0.55"/>
-<text x="727" y="237" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">verify</text>
-<rect x="723" y="243" width="3" height="2.5" rx="1.2" fill="#B89B72" opacity="0.8"><title>43 lines</title></rect>
-<rect x="788" y="218" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#B89B72" stroke-opacity="0.55"/>
-<text x="798" y="237" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">watch</text>
-<rect x="794" y="243" width="8" height="2.5" rx="1.2" fill="#B89B72" opacity="0.8"><title>128 lines</title></rect>
+<rect x="461" y="218" width="49" height="30" rx="6" fill="#FFFFFF" stroke="#B89B72" stroke-opacity="0.55"/>
+<text x="471" y="237" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">runs</text>
+<rect x="467" y="243" width="2" height="2.5" rx="1.2" fill="#B89B72" opacity="0.8"><title>48 lines</title></rect>
+<rect x="518" y="218" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#B89B72" stroke-opacity="0.55"/>
+<text x="528" y="237" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">stats</text>
+<rect x="524" y="243" width="3" height="2.5" rx="1.2" fill="#B89B72" opacity="0.8"><title>41 lines</title></rect>
+<rect x="582" y="218" width="63" height="30" rx="6" fill="#FFFFFF" stroke="#B89B72" stroke-opacity="0.55"/>
+<text x="592" y="237" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">status</text>
+<rect x="588" y="243" width="2" height="2.5" rx="1.2" fill="#B89B72" opacity="0.8"><title>32 lines</title></rect>
+<rect x="653" y="218" width="49" height="30" rx="6" fill="#FFFFFF" stroke="#B89B72" stroke-opacity="0.55"/>
+<text x="663" y="237" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">step</text>
+<rect x="659" y="243" width="9" height="2.5" rx="1.2" fill="#B89B72" opacity="0.8"><title>179 lines</title></rect>
+<rect x="710" y="218" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#B89B72" stroke-opacity="0.55"/>
+<text x="720" y="237" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">story</text>
+<rect x="716" y="243" width="15" height="2.5" rx="1.2" fill="#B89B72" opacity="0.8"><title>239 lines</title></rect>
+<rect x="774" y="218" width="63" height="30" rx="6" fill="#FFFFFF" stroke="#B89B72" stroke-opacity="0.55"/>
+<text x="784" y="237" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">verify</text>
+<rect x="780" y="243" width="3" height="2.5" rx="1.2" fill="#B89B72" opacity="0.8"><title>43 lines</title></rect>
+<rect x="845" y="218" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#B89B72" stroke-opacity="0.55"/>
+<text x="855" y="237" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">watch</text>
+<rect x="851" y="243" width="8" height="2.5" rx="1.2" fill="#B89B72" opacity="0.8"><title>128 lines</title></rect>
 <path d="M115 264 v8" stroke="#5C645F" stroke-width="1.6"/>
 <path d="M109 272 h12 l-6 9 z" fill="#5C645F"/>
 <rect x="10" y="284" width="960" height="134" rx="10" fill="#E8F0EC" stroke="#6F9585" stroke-width="1"/>
@@ -126,24 +129,27 @@
 <rect x="817" y="336" width="41" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
 <text x="827" y="355" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">run</text>
 <rect x="823" y="361" width="6" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>154 lines</title></rect>
-<rect x="866" y="336" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
-<text x="876" y="355" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">stack</text>
-<rect x="872" y="361" width="12" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>203 lines</title></rect>
+<rect x="866" y="336" width="49" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
+<text x="876" y="355" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">runs</text>
+<rect x="872" y="361" width="3" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>57 lines</title></rect>
 <rect x="224" y="374" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
-<text x="234" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">stats</text>
-<rect x="230" y="399" width="44" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>720 lines</title></rect>
+<text x="234" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">stack</text>
+<rect x="230" y="399" width="12" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>203 lines</title></rect>
 <rect x="288" y="374" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
-<text x="298" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">steps</text>
-<rect x="294" y="399" width="37" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>598 lines</title></rect>
+<text x="298" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">stats</text>
+<rect x="294" y="399" width="44" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>720 lines</title></rect>
 <rect x="352" y="374" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
-<text x="362" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">story</text>
-<rect x="358" y="399" width="34" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>549 lines</title></rect>
+<text x="362" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">steps</text>
+<rect x="358" y="399" width="37" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>598 lines</title></rect>
 <rect x="416" y="374" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
-<text x="426" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">tasks</text>
-<rect x="422" y="399" width="24" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>397 lines</title></rect>
-<rect x="480" y="374" width="63" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
-<text x="490" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">verify</text>
-<rect x="486" y="399" width="9" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>133 lines</title></rect>
+<text x="426" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">story</text>
+<rect x="422" y="399" width="34" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>549 lines</title></rect>
+<rect x="480" y="374" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
+<text x="490" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">tasks</text>
+<rect x="486" y="399" width="24" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>397 lines</title></rect>
+<rect x="544" y="374" width="63" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
+<text x="554" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">verify</text>
+<rect x="550" y="399" width="9" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>133 lines</title></rect>
 <path d="M115 420 v8" stroke="#5C645F" stroke-width="1.6"/>
 <path d="M109 428 h12 l-6 9 z" fill="#5C645F"/>
 <rect x="10" y="440" width="960" height="124" rx="10" fill="#D8E6E0" stroke="#2F5D50" stroke-width="1.6"/>

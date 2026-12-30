@@ -142,7 +142,7 @@ def run_doc(name, meta, breakdown, rel):
     deliverable = {"id": name, "title": title, "branch": name, "handle": name, "tasks": rel or [],
                    "run_finished": bool(meta.get("finished"))}
     return {"story": title, "story_slug": name, "story_id": record_of(breakdown).get("story_id") if breakdown else None,
-            "request": request, "deliverables": [deliverable]}
+            "request": request, "run": True, "deliverables": [deliverable]}
 
 
 def load_story(path, tasks_home, runs, branches):
@@ -469,6 +469,7 @@ def stories_of(plans, checkout, tasks_home, ref, with_runs=False, with_tasks=Fal
             "story_id": doc.get("story_id") or None,
             "ticket": doc.get("ticket") or None,
             "request": doc.get("request") or None,
+            "run": bool(doc.get("run")),
             "approved": doc.get("approved") or None,
             "default_branch": checkout.default_branch,
             "pr_error": pr_error,

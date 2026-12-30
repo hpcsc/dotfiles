@@ -294,7 +294,8 @@ def derive(f, root, plans, ref):
         "goals": goals,
         "outside": outside,
         "stories": stories,
-        "running": [f"{p['story_slug'] or p['plan']}/{d['id']}" for p in plans for d in p["deliverables"] if d["state"] in STARTED],
+        "running": [f"{p['story_slug'] or p['plan']}/{d['id']}" for p in plans if not p["run"]
+                    for d in p["deliverables"] if d["state"] in STARTED],
     }
 
 

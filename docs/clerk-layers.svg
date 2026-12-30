@@ -107,7 +107,7 @@
 <rect x="762" y="361" width="11" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>113 lines</title></rect>
 <rect x="849" y="336" width="71" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
 <text x="859" y="355" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">feature</text>
-<rect x="855" y="361" width="31" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>373 lines</title></rect>
+<rect x="855" y="361" width="31" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>374 lines</title></rect>
 <rect x="224" y="374" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
 <text x="234" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">fixup</text>
 <rect x="230" y="399" width="16" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>265 lines</title></rect>
@@ -152,7 +152,7 @@
 <rect x="415" y="437" width="37" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>598 lines</title></rect>
 <rect x="473" y="412" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
 <text x="483" y="431" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">story</text>
-<rect x="479" y="437" width="37" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>609 lines</title></rect>
+<rect x="479" y="437" width="37" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>610 lines</title></rect>
 <rect x="537" y="412" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
 <text x="547" y="431" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">tasks</text>
 <rect x="543" y="437" width="24" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>397 lines</title></rect>

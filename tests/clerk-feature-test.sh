@@ -554,6 +554,8 @@ eq "a story with no plan has no deliverable" "0" "$(printf '%s' "$TREE" | jq '.f
 eq "a plan that no story names, and a run with no plan, are work without a feature" "loose-story:true:approved quick-fix:false:in-progress" \
    "$(printf '%s' "$TREE" | jq -r '[.without_feature[] | "\(.story_slug):\(.planned):\(.state)"] | sort | join(" ")')"
 eq "the run says what was asked for" "fix it" "$(printf '%s' "$TREE" | jq -r '.without_feature[] | select(.planned | not) | .request')"
+eq "a run with no plan takes no place in the limit on the runs of a feature" "sign-in/form" \
+   "$(run "$W" next user-stories/app.md --no-fetch | jq -r '.running | join(",")')"
 eq "clerk story and clerk feature leave the tasks out, because agents read them" "false|false" \
    "$(run_story "$W" --no-fetch | jq -r '.[0].deliverables[0] | has("tasks")')|$(run "$W" user-stories/app.md --no-fetch | jq -r '.stories[0].deliverables[0] | has("tasks")')"
 eq "a repo with no work has an empty tree" "0|0" \

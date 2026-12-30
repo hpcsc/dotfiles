@@ -23,7 +23,7 @@
         }
     },
     "terminal.integrated.defaultProfile.linux": "zsh",
-    "extensions.autoUpdate": true,
+    "extensions.autoUpdate": "on",
     "editor.renderWhitespace": "boundary",
     "files.trimTrailingWhitespace": true,
     "files.insertFinalNewline": true,
@@ -134,5 +134,10 @@
     "vim.enableNeovim": true,
     "vim.highlightedyank.enable": true,
     "vim.neovimUseConfigFile": true,
-    "vim.showMarksInGutter": true
+    "vim.showMarksInGutter": true,
+    "workbench.browser.enableChatTools": false,
+    "workbench.editorAssociations": {
+        "*.html": "workbench.editor.browser"
+    },
+    "workbench.secondarySideBar.defaultVisibility": "hidden"
 }

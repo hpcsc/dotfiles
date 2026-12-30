@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# This script creates ~/.gitconfig-personal and ~/.gitconfig-work, which the stowed ~/.gitconfig includes.
+# This script creates ~/.gitconfig-personal, and ~/.gitconfig-work if WORK_MACHINE is 1. The stowed ~/.gitconfig includes them.
 # Note: you set the work email by hand and it stays out of the repo, so the script never changes a file that exists.
 
 # Source utility functions
@@ -39,4 +39,9 @@ EOF
 }
 
 create_gitconfig "$HOME/.gitconfig-personal" "id_ed25519.hpcsc" "hpcsc@users.noreply.github.com"
-create_gitconfig "$HOME/.gitconfig-work" "id_ed25519" "$EMAIL_PLACEHOLDER"
+
+if [ "${WORK_MACHINE:-0}" = "1" ] || [ -e "$HOME/.gitconfig-work" ]; then
+  create_gitconfig "$HOME/.gitconfig-work" "id_ed25519" "$EMAIL_PLACEHOLDER"
+else
+  echo_green "=== Skipped $HOME/.gitconfig-work: set WORK_MACHINE=1 to create it"
+fi

@@ -26,11 +26,12 @@
 10. Setup SSH
 - Copy the SSH keys to `~/.ssh` and make sure they're set to `600`: `id_ed25519.hpcsc` for personal repos, `id_ed25519` for work repos.
   Or generate a new key: `ssh-keygen -t ed25519 -C "hpcsc@users.noreply.github.com"`
-- `./up.sh` creates `~/.gitconfig-personal` and `~/.gitconfig-work`. They use these keys to sign commits. In `~/.gitconfig-work`, replace `REPLACE_WITH_WORK_EMAIL` with the work email
+- `./up.sh` creates `~/.gitconfig-personal`. At the start, it asks whether this is a work machine, and creates `~/.gitconfig-work` if you answer `y`. The two files use these keys to sign commits. In `~/.gitconfig-work`, replace `REPLACE_WITH_WORK_EMAIL` with the work email
 - Add each key to `~/.git_allowed_signers`, so that git can verify the signatures:
 
 ```
 for f in ~/.gitconfig-personal ~/.gitconfig-work; do
+  [ -f $f ] || continue
   echo "$(git config -f $f user.email) namespaces=\"git\" $(cat $(git config -f $f user.signingkey | sed "s|^~|$HOME|"))" >> ~/.git_allowed_signers
 done
 ```

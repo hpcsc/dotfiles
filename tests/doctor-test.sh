@@ -224,25 +224,37 @@ eq "installed plugins pass" $'✓ plugins\nexit=0' "$out"
 
 printf '\ndoctor files\n'
 
+# Runs the gitconfig script, with $1 as WORK_MACHINE.
+create_gitconfigs() {
+  HOME="$CASE_HOME" WORK_MACHINE="$1" bash "$CASE_REPO/scripts/common-gitconfig.sh"
+}
+
 new_case
 out=$(doctor files)
 has "a missing personal git config is reported" "$out" 'missing ~/\.gitconfig-personal$'
 has "the fix for a missing git config is the gitconfig task" "$out" 'fix: task common:gitconfig$'
 
 new_case
-HOME="$CASE_HOME" bash "$CASE_REPO/scripts/common-gitconfig.sh" >/dev/null
+create_gitconfigs 1 >/dev/null
 out=$(doctor files)
 has "the placeholder email that the gitconfig script writes is reported" "$out" 'gitconfig-work has the placeholder email'
 
 new_case
-HOME="$CASE_HOME" bash "$CASE_REPO/scripts/common-gitconfig.sh" >/dev/null
+create_gitconfigs 1 >/dev/null
 git config -f "$CASE_HOME/.gitconfig-work" user.email someone@example.com
 mkdir -p "$CASE_HOME/.config/fnox" "$CASE_HOME/.zprezto"
 touch "$CASE_HOME/.config/fnox/config.toml" "$CASE_HOME/.config/mise/config.local.toml"
 out=$(doctor files)
 eq "a home folder with each file passes" $'✓ files\nexit=0' "$out"
 
+create_gitconfigs 1 >/dev/null
+eq "the gitconfig script keeps a work git config that exists" \
+  'someone@example.com' "$(git config -f "$CASE_HOME/.gitconfig-work" user.email)"
+
 rm "$CASE_HOME/.gitconfig-work"
+create_gitconfigs '' >/dev/null
+eq "the gitconfig script creates no work git config when WORK_MACHINE is empty" \
+  '.gitconfig-personal' "$(cd "$CASE_HOME" && ls -d .gitconfig-*)"
 out=$(doctor files)
 eq "a personal machine, which has no work git config, passes" $'✓ files\nexit=0' "$out"
 

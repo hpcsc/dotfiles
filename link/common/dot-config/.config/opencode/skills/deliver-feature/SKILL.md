@@ -157,7 +157,7 @@ When the agents finish, run `clerk feature` again. Each story that you planned m
 
 ## Step 3: One gate for all new plans
 
-First mark the tmux pane of this session as the orchestrator of each plan in `approve`, so `tmux-deliverables` shows this window on each story while it waits for the approval:
+First mark the tmux pane of this session as the orchestrator of each plan in `approve`, so `clerk ui` shows this window on each story while it waits for the approval:
 
 ```
 bash "$HOME/.config/ai/method/deliver-story/deliver.sh" <plan.yaml> --mark
@@ -276,14 +276,16 @@ This session approves each plan in place of the user. For each story in `approve
 
 When a check fails, start `decompose-to-deliverables` again for that story one time, with the failure as feedback. When the new plan also fails a check, hold the story: do not approve it, and record why. Its dependents wait for it.
 
-When the checks pass, write the `approved:` line, and commit the plan when `tasks/` is tracked, as Step 3 says. Then record the approval in `tasks/<story-slug>/decisions.md`, in the format of *Messages from the deliverables* in `/deliver-story`:
+When the checks pass, write the `approved:` line, and commit the plan when `tasks/` is tracked, as Step 3 says. Then record the approval, as *Messages from the deliverables* in `/deliver-story` says:
 
-```markdown
-## 1. plan · <story key> · 2026-11-23 22:10
-Message: <the deliverables in their order, and the types of each planned design>
-Decision: approved
-Why: <the checks that passed; each deliverable with blast_radius high or certainty low, and why it can go on the default branch>
-Review: yes
+```
+clerk decide add <story-slug> <<'JSON'
+{"kind": "plan", "on": "<story key>",
+ "message": "<the deliverables in their order, and the types of each planned design>",
+ "decision": "approved",
+ "why": "<the checks that passed; each deliverable with blast_radius high or certainty low, and why it can go on the default branch>",
+ "review": true}
+JSON
 ```
 
 A deliverable with `blast_radius: high` does not stop the run. Nothing is pushed, so the user can remove its commits before the push. The summary at the end names it first.

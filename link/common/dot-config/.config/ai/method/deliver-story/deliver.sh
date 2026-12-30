@@ -43,7 +43,7 @@
 #                 prompt carries it, so a deliverable can report to the orchestrator.
 #   --dry-run     print the workmux commands and status changes without running them
 #   --mark        only mark this tmux pane as the orchestrator of the plan, and exit.
-#                 Every run that is not a dry run marks it too. tmux-deliverables reads
+#                 Every run that is not a dry run marks it too. `clerk ui` reads
 #                 the mark to show the orchestrator of each story. A window that
 #                 orchestrates one plan is named <prefix>-orchestrator. The prefix is
 #                 the ticket, else the story ID in story_id, else the story slug.

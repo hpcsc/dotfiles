@@ -50,7 +50,7 @@ As soon as the plan exists, mark the tmux pane of this session as its orchestrat
 bash "$HOME/.config/ai/method/deliver-story/deliver.sh" tasks/<slug>/plan.yaml --mark
 ```
 
-The mark is the pane option `@orchestrates`, which holds the plan path. `tmux-deliverables` reads it to show this window on the story, and counts the window as one that needs a person while it waits, for example at the gate. Each run of the driver marks the pane too. While the pane orchestrates this one plan, its window takes the name `<prefix>-orchestrator`, with the prefix of the handles (Phase 2), beside the windows of the deliverables; when it orchestrates more than one, the window gets its automatic name back. A window in a worktree keeps its name, because workmux finds it by that name. Outside tmux the mark does nothing.
+The mark is the pane option `@orchestrates`, which holds the plan path. `clerk ui` reads it to show this window on the story, and counts the window as one that needs a person while it waits, for example at the gate. Each run of the driver marks the pane too. While the pane orchestrates this one plan, its window takes the name `<prefix>-orchestrator`, with the prefix of the handles (Phase 2), beside the windows of the deliverables; when it orchestrates more than one, the window gets its automatic name back. A window in a worktree keeps its name, because workmux finds it by that name. Outside tmux the mark does nothing.
 
 ### Start one deliverable by hand
 
@@ -84,7 +84,7 @@ It explores the codebase, cuts the story into independently-reviewable deliverab
 
 **Pass a ticket id through if `$ARGUMENTS` carries one** — `/deliver-story AGE-713 <story>`, or a bare tracker id anywhere in the request. The agent takes an explicitly-given id as settled: it becomes the `story-slug` prefix and the manifest's `ticket:` field, without being weighed against how sibling stories happen to be named. Left out, the agent infers the convention from the siblings, which is right far more often than not but is still an inference.
 
-**Pass a story key through in the same way** — `story_id: mcp-server/US-011`, as the planner of `tmux-deliverables` sends it for a story with no ticket. It becomes the manifest's `story_id:` field, and `clerk feature` finds the plan of that story by it.
+**Pass a story key through in the same way** — `story_id: mcp-server/US-011`, as `clerk ui` sends it for a story with no ticket. It becomes the manifest's `story_id:` field, and `clerk feature` finds the plan of that story by it.
 
 **Pass `delivery: trunk` in trunk mode.** Get the mode with `clerk prepare --request "$ARGUMENTS" | jq .delivery`. The agent then gives every deliverable the default branch as its base.
 - `tasks/<story-slug>/plan.yaml` — the delivery manifest the driver reads.
@@ -195,7 +195,7 @@ Keep the timeout finite so a wedged run wakes you too, and on every wake read th
 
 **Verify a finished deliverable yourself** — re-run its scoped tests, `go vet`, and `git status --porcelain` in the worktree rather than trusting the run's own receipts. Expect `go build ./...` to fail there on packages whose generated files (swagger docs and the like) exist only in the main checkout; confirm the deliverable does not touch that package before dismissing it.
 
-For the person, **Prefix + N** opens `tmux-deliverables` (built by `task common:tmux-deliverables`) over the stories under way. It reads every repo with a tmux pane, and every repo under the project roots with a live plan. Each story is a heading over its deliverables, from every repo that holds a plan for its ticket. Each row shows the state, the tasks, the PR, the tmux window with the state of its agent, and what the deliverable needs: an answer for an agent that waits, a run that stopped, a PR to open, fix, mark ready or merge, a merged window to close, a deliverable to start, or the deliverable it waits on. The stories that need a person come first, and a story where nothing needs a look is folded. Each story heading names the window of its orchestrator, from the `--mark` above, with the state of its agent; an orchestrator that waits counts as one that needs a person, and Enter on the heading goes to it. The preview of a heading is the graph of its deliverables by wave, with what each one depends on and the sibling that it stacks on; `t` switches the preview to the orchestrator's pane. A row that stacks on a sibling ends with `· on <sibling>`, which is the branch that its PR targets. Enter on a deliverable goes to its window, or opens or starts the deliverable through `deliverable-open`. `o` opens the PR, `x` closes the window of a merged deliverable, and `a` archives the story through `clerk story archive`; both ask first. **Prefix + P** opens the same TUI on its planner: the features of the repo of the pane from `clerk feature list`, each with the counts of its stories and goals, and each feature as its stories with their state from `clerk feature` and their deliverables under them. There `n` takes the next step of a story (a window that plans it, a window for its gate, or a start of its ready deliverables), `s` starts a deliverable, `g` starts it with `--gears`, and `t` shows the feature by step. `p` takes the feature to its next stage in a window: `/write-user-story` for a `proposed` feature, and `/deliver-feature` for any other. A bar over both views names them and marks the one that shows, and Tab switches between them. Two keys follow one story across the views: on the board, `f` opens the feature of the story under the cursor in the planner, in the repo of that story; in the planner, `u` puts the cursor of the board on the story, or says that it is not under way.
+For the person, **Prefix + N** opens `clerk ui` (built by `task common:clerk-ui`) on the work under way in the repo of the pane. It is one tree: the features, their stories, the deliverables of each story, and the tasks of each deliverable. The stories and the runs that no feature holds come last. Each row says what it needs: an answer for an agent that waits, a run that stopped, a PR to open, fix or merge, a merged window to close, a deliverable to start, or the deliverable it waits on. A folded row counts what waits for a person under it. The row of a story names its orchestrator, from the `--mark` above, and an orchestrator that waits counts as one that needs a person. Enter goes into the right panel, which says more about the item under the cursor: an overview with the tmux pane of its agent, a timeline, the statistics of its runs, and its decisions. `q` goes back. `n` takes the next step of an item: the stories of a proposal, a window that plans a story, a window for its gate, or a start of its ready deliverables. `s` starts a deliverable, `S` starts it with `--gears`, `w` goes to its window or opens one, `o` opens its PR, `x` closes the window of merged work, and `a` archives the story; the last two ask first. `v` marks a decision as reviewed. **Prefix + P** opens the same tree on all work, and `u` switches between the two.
 
 `workmux` is the cockpit for everything else — no separate manager needed:
 - `workmux status --json --git` — one-shot query: `working` / `waiting` / `done` per deliverable, elapsed time, pane title, and whether the branch carries staged, unstaged or unmerged work. This is what to read on wake.
@@ -203,7 +203,7 @@ For the person, **Prefix + N** opens `tmux-deliverables` (built by `task common:
 - `workmux sidebar` — the same status pinned in tmux.
 - `workmux send <handle> "<text>"` — push a follow-up prompt into any running deliverable. The handle is the `handle` that `clerk story` reports. A long text can arrive cut, so send a message to a deliverable with `mesh_send` (below), and keep `workmux send` for a short line.
 - With `status_format: true` in the workmux config, each deliverable's status icon (🤖 working / 💬 waiting / ✅ done) renders in its tmux window name, so a wave's state is readable straight from the status bar.
-- Each window of a story, its orchestrator window too, gets the colour of the story in the window option `@story_colour`, and the path of its plan in `@story`. The windows of one story share a colour, and a new story takes a colour that no open window has, while one of the five is free. `tmux-story-colour`, which `.tmux.conf` runs after the theme, shows the number of each such window as dark text on a block of that colour, the current window too. `tmux-deliverables` shows the name of the story on the same block.
+- Each window of a story, its orchestrator window too, gets the colour of the story in the window option `@story_colour`, and the path of its plan in `@story`. The windows of one story share a colour, and a new story takes a colour that no open window has, while one of the five is free. `tmux-story-colour`, which `.tmux.conf` runs after the theme, shows the number of each such window as dark text on a block of that colour, the current window too. `clerk ui` shows the ID of the story on the same block.
 
 A deliverable sitting at `waiting` is usually blocked on a permission prompt, not thinking — `workmux capture <handle>` shows the pane, and the run makes no progress until it is answered.
 
@@ -217,17 +217,19 @@ What you do with each kind of message:
 - **A finish:** check the deliverable as *Verify a finished deliverable yourself* above says. The message only tells you to look. If the check fails, send the failure to the deliverable.
 - **An ask:** decide when the plan, the story, the code or an earlier decision gives the answer, and send the answer with its reason. Show the user only an ask whose next step cannot be undone, with your proposed answer. That deliverable holds until the user answers. In the answer, name the clerk command that the deliverable runs next, for example `clerk land --integrate`. Do not forbid a git command that a clerk step runs: the permission check of the deliverable reads its session, and it can deny a command that the orchestrator forbade there, also when that command is the correct step.
 
-Record each tell, each ask and each decision of your own in `tasks/<story-slug>/decisions.md`, beside the plan. Only this session writes the file. The user reads it at the end, and a deliverable that starts later reads it before it binds its breakdown. Number the entries:
+Record each tell, each ask and each decision of your own with `clerk decide add`. It gives the entry the next number and the time, and writes it to `tasks/<story-slug>/decisions.md`, beside the plan:
 
-```markdown
-## 4. ask · check-a-code · 2026-10-31 15:05
-Message: <the question, or what changed, in one or two lines>
-Decision: <the answer, or the deliverables that you sent the change to>
-Why: <the reason>
-Review: yes
+```
+clerk decide add <story-slug> <<'JSON'
+{"kind": "ask", "on": "<the deliverable or the story>",
+ "message": "<the question, or what changed, in one or two lines>",
+ "decision": "<the answer, or the deliverables that you sent the change to>",
+ "why": "<the reason>",
+ "review": true, "note": "<what the user must look at, when there is something>"}
+JSON
 ```
 
-Write `Review: yes` for a decision that you made without the user, and `Review: no` for one that the user made.
+`review` is true for a decision that you made without the user, and false for one that the user made. `kind` is `plan`, `ask`, `tell`, `finish`, `land`, `hold` or another word. Only this session adds entries. The user reads them in `clerk ui` and marks each one as reviewed there, and a deliverable that starts later reads the file before it binds its breakdown. `clerk decide list <story-slug>` gives the entries as JSON.
 
 ### When a wave finishes: review it, then refresh the stack
 

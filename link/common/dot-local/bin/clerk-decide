@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""clerk decide — the decisions that an orchestrator made for a story, in its decisions.md.
+
+`add` appends one entry with the next number and the time. The entry is a JSON object on
+stdin: `kind` (plan, ask, tell, finish, land or another word), `on` (the deliverable or the
+story), `message`, `decision`, `why`, and `review`, which is true for a decision made without
+the user. `note` says what the user must look at.
+
+`list` gives each decision of the repo, or of one story, as JSON. `reviewed` marks one as
+reviewed by its `id`, and `--undo` takes the mark away. The file stays the only record, and a
+person can edit it.
+
+    clerk decide add <story> <<'JSON'
+    clerk decide list [<story>]
+    clerk decide reviewed <story> <id> [--undo]
+"""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from clerk.base.lib import Parser, call_main, die, emit, take_verb, usage_if_asked  # noqa: E402
+from clerk.procedures.decide import add_decision, every_decision, mark_reviewed  # noqa: E402
+
+
+def main(argv):
+    usage_if_asked(argv, __doc__)
+    verb, rest = take_verb(argv, ("add", "list", "reviewed"), ())
+    ap = Parser()
+    ap.add_argument("--undo", action="store_true")
+    ap.add_argument("words", nargs="*")
+    o = ap.parse_args(rest)
+    if verb == "add" and len(o.words) == 1:
+        emit(add_decision(o.words[0], sys.stdin.read()))
+    if verb == "list" and len(o.words) <= 1:
+        emit(every_decision(*o.words))
+    if verb == "reviewed" and len(o.words) == 2 and o.words[1].isdigit():
+        emit(mark_reviewed(o.words[0], int(o.words[1]), o.undo))
+    die("clerk decide add <story> | list [<story>] | reviewed <story> <id> [--undo]")
+
+
+if __name__ == "__main__":
+    call_main(main)

@@ -67,7 +67,7 @@ When the branch merges outside clerk before the land step, the run stays at land
 
 | Place | Holds | Written by |
 | --- | --- | --- |
-| `tasks/` (tracked) | The breakdown, the task record, `clerk.json`, `learnings.md` | A person, `clerk finish`, `clerk learn` |
+| `tasks/` (tracked) | The breakdown, the task record, `clerk.json`, `learnings.md`, and the `decisions.md` of a story | A person, `clerk finish`, `clerk learn`, `clerk decide` |
 | `tasks/.environment` (ignored) | The settings of this machine | A person |
 | `<git-dir>/clerk/` | The receipt, the archive record, the files each task staged | `clerk receipt`, `clerk land`, `clerk finish` |
 | `<git-common-dir>/clerk/runs/<slug>/` | `run.json`, `events.jsonl`, `audit.json`, `design.json`, the mutants records, and `stats.json` from the end of the run | The procedures, through `Run` and the domain types |

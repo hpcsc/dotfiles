@@ -5,3 +5,5 @@
 mise.local.toml
 .scratches/
 .worktrees/
+
+**/.claude/settings.local.json

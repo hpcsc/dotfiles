@@ -5,8 +5,8 @@ import (
 	"strings"
 )
 
-// feature is what `clerk feature list` prints for each feature of a repo and, for the feature
-// that is open, what `clerk feature <path>` prints: its stories and the runs under way.
+// feature is what `clerk feature list` prints for each feature of a repo and, with its stories
+// and its goals, what `clerk feature <path>` and `clerk tree` print.
 type feature struct {
 	Path          string         `json:"feature"`
 	Title         string         `json:"title"`
@@ -21,6 +21,16 @@ type feature struct {
 	StoryTickets  []string       `json:"story_tickets"`
 	Stories       []featureStory `json:"stories"`
 	Running       []string       `json:"running"`
+	Goals         []goal         `json:"goals"`
+}
+
+// name is the title without the word that a proposal starts or ends with.
+func (f feature) name() string {
+	title := withoutMarks(f.Title)
+	for _, end := range []string{" — Proposal", ": Proposal"} {
+		title = strings.TrimSuffix(title, end)
+	}
+	return firstOf(strings.TrimPrefix(title, "Proposal: "), f.Path)
 }
 
 // readDeliverables turns the deliverables of each story, as `clerk feature` prints them, into
@@ -54,6 +64,14 @@ func (f feature) storyName(key string) string {
 	return key
 }
 
+func (f *feature) storyNames(keys []string) []string {
+	names := make([]string, len(keys))
+	for i, key := range keys {
+		names[i] = f.storyName(key)
+	}
+	return names
+}
+
 type featureStory struct {
 	ID           string            `json:"id"`
 	Key          string            `json:"key"`
@@ -73,6 +91,7 @@ type featureStory struct {
 	Deliverables []json.RawMessage `json:"deliverables"`
 
 	deliverables []*deliverable
+	request      string // what a run that no plan holds was asked for
 	orchestrator *window
 	colour       string
 }

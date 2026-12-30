@@ -16,7 +16,7 @@ var chartPage []byte
 
 // pingAnswer is the body of /api/ping, so that a check knows the server on the port is
 // this one.
-const pingAnswer = "tmux-deliverables"
+const pingAnswer = "clerk-ui"
 
 // server serves the chart page, and the features and the charts that the page reads.
 type server struct {

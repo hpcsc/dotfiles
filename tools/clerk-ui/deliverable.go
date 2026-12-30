@@ -3,14 +3,14 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"path/filepath"
-	"sort"
-	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 )
 
-// The order in which the board shows what a deliverable or a window needs.
+// What a deliverable or a window needs, the most urgent first.
 const (
 	rankAnswer  = iota // an agent waits for an answer
 	rankAct            // a person must act: a stopped run, a PR to open, fix or merge
@@ -48,7 +48,7 @@ type pullRequest struct {
 	URL    string `json:"url"`
 }
 
-// plan is one story as `clerk story` prints it, with the repo it came from.
+// plan is a story, or a run that no plan holds, as `clerk tree` prints it.
 type plan struct {
 	Path         string            `json:"plan"`
 	Story        string            `json:"story"`
@@ -56,6 +56,10 @@ type plan struct {
 	Ticket       string            `json:"ticket"`
 	StoryID      string            `json:"story_id"`
 	PRError      string            `json:"pr_error"`
+	Planned      bool              `json:"planned"` // false for a run
+	State        string            `json:"state"`
+	Evidence     string            `json:"evidence"`
+	Request      string            `json:"request"`
 	Deliverables []json.RawMessage `json:"deliverables"`
 	root         string
 }
@@ -84,6 +88,7 @@ type deliverable struct {
 	StorySlug string       `json:"story_slug"`
 	DependsOn []string     `json:"depends_on"`
 	Base      string       `json:"base"`
+	Tasks     []task       `json:"tasks"`
 
 	raw      json.RawMessage // what deliverable-open reads
 	plan     *plan
@@ -92,17 +97,8 @@ type deliverable struct {
 	stacksOn string // the sibling whose branch this branch starts from, when the base names one
 }
 
-type story struct {
-	key          string
-	label        string
-	title        string
-	colour       string
-	repos        []string
-	plans        []*plan
-	rank         int
-	deliverables []*deliverable
-	orchestrator *window
-}
+// runName is the name of the run that built the deliverable: its branch.
+func (d *deliverable) runName() string { return firstOf(d.Alias, d.Branch) }
 
 type window struct {
 	target       string
@@ -113,131 +109,6 @@ type window struct {
 	orchestrates []string
 	claimed      bool
 	need         need
-}
-
-type snapshot struct {
-	panes  []pane
-	rootOf map[string]string // pane path -> the main checkout of its repo
-	plans  []*plan
-	agents []agent
-}
-
-type board struct {
-	stories []*story
-	others  []*window
-}
-
-func newBoard(s snapshot) board {
-	windows := windowsOf(s.panes, s.agents, s.rootOf)
-	byKey := map[string]*story{}
-	var stories []*story
-	for _, p := range s.plans {
-		key := strings.ToLower(firstOf(p.Ticket, p.Slug))
-		st := byKey[key]
-		if st == nil {
-			st = &story{key: key, label: labelOf(p), title: p.Story}
-			byKey[key] = st
-			stories = append(stories, st)
-		}
-		st.plans = append(st.plans, p)
-		first := len(st.deliverables)
-		for _, raw := range p.Deliverables {
-			d := &deliverable{Wave: 1}
-			if json.Unmarshal(raw, d) != nil {
-				continue
-			}
-			d.raw, d.plan = raw, p
-			d.window = windowOfWorktree(d.Worktree, s.panes, windows)
-			if d.window != nil {
-				d.window.claimed = true
-			}
-			d.need = needOf(d)
-			st.deliverables = append(st.deliverables, d)
-		}
-		markStacks(st.deliverables[first:])
-	}
-
-	var b board
-	for _, st := range stories {
-		if !underWay(st) {
-			continue
-		}
-		st.repos = reposOf(st.plans)
-		st.colour = colourOf(st.plans, s.panes)
-		st.orchestrator = orchestratorOf(st.plans, windows)
-		st.rank = rankDone
-		if st.orchestrator != nil {
-			st.orchestrator.claimed = true
-			st.rank = orchestratorNeed(st.orchestrator).rank
-		}
-		for _, d := range st.deliverables {
-			st.rank = min(st.rank, d.need.rank)
-		}
-		// A story and a deliverable keep their place when their need changes, so that a person
-		// finds them where they were.
-		sort.SliceStable(st.deliverables, func(i, j int) bool {
-			a, c := st.deliverables[i], st.deliverables[j]
-			if a.Wave != c.Wave {
-				return a.Wave < c.Wave
-			}
-			return a.ID < c.ID
-		})
-		b.stories = append(b.stories, st)
-	}
-	sort.SliceStable(b.stories, func(i, j int) bool {
-		a, c := strings.ToLower(b.stories[i].label), strings.ToLower(b.stories[j].label)
-		if a != c {
-			return lessKey(a, c)
-		}
-		return b.stories[i].key < b.stories[j].key
-	})
-
-	for _, w := range windows {
-		if w.agent == "" || w.claimed {
-			continue
-		}
-		w.need = windowNeed(w)
-		b.others = append(b.others, w)
-	}
-	sort.SliceStable(b.others, func(i, j int) bool {
-		if b.others[i].need.rank != b.others[j].need.rank {
-			return b.others[i].need.rank < b.others[j].need.rank
-		}
-		return lessTarget(b.others[i].target, b.others[j].target)
-	})
-	return b
-}
-
-// needsYou counts what waits on a person: an answer, or an action.
-func (b board) needsYou() int {
-	n := 0
-	for _, st := range b.stories {
-		if st.orchestrator != nil && orchestratorNeed(st.orchestrator).rank <= rankAct {
-			n++
-		}
-		for _, d := range st.deliverables {
-			if d.need.rank <= rankAct {
-				n++
-			}
-		}
-	}
-	for _, w := range b.others {
-		if w.need.rank <= rankAct {
-			n++
-		}
-	}
-	return n
-}
-
-// A story stays on the board while a deliverable is neither merged nor deferred, or a window
-// is still open.
-func underWay(st *story) bool {
-	for _, d := range st.deliverables {
-		if (d.State != "merged" && d.State != "deferred") || d.window != nil {
-			return true
-		}
-	}
-	return false
 }
 
 func windowsOf(panes []pane, agents []agent, rootOf map[string]string) []*window {
@@ -351,6 +222,8 @@ func needOf(d *deliverable) need {
 		return need{rankClose, "merged: close the window"}
 	case d.State == "merged":
 		return need{rankDone, "done"}
+	case d.State == "in-progress" && d.Total == 0:
+		return need{rankAct, "the run stopped before it had tasks"}
 	case d.State == "in-progress" || d.State == "scaffolded":
 		return need{rankAct, fmt.Sprintf("the run stopped at %d/%d", d.Done, d.Total)}
 	case d.State == "awaiting-merge":
@@ -361,6 +234,49 @@ func needOf(d *deliverable) need {
 		return need{rankIdle, "start it"}
 	}
 	return need{rankDone, d.State}
+}
+
+var needStyles = map[int]lipgloss.Style{
+	rankAnswer:  pink.Bold(true),
+	rankAct:     red,
+	rankClose:   green,
+	rankBusy:    cyan,
+	rankIdle:    dimmed,
+	rankBlocked: faint,
+	rankDone:    faint,
+}
+
+// short is the need in the few cells that a row of the tree has.
+func (n need) short() span {
+	text := n.text
+	switch n.rank {
+	case rankAnswer:
+		text = "? answer"
+	case rankAct:
+		if _, after, ok := strings.Cut(text, ": "); ok {
+			text = after
+		}
+		text = "! " + ansi.Truncate(strings.TrimPrefix(text, "the run "), 22, "…")
+	case rankClose:
+		text = "✓ close window"
+	case rankBusy:
+		text = "● " + strings.TrimPrefix(text, "the orchestrator works")
+		if text == "● " {
+			text = "● working"
+		}
+	case rankBlocked:
+		text = "waits"
+	case rankDone:
+		if text == "done" || text == "merged" {
+			text = ""
+		}
+	}
+	return span{text, needStyles[n.rank]}
+}
+
+// onBlock is the dark text of the Dracula theme on the colour of a story, which is light.
+func onBlock(colour string) lipgloss.Style {
+	return coloured("#282a36").Background(lipgloss.Color(colour)).Bold(true)
 }
 
 func prNeed(pr *pullRequest, prError string) need {
@@ -439,51 +355,11 @@ func colourOf(plans []*plan, panes []pane) string {
 	return ""
 }
 
-func reposOf(plans []*plan) []string {
-	seen := map[string]bool{}
-	var repos []string
-	for _, p := range plans {
-		name := filepath.Base(p.root)
-		if !seen[name] {
-			seen[name] = true
-			repos = append(repos, name)
-		}
-	}
-	sort.Strings(repos)
-	return repos
-}
-
 // withoutStatusMark drops the mark that Claude Code puts before its title: ✳ when idle,
 // and a spinner frame when it works.
 func withoutStatusMark(title string) string {
 	trimmed := strings.TrimLeftFunc(title, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 	return strings.TrimSpace(trimmed)
-}
-
-// lessTarget orders session:index targets by session, then by index as a number, so
-// that W:10 comes after W:9.
-func lessTarget(a, b string) bool {
-	as, ai, _ := strings.Cut(a, ":")
-	bs, bi, _ := strings.Cut(b, ":")
-	if as != bs {
-		return as < bs
-	}
-	an, _ := strconv.Atoi(ai)
-	bn, _ := strconv.Atoi(bi)
-	return an < bn
-}
-
-// lessKey orders the tickets of one team by number, so that age-10 comes after age-9.
-func lessKey(a, b string) bool {
-	ai, bi := strings.LastIndex(a, "-"), strings.LastIndex(b, "-")
-	if ai >= 0 && bi >= 0 && a[:ai] == b[:bi] {
-		an, aerr := strconv.Atoi(a[ai+1:])
-		bn, berr := strconv.Atoi(b[bi+1:])
-		if aerr == nil && berr == nil && an != bn {
-			return an < bn
-		}
-	}
-	return a < b
 }
 
 func firstOf(values ...string) string {

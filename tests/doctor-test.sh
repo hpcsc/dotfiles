@@ -153,8 +153,8 @@ printf '\ndoctor builds\n'
 
 new_case
 out=$(doctor builds)
-has "a tool that was never built is reported" "$out" 'missing ~/\.local/bin/tmux-deliverables$'
-has "the fix for a missing tool builds it" "$out" 'fix: \(cd tools/tmux-deliverables && .* go build -o ~/\.local/bin/tmux-deliverables \.\)$'
+has "a tool that was never built is reported" "$out" 'missing ~/\.local/bin/clerk-ui$'
+has "the fix for a missing tool builds it" "$out" 'fix: \(cd tools/clerk-ui && .* go build -o ~/\.local/bin/clerk-ui \.\)$'
 
 build_all_tools() {
   local tool_dir
@@ -181,8 +181,8 @@ has "a tool older than its source is reported" "$out" 'workmux-new-form is older
 new_case
 find "$CASE_REPO/tools" -type f -exec touch -t 201901010000 {} +
 build_all_tools
-touch -t 202001010000 "$CASE_HOME/.local/bin/tmux-deliverables"
-touch "$CASE_REPO/tools/tmux-deliverables/app_test.go"
+touch -t 202001010000 "$CASE_HOME/.local/bin/clerk-ui"
+touch "$CASE_REPO/tools/clerk-ui/ui_test.go"
 out=$(doctor builds)
 eq "a change to a test file does not make the tool old" $'✓ builds\nexit=0' "$out"
 

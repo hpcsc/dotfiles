@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -33,7 +32,7 @@ if [ "$1" = feature ]; then
   cat "$PWD/feature.json"; exit
 fi
 [ "$2" = archive ] && exit 0
-cat "$PWD/story.json" 2>/dev/null || exit 2
+cat "$PWD/$1.json" 2>/dev/null || { echo "clerk: $1: no default branch resolved" >&2; exit 2; }
 `
 
 const stubWorkmux = `#!/usr/bin/env bash
@@ -99,52 +98,49 @@ func writeFile(t *testing.T, path, text string) {
 
 func TestCommands(t *testing.T) {
 	t.Run("reading", func(t *testing.T) {
-		t.Run("clerk is asked once in each repo with a pane and each project repo with a live plan, without a fetch", func(t *testing.T) {
+		t.Run("the work of a repo is what clerk tree prints in it, with a fetch only when asked", func(t *testing.T) {
 			log := withStubs(t)
-			withPane := gitRepo(t)
-			projects, err := filepath.EvalSymlinks(t.TempDir())
-			require.NoError(t, err)
-			writeFile(t, filepath.Join(projects, "planned", "tasks", "s", "plan.yaml"), "story: S\n")
-			writeFile(t, filepath.Join(projects, "archived", "tasks", "completed", "s", "plan.yaml"), "story: S\n")
-			require.NoError(t, os.MkdirAll(filepath.Join(projects, "no-tasks"), 0o755))
-			t.Setenv("PANES", "Work:1\tmain\t%1\t"+withPane+"\nWork:2\tsub\t%2\t"+withPane+"/lib\n")
+			root := gitRepo(t)
+			writeFile(t, filepath.Join(root, "tree.json"), `{"root": "/repos/a",
+				"features": [{"feature": "docs/pay.md", "title": "Pay", "goals": [{"id": "G1", "text": "Pay fast", "state": "merged"}],
+					"stories": [{"id": "US-001", "key": "pay/US-001", "deliverables": [{"id": "form", "tasks": [{"n": 1, "title": "Draw it", "done": true}]}]}]}],
+				"without_feature": [{"plan": "x.md", "story_slug": "fix", "planned": false, "state": "stopped", "request": "fix it", "deliverables": []}]}`)
 
-			_, err = newCommands([]string{projects}).snapshot()
+			w, err := newCommands().work(root, false)
+			require.NoError(t, err)
+			_, err = newCommands().work(root, true)
 
 			require.NoError(t, err)
-			asked := logOf(t, log, "clerk")
-			sort.Strings(asked)
-			require.Equal(t, []string{
-				"clerk story --no-fetch --breakdowns in " + withPane,
-				"clerk story --no-fetch --breakdowns in " + filepath.Join(projects, "planned"),
-			}, asked)
+			require.Equal(t, "/repos/a", w.Root)
+			require.Equal(t, []goal{{ID: "G1", Text: "Pay fast", State: "merged"}}, w.Features[0].Goals)
+			require.Equal(t, "fix|false|stopped|fix it", fmt.Sprintf("%s|%t|%s|%s", w.WithoutFeature[0].Slug, w.WithoutFeature[0].Planned, w.WithoutFeature[0].State, w.WithoutFeature[0].Request))
+			require.Equal(t, []string{"clerk tree --no-fetch in " + root, "clerk tree in " + root}, logOf(t, log, "clerk tree"))
 		})
 
-		t.Run("a project repo with a breakdown and its task record is asked too, and one with a markdown file alone is not", func(t *testing.T) {
-			log := withStubs(t)
-			projects, err := filepath.EvalSymlinks(t.TempDir())
-			require.NoError(t, err)
-			writeFile(t, filepath.Join(projects, "decomposed", "tasks", "faster-search.md"), "# Faster search\n")
-			writeFile(t, filepath.Join(projects, "decomposed", "tasks", "faster-search.json"), `{"tasks": []}`)
-			writeFile(t, filepath.Join(projects, "notes", "tasks", "handoff.md"), "# Handoff\n")
-
-			_, err = newCommands([]string{projects}).snapshot()
-
-			require.NoError(t, err)
-			require.Equal(t, []string{"clerk story --no-fetch --breakdowns in " + filepath.Join(projects, "decomposed")}, logOf(t, log, "clerk"))
-		})
-
-		t.Run("each story carries the repo it came from", func(t *testing.T) {
+		t.Run("the records of the runs are what clerk runs prints, and a step that no stamp ends has no time", func(t *testing.T) {
 			withStubs(t)
-			repo := gitRepo(t)
-			writeFile(t, filepath.Join(repo, "story.json"), `[{"plan": "p.yaml", "story_slug": "s", "deliverables": []}]`)
-			t.Setenv("PANES", "Work:1\tmain\t%1\t"+repo+"\n")
+			root := gitRepo(t)
+			writeFile(t, filepath.Join(root, "runs.json"), `[{"run": "br-a", "started_at": "2026-12-06T00:42:18Z", "finished_at": null, "seconds": null,
+				"steps": [{"step": "build", "start": "2026-12-06T00:45:41Z", "seconds": 60}, {"step": "audit", "start": null, "seconds": null}],
+				"tasks": [{"task": "1", "seconds": 40}], "tokens": null, "audit": {"rounds": [{"seconds": 9, "findings": 2, "cost_usd": 1.5}], "findings": 2, "cost_usd": 1.5, "severities": {"low": 2}}}]`)
 
-			s, err := newCommands(nil).snapshot()
+			found, err := newCommands().runs(root)
 
 			require.NoError(t, err)
-			require.Len(t, s.plans, 1)
-			require.Equal(t, repo, s.plans[0].root)
+			require.Len(t, found, 1)
+			require.True(t, found[0].FinishedAt.IsZero())
+			require.Equal(t, 60, *found[0].Steps[0].Seconds)
+			require.Nil(t, found[0].Steps[1].Seconds)
+			require.Nil(t, found[0].Tokens)
+			require.Equal(t, map[string]int{"low": 2}, found[0].Audit.Severities)
+		})
+
+		t.Run("when clerk fails, the error is the last line that it wrote to stderr", func(t *testing.T) {
+			withStubs(t)
+
+			_, err := newCommands().work(gitRepo(t), false)
+
+			require.EqualError(t, err, "clerk: tree: no default branch resolved")
 		})
 
 		t.Run("a pane in a worktree belongs to the main repo of that worktree", func(t *testing.T) {
@@ -156,7 +152,7 @@ func TestCommands(t *testing.T) {
 			t.Setenv("PANES", "Work:2\twt\t%2\t"+worktree+"/lib\n")
 			require.NoError(t, os.MkdirAll(worktree+"/lib", 0o755))
 
-			_, rootOf, _ := newCommands(nil).windows()
+			_, rootOf, _ := newCommands().windows()
 
 			require.Equal(t, map[string]string{worktree + "/lib": repo}, rootOf)
 		})
@@ -166,7 +162,7 @@ func TestCommands(t *testing.T) {
 			repo := gitRepo(t)
 			t.Setenv("PANES", "Work:4\tmain\t%4\t"+repo+"\t/p/one/plan.yaml:/p/two/plan.yaml\nWork:5\tsub\t%5\t"+repo+"\t\n")
 
-			panes, _, _ := newCommands(nil).windows()
+			panes, _, _ := newCommands().windows()
 
 			require.Equal(t, [][]string{{"/p/one/plan.yaml", "/p/two/plan.yaml"}, nil}, [][]string{panes[0].orchestrates, panes[1].orchestrates})
 		})
@@ -177,7 +173,7 @@ func TestCommands(t *testing.T) {
 			t.Setenv("PANES", "Work:4\tage-1-one\t%4\t"+repo+"\t\t🤖\t/p/one/plan.yaml\t#ffb86c\t✳ Works\n"+
 				"Work:5\tshell\t%5\t"+repo+"\t\t\t\t\tzsh\n")
 
-			panes, _, _ := newCommands(nil).windows()
+			panes, _, _ := newCommands().windows()
 
 			require.Equal(t, [][]string{{"/p/one/plan.yaml", "#ffb86c"}, {"", ""}},
 				[][]string{{panes[0].storyPlan, panes[0].storyColour}, {panes[1].storyPlan, panes[1].storyColour}})
@@ -191,7 +187,7 @@ func TestCommands(t *testing.T) {
 				"Work:3\tdone\t%3\t"+two+"\t\t✅\t\t\t✳ Done\n"+
 				"Work:4\tshell\t%4\t"+one+"\t\t\t\t\tzsh\n")
 
-			_, _, agents := newCommands(nil).windows()
+			_, _, agents := newCommands().windows()
 
 			require.Equal(t, []agent{
 				{Pane: "%1", Status: "waiting", Title: "✳ Asks"},
@@ -200,25 +196,13 @@ func TestCommands(t *testing.T) {
 			}, agents)
 		})
 
-		t.Run("a snapshot carries the agents with the stories", func(t *testing.T) {
-			withStubs(t)
-			repo := gitRepo(t)
-			writeFile(t, filepath.Join(repo, "story.json"), `[{"plan": "p.yaml", "story_slug": "s", "deliverables": []}]`)
-			t.Setenv("PANES", "Work:1\tmain\t%1\t"+repo+"\t\t💬\t\t\t✳ Asks\n")
-
-			s, err := newCommands(nil).snapshot()
-
-			require.NoError(t, err)
-			require.Equal(t, []agent{{Pane: "%1", Status: "waiting", Title: "✳ Asks"}}, s.agents)
-		})
-
 		t.Run("the features are what clerk feature list prints for the repo, without a fetch", func(t *testing.T) {
 			log := withStubs(t)
 			root := gitRepo(t)
 			writeFile(t, filepath.Join(root, "features.json"), `[{"feature": "docs/proposals/pay.md", "title": "Pay", "state": "ready",
 				"stories_total": 3, "stories_merged": 1, "goals_total": 2, "goals_done": 0}]`)
 
-			found, err := newCommands(nil).features(root)
+			found, err := newCommands().features(root)
 
 			require.NoError(t, err)
 			require.Equal(t, []feature{{Path: "docs/proposals/pay.md", Title: "Pay", State: "ready",
@@ -232,7 +216,7 @@ func TestCommands(t *testing.T) {
 			writeFile(t, filepath.Join(root, "feature.json"), `{"running": ["s/a"], "stories_files": ["user-stories/pay.md"],
 				"stories": [{"id": "US-001", "key": "pay/US-001", "ticket": null, "state": "ready", "goals": ["G1"]}]}`)
 
-			f, err := newCommands(nil).feature(root, "docs/proposals/pay.md")
+			f, err := newCommands().feature(root, "docs/proposals/pay.md")
 
 			require.NoError(t, err)
 			require.Equal(t, []string{"s/a"}, f.Running)
@@ -240,22 +224,10 @@ func TestCommands(t *testing.T) {
 			require.Equal(t, []string{"clerk feature docs/proposals/pay.md --no-fetch in " + root}, logOf(t, log, "clerk feature"))
 		})
 
-		t.Run("a fetched feature is what clerk feature prints for it after its own fetch", func(t *testing.T) {
-			log := withStubs(t)
-			root := gitRepo(t)
-			writeFile(t, filepath.Join(root, "feature.json"), `{"running": ["s/a"]}`)
-
-			f, err := newCommands(nil).fetchFeature(root, "docs/proposals/pay.md")
-
-			require.NoError(t, err)
-			require.Equal(t, []string{"s/a"}, f.Running)
-			require.Equal(t, []string{"clerk feature docs/proposals/pay.md in " + root}, logOf(t, log, "clerk feature"))
-		})
-
 		t.Run("a capture keeps the end of the pane, without the blank lines under it", func(t *testing.T) {
 			withStubs(t)
 
-			text := newCommands(nil).capture("%1", 2)
+			text := newCommands().capture("%1", 2)
 
 			require.Equal(t, "\nthe question", text)
 		})
@@ -265,7 +237,7 @@ func TestCommands(t *testing.T) {
 		t.Run("going to a window selects it and switches the client to its session", func(t *testing.T) {
 			log := withStubs(t)
 
-			require.NoError(t, newCommands(nil).switchTo("/dev/ttys004", "Work:7"))
+			require.NoError(t, newCommands().switchTo("/dev/ttys004", "Work:7"))
 
 			require.Equal(t, []string{"tmux select-window -t Work:7", "tmux switch-client -c /dev/ttys004 -t Work"}, logOf(t, log, "tmux"))
 		})
@@ -275,7 +247,7 @@ func TestCommands(t *testing.T) {
 			repo := gitRepo(t)
 			d := &deliverable{ID: "fresh", raw: []byte(`{"id":"fresh"}`), plan: &plan{Slug: "age-1-story", root: repo}}
 
-			text, err := newCommands(nil).open("/dev/ttys004", d)
+			text, err := newCommands().open("/dev/ttys004", d)
 
 			require.NoError(t, err)
 			require.Equal(t, "starting fresh", text)
@@ -294,7 +266,7 @@ func TestCommands(t *testing.T) {
 			t.Setenv("OPEN_REFUSES", "1")
 			d := &deliverable{ID: "fresh", raw: []byte(`{}`), plan: &plan{Slug: "s", root: gitRepo(t)}}
 
-			_, err := newCommands(nil).open("", d)
+			_, err := newCommands().open("", d)
 
 			require.EqualError(t, err, "fresh is blocked by asks")
 		})
@@ -303,7 +275,7 @@ func TestCommands(t *testing.T) {
 			log := withStubs(t)
 			repo := gitRepo(t)
 
-			require.NoError(t, newCommands(nil).closeWindow(repo, "age-8-gone"))
+			require.NoError(t, newCommands().closeWindow(repo, "age-8-gone"))
 
 			require.Equal(t, []string{"workmux close age-8-gone in " + repo}, logOf(t, log, "workmux"))
 		})
@@ -312,7 +284,7 @@ func TestCommands(t *testing.T) {
 			log := withStubs(t)
 			root := gitRepo(t)
 
-			target, err := newCommands(nil).claudeWindow("/dev/ttys004", root, "age-1-plan", "/deliver-story AGE-1: the story's section")
+			target, err := newCommands().claudeWindow("/dev/ttys004", root, "age-1-plan", "/deliver-story AGE-1: the story's section")
 
 			require.NoError(t, err)
 			require.Equal(t, "Work:age-1-plan", target)
@@ -327,7 +299,7 @@ func TestCommands(t *testing.T) {
 			log := withStubs(t)
 			t.Setenv("WINDOWS", "zsh\nage-1-plan\n")
 
-			target, err := newCommands(nil).claudeWindow("", gitRepo(t), "age-1-plan", "/deliver-story AGE-1")
+			target, err := newCommands().claudeWindow("", gitRepo(t), "age-1-plan", "/deliver-story AGE-1")
 
 			require.NoError(t, err)
 			require.Equal(t, "Work:age-1-plan", target)
@@ -339,7 +311,7 @@ func TestCommands(t *testing.T) {
 			repo := gitRepo(t)
 			d := &deliverable{ID: "next", raw: []byte(`{"id":"next"}`), plan: &plan{Slug: "age-3-story", root: repo}}
 
-			text, err := newCommands(nil).start(d, true)
+			text, err := newCommands().start(d, true)
 
 			require.NoError(t, err)
 			require.Equal(t, "starting fresh", text)
@@ -356,7 +328,7 @@ func TestCommands(t *testing.T) {
 		t.Run("an archive passes --force only when asked", func(t *testing.T) {
 			log := withStubs(t)
 			repo := gitRepo(t)
-			c := newCommands(nil)
+			c := newCommands()
 
 			require.NoError(t, c.archive(repo, "/p/one.yaml", false))
 			require.NoError(t, c.archive(repo, "/p/two.yaml", true))
@@ -376,9 +348,9 @@ func TestCommands(t *testing.T) {
 			t.Cleanup(answering.Close)
 			_, port, err := net.SplitHostPort(strings.TrimPrefix(answering.URL, "http://"))
 			require.NoError(t, err)
-			t.Setenv("TMUX_DELIVERABLES_PORT", port)
+			t.Setenv("CLERK_UI_PORT", port)
 
-			page, err := newCommands(nil).openChart("/repos/a", "docs/proposals/pay.md")
+			page, err := newCommands().openChart("/repos/a", "docs/proposals/pay.md")
 
 			require.NoError(t, err)
 			require.Equal(t, "http://127.0.0.1:"+port+"/?feature=docs%2Fproposals%2Fpay.md&root=%2Frepos%2Fa", page)
@@ -396,7 +368,7 @@ func TestCommands(t *testing.T) {
 			writeFile(t, filepath.Join(repo, ".git", "clerk", "runs", "br-build", "run.json"),
 				`{"started_at": "2026-11-25T05:07:26Z", "finished_at": "2026-11-25T06:16:37Z", "land": {"landed": false, "at": "2026-11-25T06:15:45Z"}}`)
 
-			times := newCommands(nil).runTimes(repo, []*deliverable{{ID: "build", Branch: "br-build"}})
+			times := newCommands().runTimes(repo, []*deliverable{{ID: "build", Branch: "br-build"}})
 
 			require.Equal(t, map[string]string{
 				"br-build": "started 2026-11-25T05:07:26Z, finished 2026-11-25T06:16:37Z, landed 2026-11-25T06:17:31Z",
@@ -408,7 +380,7 @@ func TestCommands(t *testing.T) {
 			writeFile(t, filepath.Join(repo, ".git", "clerk", "runs", "br-build", "run.json"),
 				`{"started_at": "2026-11-25T05:07:26Z", "land": {"landed": true, "at": "2026-11-25T06:15:45Z"}}`)
 
-			times := newCommands(nil).runTimes(repo, []*deliverable{{ID: "build", Branch: "br-build"}})
+			times := newCommands().runTimes(repo, []*deliverable{{ID: "build", Branch: "br-build"}})
 
 			require.Equal(t, map[string]string{
 				"br-build": "started 2026-11-25T05:07:26Z, finished -, landed 2026-11-25T06:15:45Z",
@@ -425,7 +397,7 @@ func TestCommands(t *testing.T) {
 				{ID: "open", Branch: "br-open", PR: &pullRequest{Number: 1, State: "open"}},
 			}
 
-			times := newCommands(nil).runTimes(repo, ds)
+			times := newCommands().runTimes(repo, ds)
 
 			require.Equal(t, map[string]string{
 				"br-board": "started -, finished -, landed 2026-11-26T10:00:00Z",

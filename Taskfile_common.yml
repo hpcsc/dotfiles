@@ -54,9 +54,9 @@ tasks:
     cmds:
       - ./tests/doctor-test.sh
 
-  test:tmux-deliverables:
-    desc: Run the tests of the tmux-deliverables TUI
-    dir: ./tools/tmux-deliverables
+  test:clerk-ui:
+    desc: Run the tests of the clerk-ui TUI
+    dir: ./tools/clerk-ui
     cmds:
       - go test ./...
 
@@ -75,7 +75,7 @@ tasks:
       - task: test:guidelines
       - task: test:tmux-custom-keys
       - task: test:doctor
-      - task: test:tmux-deliverables
+      - task: test:clerk-ui
       - task: gen:skills:check
 
   base:
@@ -106,7 +106,7 @@ tasks:
       - neovim
       - tmux
       - workmux-form
-      - tmux-deliverables
+      - clerk-ui
       - claude-code
       - claude-settings
 
@@ -243,10 +243,10 @@ tasks:
       - mkdir -p "$HOME/.local/bin"
       - ~/.local/bin/mise exec go -- go build -o "$HOME/.local/bin/workmux-new-form" .
 
-  tmux-deliverables:
-    desc: Build the tmux-deliverables TUI to ~/.local/bin - requires go (mise)
+  clerk-ui:
+    desc: Build the clerk-ui TUI to ~/.local/bin - requires go (mise)
     run: once
-    dir: ./tools/tmux-deliverables
+    dir: ./tools/clerk-ui
     cmds:
       - mkdir -p "$HOME/.local/bin"
-      - ~/.local/bin/mise exec go -- go build -o "$HOME/.local/bin/tmux-deliverables" .
+      - ~/.local/bin/mise exec go -- go build -o "$HOME/.local/bin/clerk-ui" .

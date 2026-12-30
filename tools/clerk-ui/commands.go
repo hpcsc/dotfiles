@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -14,7 +13,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,43 +25,38 @@ var _ runner = (*commands)(nil)
 // commands runs tmux, git, clerk, workmux and deliverable-open, the way a person does
 // from a shell.
 type commands struct {
-	// projectRoots hold one repo in each folder. A repo there with a live story is read
-	// even when no pane is in it, because a story is under way before its first window.
-	projectRoots []string
-	chartPort    int
+	chartPort int
 }
 
-func newCommands(projectRoots []string) *commands {
-	return &commands{projectRoots: projectRoots, chartPort: chartPort()}
+func newCommands() *commands { return &commands{chartPort: chartPort()} }
+
+// A merged PR reaches clerk through gh, and a fetch costs seconds, so only a person asks
+// for one.
+func (c *commands) work(root string, fetch bool) (work, error) {
+	args := []string{"tree"}
+	if !fetch {
+		args = append(args, "--no-fetch")
+	}
+	var w work
+	err := clerkJSON(root, &w, args...)
+	return w, err
 }
 
-func (c *commands) snapshot() (snapshot, error) {
-	panes, rootOf, agents := c.panes()
-	roots := rootsOf(rootOf)
-	repos := slices.Clone(roots)
-	for _, root := range c.reposWithStories() {
-		if !slices.Contains(repos, root) {
-			repos = append(repos, root)
-		}
-	}
-	sort.Strings(repos)
+func (c *commands) runs(root string) ([]runRecord, error) {
+	var found []runRecord
+	err := clerkJSON(root, &found, "runs")
+	return found, err
+}
 
-	plansOf := make([][]*plan, len(repos))
-	var wg sync.WaitGroup
-	for i, root := range repos {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			plansOf[i] = storiesIn(root)
-		}()
+func clerkJSON(root string, into any, args ...string) error {
+	out, err := run(root, "clerk", args...)
+	if err != nil {
+		return err
 	}
-	wg.Wait()
-
-	s := snapshot{panes: panes, rootOf: rootOf, agents: agents}
-	for _, plans := range plansOf {
-		s.plans = append(s.plans, plans...)
+	if json.Unmarshal(out, into) != nil {
+		return fmt.Errorf("clerk %s did not print JSON", args[0])
 	}
-	return s, nil
+	return nil
 }
 
 func (c *commands) windows() ([]pane, map[string]string, []agent) {
@@ -125,78 +118,6 @@ func (c *commands) panes() ([]pane, map[string]string, []agent) {
 	return panes, rootOf, agents
 }
 
-func rootsOf(rootOf map[string]string) []string {
-	var roots []string
-	for _, root := range rootOf {
-		if !slices.Contains(roots, root) {
-			roots = append(roots, root)
-		}
-	}
-	return roots
-}
-
-// reposWithStories are the repos under the project roots with a plan, or a breakdown with
-// its task record, outside tasks/completed/.
-func (c *commands) reposWithStories() []string {
-	var repos []string
-	for _, root := range c.projectRoots {
-		entries, err := os.ReadDir(root)
-		if err != nil {
-			continue
-		}
-		for _, e := range entries {
-			dir := filepath.Join(root, e.Name())
-			if e.IsDir() && hasLiveStory(filepath.Join(dir, "tasks")) {
-				if real, err := filepath.EvalSymlinks(dir); err == nil {
-					repos = append(repos, real)
-				}
-			}
-		}
-	}
-	return repos
-}
-
-func hasLiveStory(tasks string) bool {
-	found := errors.New("found")
-	err := filepath.WalkDir(tasks, func(path string, e os.DirEntry, err error) error {
-		switch {
-		case err != nil:
-			return filepath.SkipDir
-		case e.IsDir() && e.Name() == "completed":
-			return filepath.SkipDir
-		case !e.IsDir() && (e.Name() == "plan.yaml" || e.Name() == "plan.yml"):
-			return found
-		case !e.IsDir() && filepath.Ext(path) == ".md" && isFile(strings.TrimSuffix(path, ".md")+".json"):
-			return found
-		}
-		return nil
-	})
-	return errors.Is(err, found)
-}
-
-func isFile(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && !info.IsDir()
-}
-
-// storiesIn asks clerk for the stories of one repo, with each breakdown that no plan holds
-// as a story of its own. `--no-fetch` because a PR merged on GitHub reaches clerk through
-// gh, and a fetch on each read costs seconds.
-func storiesIn(root string) []*plan {
-	out, err := run(root, "clerk", "story", "--no-fetch", "--breakdowns")
-	if err != nil {
-		return nil
-	}
-	var plans []*plan
-	if json.Unmarshal(out, &plans) != nil {
-		return nil
-	}
-	for _, p := range plans {
-		p.root = root
-	}
-	return plans
-}
-
 func mainRoot(path string) string {
 	out, err := run(path, "git", "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
@@ -211,20 +132,6 @@ func (c *commands) capture(pane string, lines int) string {
 		return ""
 	}
 	return lastLines(string(out), lines)
-}
-
-func (c *commands) readFile(path string, lines int) string {
-	f, err := os.Open(path)
-	if err != nil {
-		return ""
-	}
-	defer f.Close()
-	var b strings.Builder
-	scanner := bufio.NewScanner(f)
-	for n := 0; n < lines && scanner.Scan(); n++ {
-		b.WriteString(scanner.Text() + "\n")
-	}
-	return b.String()
 }
 
 func (c *commands) switchTo(client, target string) error {
@@ -273,38 +180,16 @@ func (c *commands) archive(root, planPath string, force bool) error {
 	return err
 }
 
-// No fetch: the list only counts, and a fetch makes the planner wait for origin.
 func (c *commands) features(root string) ([]feature, error) {
-	out, err := run(root, "clerk", "feature", "list", "--no-fetch")
-	if err != nil {
-		return nil, err
-	}
 	var found []feature
-	if err := json.Unmarshal(out, &found); err != nil {
-		return nil, errors.New("clerk feature list did not print JSON")
-	}
-	return found, nil
+	err := clerkJSON(root, &found, "feature", "list", "--no-fetch")
+	return found, err
 }
 
-// No fetch: a merged PR reaches clerk through gh, and a fetch costs seconds.
 func (c *commands) feature(root, path string) (feature, error) {
-	return c.readFeature(root, path, "--no-fetch")
-}
-
-func (c *commands) fetchFeature(root, path string) (feature, error) {
-	return c.readFeature(root, path)
-}
-
-func (c *commands) readFeature(root, path string, flags ...string) (feature, error) {
-	out, err := run(root, "clerk", append([]string{"feature", path}, flags...)...)
-	if err != nil {
-		return feature{}, err
-	}
 	var f feature
-	if err := json.Unmarshal(out, &f); err != nil {
-		return feature{}, errors.New("clerk feature did not print JSON")
-	}
-	return f, nil
+	err := clerkJSON(root, &f, "feature", path, "--no-fetch")
+	return f, err
 }
 
 func (c *commands) claudeWindow(client, root, name, prompt string) (string, error) {
@@ -493,14 +378,14 @@ func (c *commands) chartServerAnswers(address string) bool {
 	return resp.StatusCode == http.StatusOK && string(body) == pingAnswer
 }
 
-// startChartServer starts `tmux-deliverables serve` in a session of its own, so that it
+// startChartServer starts `clerk-ui serve` in a session of its own, so that it
 // stays when the popup closes. It stops one minute after the last page closes.
 func (c *commands) startChartServer(address string) error {
 	self, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	logPath := filepath.Join(os.TempDir(), "tmux-deliverables-serve.log")
+	logPath := filepath.Join(os.TempDir(), "clerk-ui-serve.log")
 	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 	if err != nil {
 		return err

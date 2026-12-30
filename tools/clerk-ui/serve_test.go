@@ -32,7 +32,7 @@ func get(s *server, host, path string, query url.Values) *httptest.ResponseRecor
 func TestServer(t *testing.T) {
 	t.Run("chart", func(t *testing.T) {
 		t.Run("gives the chart of the feature as JSON, with every story and without the merged stories", func(t *testing.T) {
-			f := newFake(nil, nil)
+			f := newFake(work{}, nil)
 			f.opened = signIn()
 			f.opened.Stories[1].State = "merged"
 			f.opened.Stories[1].Deliverables = []json.RawMessage{plannedJSON("age-2-planned", "done", "merged", 1, 1)}
@@ -64,7 +64,7 @@ func TestServer(t *testing.T) {
 		})
 
 		t.Run("refuses a root that is not an absolute path", func(t *testing.T) {
-			w := get(serverOn(newFake(nil, nil)), "127.0.0.1:7468", "/api/chart",
+			w := get(serverOn(newFake(work{}, nil)), "127.0.0.1:7468", "/api/chart",
 				url.Values{"root": {"repos/a"}, "feature": {"docs/proposals/sign-in.md"}})
 
 			require.Equal(t, http.StatusBadRequest, w.Code)
@@ -73,7 +73,7 @@ func TestServer(t *testing.T) {
 
 	t.Run("features", func(t *testing.T) {
 		t.Run("lists the features of the repo", func(t *testing.T) {
-			f := newFake(nil, nil)
+			f := newFake(work{}, nil)
 			f.featureList = twoFeatures()
 
 			w := get(serverOn(f), "127.0.0.1:7468", "/api/features", url.Values{"root": {"/repos/a"}})
@@ -86,7 +86,7 @@ func TestServer(t *testing.T) {
 
 	t.Run("page", func(t *testing.T) {
 		t.Run("is the chart page", func(t *testing.T) {
-			w := get(serverOn(newFake(nil, nil)), "localhost:7468", "/", nil)
+			w := get(serverOn(newFake(work{}, nil)), "localhost:7468", "/", nil)
 
 			require.Equal(t, http.StatusOK, w.Code)
 			require.Equal(t, "text/html; charset=utf-8", w.Header().Get("Content-Type"))
@@ -96,7 +96,7 @@ func TestServer(t *testing.T) {
 
 	t.Run("hosts", func(t *testing.T) {
 		t.Run("refuses a request for another host, so that a page of another site reads no chart", func(t *testing.T) {
-			f := newFake(nil, nil)
+			f := newFake(work{}, nil)
 			f.opened = signIn()
 
 			w := get(serverOn(f), "evil.test:7468", "/api/chart",
@@ -130,7 +130,7 @@ func TestServer(t *testing.T) {
 		})
 
 		t.Run("with no page ever open, the server must stop when the idle time from its start is over", func(t *testing.T) {
-			s := newServer(newFake(nil, nil), 7468, 2)
+			s := newServer(newFake(work{}, nil), 7468, 2)
 
 			stoppedAtOnce := s.mustStop(time.Minute)
 
@@ -145,7 +145,7 @@ func runningServer(t *testing.T) (*server, string) {
 	t.Helper()
 	listening := httptest.NewUnstartedServer(nil)
 	port := listening.Listener.Addr().(*net.TCPAddr).Port
-	s := newServer(newFake(nil, nil), port, 2)
+	s := newServer(newFake(work{}, nil), port, 2)
 	listening.Config.Handler = s
 	listening.Start()
 	t.Cleanup(listening.Close)

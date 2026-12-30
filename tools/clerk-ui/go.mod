@@ -1,4 +1,4 @@
-module tmux-deliverables
+module clerk-ui
 
 go 1.25.5
 

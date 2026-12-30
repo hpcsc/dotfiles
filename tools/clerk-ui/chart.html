@@ -593,7 +593,7 @@ td.nowrap { white-space: nowrap; }
     });
     events.addEventListener('error', () => {
       serverGone = true;
-      const text = 'The chart server stopped. Press o in the planner, or run tmux-deliverables chart, to start it again.';
+      const text = 'The chart server stopped. Press c in clerk ui, or run clerk ui chart, to start it again.';
       if (featurePath) setStatus(text, true); else card.replaceChildren(tag('p', text));
     });
   }
@@ -601,7 +601,7 @@ td.nowrap { white-space: nowrap; }
   function isVisible() { return document.visibilityState === 'visible'; }
 
   if (!root) {
-    card.replaceChildren(tag('p', 'Open this page with tmux-deliverables chart, or from the planner with o.'));
+    card.replaceChildren(tag('p', 'Open this page with clerk ui chart, or with c in clerk ui.'));
   } else {
     watchServer();
     if (!featurePath) {

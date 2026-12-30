@@ -580,6 +580,87 @@ func TestUI(t *testing.T) {
 		})
 	})
 
+	t.Run("the statistics", func(t *testing.T) {
+		seconds := func(n int) *int { return &n }
+		record := func(run string, minutes, findings int, cost float64, output int) runRecord {
+			r := runRecord{Run: run, StartedAt: time.Date(2026, 10, 1, 8, 0, 0, 0, time.UTC), FinishedAt: time.Date(2026, 10, 1, 9, 0, 0, 0, time.UTC), Seconds: minutes * 60,
+				Steps: []runStep{{"build", time.Time{}, seconds(minutes * 45)}, {"audit", time.Time{}, seconds(minutes * 15)}}, Tasks: []runTask{{"1", seconds(600)}}}
+			r.Audit.Findings, r.Audit.Cost, r.Audit.Severities = findings, cost, map[string]int{"low": findings}
+			if output > 0 {
+				r.Tokens = &struct {
+					Output int `json:"output"`
+					Turns  int `json:"turns"`
+				}{output, 1}
+			}
+			return r
+		}
+		twoStories := func() *fakeRunner {
+			w := signInWork()
+			w.Features[0].Stories[1].Deliverables = append(w.Features[0].Stories[1].Deliverables, plannedJSON("age-2-planned", "done", "merged", 1, 1))
+			f := newFake(w, nil)
+			f.records = []runRecord{record("br-building", 60, 4, 10, 200_000), record("br-next", 20, 1, 2.5, 0), record("br-done", 120, 0, 40, 0), record("br-elsewhere", 999, 99, 999, 9)}
+			return f
+		}
+
+		t.Run("add up the runs under the item, and say how many have tokens", func(t *testing.T) {
+			s := openOn(t, twoStories(), false)
+			s.to("US-003")
+
+			s.press("3")
+
+			s.panelHas("40m", "1h20m in all", "200k", "1 of 2 runs", "$12.50", "2.5 a run", "75%", "25%")
+		})
+
+		t.Run("have a row for each item under this one, and > sorts them by the next column", func(t *testing.T) {
+			s := openOn(t, twoStories(), false)
+			s.to("Sign in")
+			s.press("3")
+			order := func() []string {
+				var ids []string
+				for _, l := range s.panel() {
+					if f := strings.Fields(l); len(f) > 0 && strings.HasPrefix(f[0], "US-") {
+						ids = append(ids, f[0])
+					}
+				}
+				return ids
+			}
+
+			byTime := order()
+			s.press("<")
+
+			require.Equal(t, []string{"US-002", "US-003"}, byTime)
+			require.Equal(t, []string{"US-003", "US-002"}, order())
+			s.panelHas("▾findings")
+		})
+
+		t.Run("enter on a row goes into that item, with its own statistics", func(t *testing.T) {
+			s := openOn(t, twoStories(), false)
+			s.to("Sign in")
+
+			s.press("3", "enter", "enter")
+
+			require.Contains(t, s.path(), "story US-002")
+			s.panelHas("$40.00", "By deliverable")
+		})
+
+		t.Run("of a deliverable show the time of each task", func(t *testing.T) {
+			s := openOn(t, twoStories(), true)
+			s.to("building")
+
+			s.press("3")
+
+			s.panelHas("By task", "1 Draw the form", "10m")
+		})
+
+		t.Run("say when no run finished", func(t *testing.T) {
+			s := openOn(t, newFake(signInWork(), nil), true)
+
+			s.press("3")
+
+			s.panelHas("No record gives a finished run here.")
+		})
+	})
+
 	t.Run("the next step", func(t *testing.T) {
 		for _, c := range []struct{ name, on, action string }{
 			{"a ready story gets a window that plans it from its section of the stories file", "US-001",
@@ -765,7 +846,7 @@ func TestUI(t *testing.T) {
 				s := openOn(t, f, true)
 				s.send(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 
-				for _, keys := range [][]string{{}, {"j", "j", "j"}, {"2"}, {"enter"}, {"?"}} {
+				for _, keys := range [][]string{{}, {"j", "j", "j"}, {"2"}, {"3"}, {"enter"}, {"?"}} {
 					s.press(keys...)
 					require.Len(t, s.lines(), size[1])
 					for _, l := range s.lines() {

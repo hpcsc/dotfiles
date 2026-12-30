@@ -22,10 +22,11 @@ type tab int
 const (
 	overviewTab tab = iota
 	timelineTab
+	statsTab
 	tabCount
 )
 
-var tabNames = [tabCount]string{"Overview", "Timeline"}
+var tabNames = [tabCount]string{"Overview", "Timeline", "Stats"}
 
 // question waits for y before it runs a change.
 type question struct {
@@ -91,6 +92,7 @@ type ui struct {
 	back       []place
 	wide       bool // the panel has the full width
 	showMerged bool // on the timeline of a feature
+	sortedBy   int  // the column of the statistics, in sortKeys
 	rowAt      map[string]string
 	panelTop   int
 
@@ -266,8 +268,11 @@ func (u ui) page() page {
 		return page{}
 	}
 	width := u.layout().panelWidth - 4
-	if u.tab == timelineTab {
+	switch u.tab {
+	case timelineTab:
 		return u.timelinePage(it, width)
+	case statsTab:
+		return u.statsPage(it, width)
 	}
 	return overviewPage(it, u.runs, width, u.now())
 }
@@ -418,6 +423,14 @@ func (u ui) command(name string) (ui, tea.Cmd) {
 	case "d":
 		if u.tab == timelineTab {
 			u.showMerged = !u.showMerged
+		}
+	case "<", ">":
+		if u.tab == statsTab {
+			step := 1
+			if name == "<" {
+				step = len(sortKeys) - 1
+			}
+			u.sortedBy = (u.sortedBy + step) % len(sortKeys)
 		}
 	case "r":
 		u.loading = true
@@ -727,6 +740,9 @@ func (u ui) keysLine() string {
 			to = "back"
 		}
 		keys = [][2]string{{"j k", "move"}, {"enter", "go in"}, {"q", to}, {"1-" + fmt.Sprint(int(tabCount)), "tabs"}, {"z", "full width"}, {"J K", "scroll"}, {"?", "help"}}
+		if u.tab == statsTab {
+			keys = slices.Insert(keys, 3, [2]string{"< >", "sort"})
+		}
 	}
 	l := line{{" ", normal}}
 	for _, k := range keys {
@@ -749,12 +765,13 @@ var helpText = [][2]string{
 	{"/", "filter the tree"},
 	{"", ""},
 	{"The right panel", ""},
-	{"1 2", "overview and timeline"},
+	{"1 2 3", "overview, timeline and stats"},
 	{"enter", "go into the row under the cursor"},
 	{"q", "go back one step, then to the tree, then close"},
 	{"z", "give the panel the full width"},
 	{"J K", "scroll the text"},
 	{"d", "the merged stories on the timeline"},
+	{"< >", "sort the statistics"},
 	{"", ""},
 	{"Act on the item under the cursor", ""},
 	{"n", "next step: write stories, plan, or start"},

@@ -1658,6 +1658,42 @@ eq "the breakdowns of a plan stay deliverables of that plan" "story-a" \
    "$(run "$R22" story --no-fetch --breakdowns | jq -r '[.[].story_slug] | join(",")')"
 
 # --------------------------------------------------------------------------------
+printf '\nstory --breakdowns — a run that no plan holds, from its record and its worktree\n'
+
+R46=$(new_repo)
+rows() { run "$R46" story --no-fetch --breakdowns "$@" | jq -r '[.[] | "\(.story_slug):\(.deliverables[0].state):\(.deliverables[0].done)/\(.deliverables[0].total)"] | sort | join(" ")'; }
+# ledger <name> <finished> <request> [<breakdown>]
+ledger() {
+  mkdir -p "$R46/.git/clerk/runs/$1"
+  jq -n --arg s "$1" --argjson f "$2" --arg r "$3" --arg b "${4:-}" \
+    '{slug:$s, request:$r, finished:$f} + (if $b == "" then {} else {breakdown:{tasks_file:$b}} end)' > "$R46/.git/clerk/runs/$1/run.json"
+}
+eq "a repo with no plan and no run has nothing to list" "2" "$(run "$R46" story --no-fetch --breakdowns >/dev/null 2>&1; echo $?)"
+git -C "$R46" worktree add -q "$R46/.worktrees/fix-date" -b fix-date
+mkdir -p "$R46/.worktrees/fix-date/tasks"
+printf '# Fix the date\n' > "$R46/.worktrees/fix-date/tasks/fix-date.md"
+printf '{"story_id":"app/US-007","tasks":[{"n":1,"title":"a","done":true},{"n":2,"title":"b","done":false}]}\n' > "$R46/.worktrees/fix-date/tasks/fix-date.json"
+ledger fix-date false "the date is wrong" "$R46/.worktrees/fix-date/tasks/fix-date.md"
+eq "a run whose breakdown is only in its worktree is listed, with its progress" "fix-date:in-progress:1/2" "$(rows)"
+S46=$(run "$R46" story --no-fetch --breakdowns)
+eq "with its title, its request and the story that its task record names" "Fix the date|the date is wrong|app/US-007" \
+   "$(printf '%s' "$S46" | jq -r '.[0] | [.story, .request, .story_id] | join("|")')"
+eq "and its worktree, so a person can go to it" "$R46/.worktrees/fix-date" "$(printf '%s' "$S46" | jq -r '.[0].deliverables[0].worktree')"
+eq "without --breakdowns it is not a plan" "2" "$(run "$R46" story --no-fetch >/dev/null 2>&1; echo $?)"
+git -C "$R46" branch new-run
+ledger new-run false "say why the diff is empty"
+eq "a run that has no tasks yet is listed" "fix-date:in-progress:1/2 new-run:in-progress:0/0" "$(rows)"
+ledger lost-run false "started, then given up"
+eq "an unfinished run whose branch is gone is over, so it is not live work" "fix-date:in-progress:1/2 new-run:in-progress:0/0" "$(rows)"
+eq "and --archived says that it stopped" "stopped" \
+   "$(run "$R46" story --no-fetch --breakdowns --archived | jq -r '.[] | select(.story_slug=="lost-run") | .deliverables[0].state')"
+git -C "$R46/.worktrees/fix-date" add -A && git -C "$R46/.worktrees/fix-date" commit -qm "Fix the date"
+ledger fix-date true "the date is wrong" "$R46/.worktrees/fix-date/tasks/fix-date.md"
+eq "a finished run with commits that main lacks waits for its merge" "fix-date:awaiting-merge:1/2 new-run:in-progress:0/0" "$(rows)"
+git -C "$R46" merge -q --ff-only fix-date
+eq "a run whose breakdown landed is listed once" "1" \
+   "$(run "$R46" story --no-fetch --breakdowns --archived | jq '[.[] | select(.story_slug=="fix-date")] | length')"
+
 printf '\nstory --archived — the plans and breakdowns under tasks/completed/, and the story_id of each\n'
 
 R45=$(new_repo)

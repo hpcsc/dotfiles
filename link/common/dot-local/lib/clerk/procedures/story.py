@@ -7,10 +7,10 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 
-from clerk.domain.delivery import settle
+from clerk.domain.delivery import OVER, settle
 from clerk.domain.breakdown import Breakdown
 from clerk.base.lib import ClerkError, git, git_ok, gitout, worktree_for
-from clerk.base.repo import archive_path, breakdown_paths, find_archived, repo, resolve_tasks_arg, run_section
+from clerk.base.repo import archive_path, breakdown_paths, find_archived, ledger_read, repo, resolve_tasks_arg, run_section
 
 GITHUB_REMOTE = re.compile(r"github\.com[:/](?P<owner>[^/]+)/(?P<name>[^/]+?)(?:\.git)?/?$")
 PR_FIELDS = (
@@ -92,6 +92,10 @@ def runs_by_breakdown(checkout):
     return found
 
 
+def title_of_breakdown(path):
+    return next((line[2:].strip() for line in Path(path).read_text().splitlines() if line.startswith("# ")), None)
+
+
 def breakdown_plan(path, tasks_home, runs, branches):
     """A breakdown that no plan holds, as a plan with one deliverable. Its branch is the one
     its run is named for, else its slug, the branch that deliverable-open starts it on."""
@@ -100,11 +104,45 @@ def breakdown_plan(path, tasks_home, runs, branches):
     if home / "tasks" not in p.parents:
         raise ClerkError(f"{path} is not under {home / 'tasks'}")
     slug = p.stem if p.parent in (home / "tasks", home / "tasks" / "completed") else p.parent.name
-    title = next((line[2:].strip() for line in p.read_text().splitlines() if line.startswith("# ")), slug)
+    title = title_of_breakdown(p) or slug
     bound = runs.get(str(p), [])
     branch = next((b for b in bound if b in branches), bound[0] if bound else slug)
     deliverable = {"id": slug, "title": title, "branch": branch, "handle": slug, "tasks": str(p.relative_to(home))}
     return {"story": title, "story_slug": slug, "story_id": record_of(p).get("story_id"), "deliverables": [deliverable]}
+
+
+def path_in_tasks(tasks_file):
+    """tasks/<story>/tasks.md for the path of a breakdown in any worktree, also one that is gone."""
+    return "tasks/" + str(tasks_file).rsplit("/tasks/", 1)[-1]
+
+
+def runs_without_plan(checkout, tasks_home, docs):
+    """(path, doc) for each run that no plan and no breakdown in `docs` holds. Its breakdown is
+    in its own worktree, where a listing of tasks/ does not find it, and a run that did not
+    decompose yet has none."""
+    planned = {d.get("branch") for doc in docs for d in doc.get("deliverables") or []}
+    found = []
+    for run_dir in sorted(checkout.runs_dir.iterdir()) if checkout.runs_dir and checkout.runs_dir.is_dir() else []:
+        meta = ledger_read(run_dir / "run.json")
+        if not isinstance(meta, dict) or run_dir.name in planned:
+            continue
+        bound = (meta.get("breakdown") or {}).get("tasks_file")
+        rel = path_in_tasks(bound) if bound else None
+        if rel and ((Path(tasks_home) / rel).is_file() or find_archived(Path(tasks_home) / rel)):
+            continue
+        breakdown = next((p for p in (bound and Path(bound), bound and find_archived(Path(bound))) if p and p.is_file()), None)
+        found.append((str(breakdown or run_dir / "run.json"), run_doc(run_dir.name, meta, breakdown, rel)))
+    return found
+
+
+def run_doc(name, meta, breakdown, rel):
+    """A run as a story with one deliverable, both named for the run."""
+    request = (meta.get("request") or "").strip()
+    title = (title_of_breakdown(breakdown) if breakdown else None) or (request.splitlines() or [name])[0]
+    deliverable = {"id": name, "title": title, "branch": name, "handle": name, "tasks": rel or [],
+                   "run_finished": bool(meta.get("finished"))}
+    return {"story": title, "story_slug": name, "story_id": record_of(breakdown).get("story_id") if breakdown else None,
+            "request": request, "deliverables": [deliverable]}
 
 
 def load_story(path, tasks_home, runs, branches):
@@ -300,7 +338,7 @@ def describe(deliverable, tasks_home, ref, checkout, branches, prefix):
     alias = None
     effective = branch
     exists = bool(branch) and branch in branches
-    if not exists:
+    if not exists and "run_finished" not in d:
         alias = branch_alias_for(did, branches)
         if alias:
             effective, exists = alias, True
@@ -347,6 +385,7 @@ def describe(deliverable, tasks_home, ref, checkout, branches, prefix):
         "affected_files": affected,
         "archived": archived,
         "deferred": d.get("status") == "deferred",
+        "run_finished": d.get("run_finished"),
     }
 
 
@@ -355,6 +394,11 @@ def checkout():
     if not r.default_branch:
         raise ClerkError("no default branch resolved, and every merged test is taken against one")
     return r, r.tasks_home or r.repo_root
+
+
+def no_plan(tasks_home, breakdowns):
+    what = "plan.yaml or breakdown" if breakdowns else "plan.yaml"
+    return ClerkError(f"no {what} under {tasks_home}/tasks outside completed/ — name one, or decompose a story first")
 
 
 def plans_named(plan_arg, tasks_home, breakdowns=False, archived=False):
@@ -366,9 +410,8 @@ def plans_named(plan_arg, tasks_home, breakdowns=False, archived=False):
     plans = find_plans(tasks_home, archived)
     if breakdowns:
         plans += breakdowns_without_plan(tasks_home, plans, archived)
-    if not plans and not archived:
-        what = "plan.yaml or breakdown" if breakdowns else "plan.yaml"
-        raise ClerkError(f"no {what} under {tasks_home}/tasks outside completed/ — name one, or decompose a story first")
+    if not plans and not archived and not breakdowns:
+        raise no_plan(tasks_home, breakdowns)
     return plans
 
 
@@ -383,12 +426,16 @@ def compare_ref(default_branch, no_fetch, warn=True):
     return f"origin/{default_branch}" if commit_of(f"origin/{default_branch}") else default_branch
 
 
-def stories_of(plans, checkout, tasks_home, ref):
+def stories_of(plans, checkout, tasks_home, ref, with_runs=False):
     branches = local_branches()
     windows = windows_by_worktree(checkout.worktrees, tmux_panes())
     runs = runs_by_breakdown(checkout) if any(p.endswith(".md") for p in plans) else {}
     with ThreadPoolExecutor() as pool:
         docs = list(pool.map(lambda p: load_story(p, tasks_home, runs, branches), plans))
+        if with_runs:
+            unplanned = runs_without_plan(checkout, tasks_home, docs)
+            plans = [*plans, *(path for path, _ in unplanned)]
+            docs += [doc for _, doc in unplanned]
         started = []
         for doc in docs:
             prefix = handle_prefix(doc)
@@ -415,6 +462,7 @@ def stories_of(plans, checkout, tasks_home, ref):
             "story_slug": doc.get("story_slug") or "",
             "story_id": doc.get("story_id") or None,
             "ticket": doc.get("ticket") or None,
+            "request": doc.get("request") or None,
             "approved": doc.get("approved") or None,
             "default_branch": checkout.default_branch,
             "pr_error": pr_error,
@@ -476,7 +524,13 @@ def stories(plan_arg=None, breakdowns=False, archived=False, no_fetch=False, war
     """The stories of the named plan, or of every live plan, with the state of each deliverable derived."""
     r, tasks_home = checkout()
     plans = plans_named(plan_arg, tasks_home, breakdowns, archived)
-    return stories_of(plans, r, tasks_home, compare_ref(r.default_branch, no_fetch, warn))
+    with_runs = breakdowns and not plan_arg
+    found = stories_of(plans, r, tasks_home, compare_ref(r.default_branch, no_fetch, warn), with_runs)
+    if not archived:
+        found = [s for s in found if s["plan"] in plans or not all(d["state"] in OVER for d in s["deliverables"])]
+        if not found:
+            raise no_plan(tasks_home, breakdowns)
+    return found
 
 
 def fast_forward_of(branch, default):

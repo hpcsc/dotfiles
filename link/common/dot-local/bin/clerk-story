@@ -9,7 +9,11 @@ deliverable is a decision too, and no branch or task record can show it. A defer
 deliverable reads as `deferred` until its work is merged.
 
 `--breakdowns` also lists each breakdown that no plan holds, as decompose-to-tasks writes
-it: a story with one deliverable, on the branch of the run that bound the breakdown.
+it: a story with one deliverable, on the branch of the run that bound the breakdown. It
+lists each run that no plan and no such breakdown holds in the same way, with the
+`request` that the run was given: a run keeps its breakdown in its own worktree, and has
+none before it decomposes. An unfinished run whose branch is gone reads as `stopped`, and
+is listed only with `--archived`, as a merged one is.
 
 `--archived` also lists the plans under tasks/completed/, and with `--breakdowns` the
 breakdowns there too. It is the whole record, so a repo with nothing in it answers `[]`.
@@ -214,7 +218,7 @@ def main(argv):
     ap = Parser()
     ap.add_argument("--table", action="store_true", help="a table for a human instead of JSON")
     ap.add_argument("--no-fetch", action="store_true", help="compare against origin as it was last fetched")
-    ap.add_argument("--breakdowns", action="store_true", help="also each breakdown that no plan holds")
+    ap.add_argument("--breakdowns", action="store_true", help="also each breakdown and each run that no plan holds")
     ap.add_argument("--archived", action="store_true", help="also the plans, and with --breakdowns the breakdowns, under tasks/completed/")
     ap.add_argument("plan", nargs="?", help="a plan.yaml or a breakdown; default: every live plan under tasks/")
     args = ap.parse_args(argv)

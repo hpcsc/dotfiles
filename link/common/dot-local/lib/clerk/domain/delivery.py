@@ -7,6 +7,7 @@ from clerk.base.lib import ClerkError
 IN_FLIGHT = {"planned", "approved", "in-progress", "awaiting-merge"}
 ADVANCE = ["blocked", "ready", "planned", "approved", "in-progress", "awaiting-merge", "merged"]
 CLOSED = {"merged", "moved", "deferred"}
+OVER = {"merged", "stopped"}
 
 
 class FeatureError(ClerkError):
@@ -26,8 +27,8 @@ def count_states(deliverables):
 
 def state_from_plans(plans, blocked_by):
     every = [d for p in plans for d in p["deliverables"]]
-    deliverables = [d for d in every if d["state"] != "deferred"]
-    deferred = len(every) - len(deliverables)
+    deliverables = [d for d in every if d["state"] not in ("deferred", "stopped")]
+    deferred = sum(1 for d in every if d["state"] == "deferred")
     states = {d["state"] for d in deliverables}
     if deliverables and states == {"merged"}:
         merged = f"every deliverable is merged ({len(deliverables)})"
@@ -47,6 +48,8 @@ def state_from_plans(plans, blocked_by):
 def plans_index(plans):
     by_ticket, by_story = {}, {}
     for p in plans:
+        if p["deliverables"] and all(d["state"] == "stopped" for d in p["deliverables"]):
+            continue
         if p.get("ticket"):
             by_ticket.setdefault(p["ticket"], []).append(p)
         if p.get("story_id"):
@@ -282,6 +285,8 @@ class Deliverable:
         d = self.record
         landed_by_pr = d.pop("landed_by_pr", False)
         finished = d["total"] > 0 and d["done"] >= d["total"]
+        if not d["branch_exists"] and d.get("run_finished"):
+            return f"the run finished, and branch {d['branch']} is gone"
         if not d["branch_exists"]:
             return f"branch {d['branch']} is gone and the task record reports {d['done']}/{d['total']}" if finished else None
         if d["ahead"] == 0:
@@ -319,9 +324,13 @@ def settle(deliverables):
     for d in deliverables:
         blocked = [dep for dep in d["depends_on"] if dep not in landed]
         d["blocked_by"] = blocked
-        deferred = d.pop("deferred")
+        deferred, run_finished = d.pop("deferred"), d.pop("run_finished", None)
         if d["merged"]:
             d["state"] = "merged"
+        elif run_finished is not None and not d["branch_exists"]:
+            d["state"], d["evidence"] = "stopped", f"the run did not finish, and branch {d['branch']} is gone"
+        elif run_finished is not None:
+            d["state"] = "awaiting-merge" if run_finished else "in-progress"
         elif deferred:
             d["state"] = "deferred"
         elif d["total"] > 0 and d["done"] >= d["total"]:

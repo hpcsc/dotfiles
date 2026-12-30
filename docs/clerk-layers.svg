@@ -68,7 +68,7 @@
 <rect x="659" y="243" width="9" height="2.5" rx="1.2" fill="#B89B72" opacity="0.8"><title>179 lines</title></rect>
 <rect x="710" y="218" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#B89B72" stroke-opacity="0.55"/>
 <text x="720" y="237" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">story</text>
-<rect x="716" y="243" width="15" height="2.5" rx="1.2" fill="#B89B72" opacity="0.8"><title>239 lines</title></rect>
+<rect x="716" y="243" width="15" height="2.5" rx="1.2" fill="#B89B72" opacity="0.8"><title>243 lines</title></rect>
 <rect x="774" y="218" width="63" height="30" rx="6" fill="#FFFFFF" stroke="#B89B72" stroke-opacity="0.55"/>
 <text x="784" y="237" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">verify</text>
 <rect x="780" y="243" width="3" height="2.5" rx="1.2" fill="#B89B72" opacity="0.8"><title>43 lines</title></rect>
@@ -143,7 +143,7 @@
 <rect x="358" y="399" width="37" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>598 lines</title></rect>
 <rect x="416" y="374" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
 <text x="426" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">story</text>
-<rect x="422" y="399" width="34" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>549 lines</title></rect>
+<rect x="422" y="399" width="37" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>603 lines</title></rect>
 <rect x="480" y="374" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
 <text x="490" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">tasks</text>
 <rect x="486" y="399" width="24" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>397 lines</title></rect>
@@ -167,7 +167,7 @@
 <rect x="661" y="454" width="154" height="44" rx="6" fill="#FFFFFF" stroke="#2F5D50" stroke-opacity="0.55"/>
 <text x="671" y="473" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">delivery</text>
 <text x="671" y="488" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#2F5D50">Feature, Deliverable</text>
-<rect x="667" y="493" width="70" height="2.5" rx="1.2" fill="#2F5D50" opacity="0.8"><title>356 lines</title></rect>
+<rect x="667" y="493" width="72" height="2.5" rx="1.2" fill="#2F5D50" opacity="0.8"><title>365 lines</title></rect>
 <rect x="823" y="454" width="93" height="44" rx="6" fill="#FFFFFF" stroke="#2F5D50" stroke-opacity="0.55"/>
 <text x="833" y="473" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">evidence</text>
 <text x="833" y="488" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#2F5D50">EvidenceLog</text>

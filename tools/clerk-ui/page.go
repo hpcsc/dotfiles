@@ -15,6 +15,8 @@ type page struct {
 	rows  []pageRow
 	empty string // in place of the rows, when there are none
 	foot  func(*pageRow) []line
+	// detail is the text of the row under the cursor, in a box of its own under the rows.
+	detail func(*pageRow) (title string, text []line)
 }
 
 // pageRow is a line of a page. The cursor stops only at a row with an id.

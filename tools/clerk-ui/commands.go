@@ -48,6 +48,21 @@ func (c *commands) runs(root string) ([]runRecord, error) {
 	return found, err
 }
 
+func (c *commands) decisions(root string) ([]decision, error) {
+	var found []decision
+	err := clerkJSON(root, &found, "decide", "list")
+	return found, err
+}
+
+func (c *commands) markReviewed(root, folder string, id int, undo bool) error {
+	args := []string{"decide", "reviewed", folder, strconv.Itoa(id)}
+	if undo {
+		args = append(args, "--undo")
+	}
+	_, err := run(root, "clerk", args...)
+	return err
+}
+
 func clerkJSON(root string, into any, args ...string) error {
 	out, err := run(root, "clerk", args...)
 	if err != nil {

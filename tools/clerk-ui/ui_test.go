@@ -661,6 +661,94 @@ func TestUI(t *testing.T) {
 		})
 	})
 
+	t.Run("the decisions", func(t *testing.T) {
+		recorded := func() *fakeRunner {
+			f := newFake(signInWork(), nil)
+			f.tree.Features[0].Stories[1].Deliverables = append(f.tree.Features[0].Stories[1].Deliverables, plannedJSON("age-2-planned", "done", "merged", 1, 1))
+			entry := func(id int, slug, on, at string, review bool) decision {
+				return decision{ID: id, Kind: "ask", On: on, At: at, Decision: "take option " + fmt.Sprint(id), Why: "It is safer.", Note: "Look at `auth.go`.", Review: review,
+					StorySlug: slug, File: "/repos/a/tasks/" + slug + "/decisions.md"}
+			}
+			f.recorded = []decision{entry(1, "age-3-under-way", "building", "2026-10-18 09:00", true), entry(2, "age-3-under-way", "next", "2026-10-19 09:00", true),
+				entry(3, "age-3-under-way", "building", "2026-10-20 09:00", false), entry(1, "age-2-planned", "done", "2026-10-17", true), entry(1, "elsewhere", "x", "2026-10-20", true)}
+			return f
+		}
+		listed := func(s *screen) []string {
+			var found []string
+			for _, l := range s.panel() {
+				if i := strings.Index(l, "take option"); i >= 0 && strings.Contains(l, "ask") {
+					found = append(found, strings.Join(strings.Fields(strings.TrimPrefix(l, "▌")), " "))
+				}
+			}
+			return found
+		}
+
+		t.Run("to review come first, then the newest, and only those of the stories under the item", func(t *testing.T) {
+			s := openOn(t, recorded(), false)
+			s.to("Sign in")
+
+			s.press("4")
+
+			require.Equal(t, []string{"● 10-19 09:00 ask next take option 2", "● 10-18 09:00 ask building take option 1", "● 10-17 ask done take option 1", "· 10-20 09:00 ask building take option 3"}, listed(s))
+			s.panelHas("3 to review", "What to look at", "Look at auth.go.", "It is safer.")
+		})
+
+		t.Run("of a deliverable are the ones that name it", func(t *testing.T) {
+			s := openOn(t, recorded(), true)
+			s.to("building")
+
+			s.press("4")
+
+			require.Len(t, listed(s), 2)
+		})
+
+		t.Run("v marks one as reviewed and goes to the next, and the count goes down", func(t *testing.T) {
+			f := recorded()
+			s := openOn(t, f, true)
+			s.to("US-003")
+			s.press("4")
+
+			s.press("v")
+
+			require.Equal(t, []string{"reviewed /repos/a/tasks/age-3-under-way 2 in /repos/a undo=false"}, f.actions())
+			s.panelHas("1 to review", "✓ 10-19 09:00", "ask · building")
+		})
+
+		t.Run("v on a reviewed one takes the mark away", func(t *testing.T) {
+			f := recorded()
+			f.recorded[1].ReviewedAt = "2026-10-19"
+			s := openOn(t, f, true)
+			s.to("next")
+
+			s.press("4", "v")
+
+			require.Equal(t, []string{"reviewed /repos/a/tasks/age-3-under-way 2 in /repos/a undo=true"}, f.actions())
+		})
+
+		t.Run("v on a decision of the user changes nothing", func(t *testing.T) {
+			f := recorded()
+			f.recorded = f.recorded[2:3]
+			s := openOn(t, f, true)
+			s.to("US-003")
+
+			s.press("4", "v")
+
+			require.Empty(t, f.actions())
+			require.Equal(t, "you made this decision: it needs no review", s.message())
+		})
+
+		t.Run("when clerk cannot mark it, the screen says why", func(t *testing.T) {
+			f := recorded()
+			f.fails = errors.New("no decision 2")
+			s := openOn(t, f, true)
+			s.to("US-003")
+
+			s.press("4", "v")
+
+			require.Equal(t, "not marked: no decision 2", s.message())
+		})
+	})
+
 	t.Run("the next step", func(t *testing.T) {
 		for _, c := range []struct{ name, on, action string }{
 			{"a ready story gets a window that plans it from its section of the stories file", "US-001",
@@ -846,7 +934,7 @@ func TestUI(t *testing.T) {
 				s := openOn(t, f, true)
 				s.send(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 
-				for _, keys := range [][]string{{}, {"j", "j", "j"}, {"2"}, {"3"}, {"enter"}, {"?"}} {
+				for _, keys := range [][]string{{}, {"j", "j", "j"}, {"2"}, {"3"}, {"4"}, {"enter"}, {"?"}} {
 					s.press(keys...)
 					require.Len(t, s.lines(), size[1])
 					for _, l := range s.lines() {

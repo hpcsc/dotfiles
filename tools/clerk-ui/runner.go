@@ -6,6 +6,9 @@ type runner interface {
 	// work is the hierarchy of the repo, after a fetch of the default branch when asked.
 	work(root string, fetch bool) (work, error)
 	runs(root string) ([]runRecord, error)
+	decisions(root string) ([]decision, error)
+	// markReviewed marks a decision of the story in that folder, or takes the mark away.
+	markReviewed(root, folder string, id int, undo bool) error
 	// windows reads the part that changes from second to second: the panes, the main checkout
 	// of each pane, and the agents.
 	windows() ([]pane, map[string]string, []agent)

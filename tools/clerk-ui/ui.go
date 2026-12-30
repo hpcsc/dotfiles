@@ -23,10 +23,11 @@ const (
 	overviewTab tab = iota
 	timelineTab
 	statsTab
+	decisionsTab
 	tabCount
 )
 
-var tabNames = [tabCount]string{"Overview", "Timeline", "Stats"}
+var tabNames = [tabCount]string{"Overview", "Timeline", "Stats", "Decisions"}
 
 // question waits for y before it runs a change.
 type question struct {
@@ -43,6 +44,11 @@ type recordsMsg struct {
 	runs  map[string]*runRecord
 	times map[string]runTimes
 	err   error
+}
+
+type decisionsMsg struct {
+	decisions []decision
+	err       error
 }
 
 type windowsMsg struct {
@@ -78,13 +84,14 @@ type ui struct {
 	tick   func() tea.Cmd
 	now    func() time.Time
 
-	work   work
-	read   bool // the work is read at least once
-	panes  []pane
-	rootOf map[string]string
-	agents []agent
-	runs   map[string]*runRecord
-	times  map[string]runTimes
+	work      work
+	read      bool // the work is read at least once
+	panes     []pane
+	rootOf    map[string]string
+	agents    []agent
+	runs      map[string]*runRecord
+	times     map[string]runTimes
+	decisions []decision
 
 	tree       treeView
 	tab        tab
@@ -95,6 +102,7 @@ type ui struct {
 	sortedBy   int  // the column of the statistics, in sortKeys
 	rowAt      map[string]string
 	panelTop   int
+	detailTop  int
 
 	width, height int
 	filter        textinput.Model
@@ -149,6 +157,14 @@ func (u ui) readRecords() tea.Cmd {
 	}
 }
 
+func (u ui) readDecisions() tea.Cmd {
+	run, root := u.run, u.root
+	return func() tea.Msg {
+		found, err := run.decisions(root)
+		return decisionsMsg{found, err}
+	}
+}
+
 func (u ui) readWindows() tea.Cmd {
 	run := u.run
 	return func() tea.Msg {
@@ -186,12 +202,22 @@ func (u ui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			u.tree.build()
 		}
 		u.read = true
-		return u, tea.Batch(u.readRecords(), u.readPane())
+		return u, tea.Batch(u.readRecords(), u.readDecisions(), u.readPane())
 	case recordsMsg:
 		if msg.err != nil {
 			u.message = "clerk runs: " + msg.err.Error()
 		}
 		u.runs, u.times = msg.runs, msg.times
+	case decisionsMsg:
+		if msg.err != nil {
+			u.message = "clerk decide list: " + msg.err.Error()
+		}
+		u.decisions = msg.decisions
+	case reviewedMsg:
+		if msg.err != nil {
+			u.message = "not marked: " + msg.err.Error()
+		}
+		return u, u.readDecisions()
 	case windowsMsg:
 		u.panes, u.rootOf, u.agents = msg.panes, msg.rootOf, msg.agents
 		if u.read {
@@ -273,6 +299,8 @@ func (u ui) page() page {
 		return u.timelinePage(it, width)
 	case statsTab:
 		return u.statsPage(it, width)
+	case decisionsTab:
+		return u.decisionsPage(it, width)
 	}
 	return overviewPage(it, u.runs, width, u.now())
 }
@@ -285,7 +313,7 @@ func (u ui) pageKey() string {
 }
 
 func (u ui) rowUnderCursor(p page) *pageRow {
-	if i := p.rowOf(u.rowAt[u.pageKey()]); u.inPanel && i >= 0 {
+	if i := p.rowOf(u.rowAt[u.pageKey()]); (u.inPanel || p.detail != nil) && i >= 0 {
 		return &p.rows[i]
 	}
 	return nil
@@ -319,7 +347,7 @@ func (u ui) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	before := u.tree.current()
 	next, cmd := u.command(name)
 	if next.tree.current() != before {
-		next.panelTop = 0
+		next.panelTop, next.detailTop = 0, 0
 		return next, tea.Batch(cmd, next.readPane())
 	}
 	return next, cmd
@@ -356,7 +384,7 @@ func (u ui) command(name string) (ui, tea.Cmd) {
 	switch name {
 	case "1", "2", "3", "4":
 		if t := tab(name[0] - '1'); t < tabCount {
-			u.tab, u.panelTop = t, 0
+			u.tab, u.panelTop, u.detailTop = t, 0, 0
 		}
 	case "j", "down":
 		u.move(1)
@@ -370,10 +398,18 @@ func (u ui) command(name string) (ui, tea.Cmd) {
 		u.move(-1 << 20)
 	case "G", "end":
 		u.move(1 << 20)
-	case "J":
-		u.panelTop += 3
-	case "K":
-		u.panelTop = max(0, u.panelTop-3)
+	case "J", "K":
+		by := 3
+		if name == "K" {
+			by = -3
+		}
+		if u.tab == decisionsTab {
+			u.detailTop = max(0, u.detailTop+by)
+		} else {
+			u.panelTop = max(0, u.panelTop+by)
+		}
+	case "v":
+		return u.review(it)
 	case "enter":
 		return u.goIn(it)
 	case "q", "esc":
@@ -463,6 +499,7 @@ func (u *ui) move(by int) {
 		}
 	}
 	u.rowAt[u.pageKey()] = p.rows[at].id
+	u.detailTop = 0
 	u.panelTop = scrolled(at, u.panelTop, len(p.rows), u.pageHeight(p), 2)
 }
 
@@ -512,6 +549,9 @@ func (u ui) pageHeight(p page) int {
 	if p.foot != nil && len(p.rows) > 0 {
 		height -= footHeight
 	}
+	if p.detail != nil && len(p.rows) > 0 {
+		height -= detailHeight(u.layout().panelHeight)
+	}
 	if u.showsPane() {
 		height -= paneHeight(u.layout().panelHeight)
 	}
@@ -521,6 +561,8 @@ func (u ui) pageHeight(p page) int {
 const footHeight = 6
 
 func paneHeight(panel int) int { return max(6, panel*2/5) }
+
+func detailHeight(panel int) int { return max(6, panel*3/5) }
 
 func (u ui) showsPane() bool { return u.tab == overviewTab && u.windowShown() != nil }
 
@@ -640,7 +682,13 @@ func (u ui) panelLines(l layout) []string {
 		if tab(i) == u.tab {
 			style = chosen
 		}
-		tabs = append(tabs, span{fmt.Sprintf(" %d %s ", i+1, name), style}, span{" ", normal})
+		tabs = append(tabs, span{fmt.Sprintf(" %d %s ", i+1, name), style})
+		if tab(i) == decisionsTab {
+			if n := toReview(u.decisionsOf(u.tree.current())); n > 0 {
+				tabs = append(tabs, span{fmt.Sprintf(" %d", n), orange.Bold(true)})
+			}
+		}
+		tabs = append(tabs, span{" ", normal})
 	}
 	lines := []string{tabs.render(l.panelWidth, false)}
 	p := u.page()
@@ -658,6 +706,11 @@ func (u ui) panelLines(l layout) []string {
 			body = append(body, " "+one.render(l.panelWidth-4, false)+" ")
 		}
 		under = box("", "", body, l.panelWidth, footHeight, faint)
+	}
+	if p.detail != nil && len(p.rows) > 0 {
+		h := detailHeight(l.panelHeight)
+		height -= h
+		under = u.detailBox(p, l.panelWidth, h)
 	}
 	lines = append(lines, u.pageBox(p, l.panelWidth, height)...)
 	return append(lines, under...)
@@ -680,7 +733,7 @@ func (u ui) pageBox(p page, width, height int) []string {
 	}
 	room := max(1, height-2-len(p.head))
 	at := -1
-	if u.inPanel {
+	if u.inPanel || p.detail != nil {
 		at = p.rowOf(u.rowAt[u.pageKey()])
 	}
 	top := max(0, min(u.panelTop, len(p.rows)-room))
@@ -696,6 +749,20 @@ func (u ui) pageBox(p page, width, height int) []string {
 		body = append(body, line{gutter}.render(1, i == at)+p.rows[i].text.render(inner-2, i == at)+line{}.render(1, i == at))
 	}
 	return box(p.title, note, body, width, height, border)
+}
+
+func (u ui) detailBox(p page, width, height int) []string {
+	title, text := p.detail(u.rowUnderCursor(p))
+	top := max(0, min(u.detailTop, len(text)-(height-2)))
+	note := ""
+	if len(text) > height-2 {
+		note = "J K scroll"
+	}
+	var body []string
+	for _, l := range text[top:min(len(text), top+height-2)] {
+		body = append(body, " "+l.render(width-4, false)+" ")
+	}
+	return box(title, note, body, width, height, faint)
 }
 
 func (u ui) paneBox(width, height int) []string {
@@ -740,8 +807,11 @@ func (u ui) keysLine() string {
 			to = "back"
 		}
 		keys = [][2]string{{"j k", "move"}, {"enter", "go in"}, {"q", to}, {"1-" + fmt.Sprint(int(tabCount)), "tabs"}, {"z", "full width"}, {"J K", "scroll"}, {"?", "help"}}
-		if u.tab == statsTab {
+		switch u.tab {
+		case statsTab:
 			keys = slices.Insert(keys, 3, [2]string{"< >", "sort"})
+		case decisionsTab:
+			keys = slices.Insert(keys, 3, [2]string{"v", "reviewed"})
 		}
 	}
 	l := line{{" ", normal}}
@@ -765,13 +835,14 @@ var helpText = [][2]string{
 	{"/", "filter the tree"},
 	{"", ""},
 	{"The right panel", ""},
-	{"1 2 3", "overview, timeline and stats"},
+	{"1 to 4", "overview, timeline, stats and decisions"},
 	{"enter", "go into the row under the cursor"},
 	{"q", "go back one step, then to the tree, then close"},
 	{"z", "give the panel the full width"},
 	{"J K", "scroll the text"},
 	{"d", "the merged stories on the timeline"},
 	{"< >", "sort the statistics"},
+	{"v", "mark a decision as reviewed, or take the mark away"},
 	{"", ""},
 	{"Act on the item under the cursor", ""},
 	{"n", "next step: write stories, plan, or start"},

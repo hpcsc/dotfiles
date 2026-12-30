@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -22,6 +24,7 @@ type fakeRunner struct {
 	featureList []feature
 	opened      feature
 	times       map[string]runTimes
+	recorded    []decision
 }
 
 func (f *fakeRunner) work(root string, fetch bool) (work, error) {
@@ -30,6 +33,21 @@ func (f *fakeRunner) work(root string, fetch bool) (work, error) {
 }
 
 func (f *fakeRunner) runs(string) ([]runRecord, error) { return f.records, nil }
+
+func (f *fakeRunner) decisions(string) ([]decision, error) { return slices.Clone(f.recorded), nil }
+
+func (f *fakeRunner) markReviewed(root, folder string, id int, undo bool) error {
+	f.record(fmt.Sprintf("reviewed %s %d in %s undo=%t", folder, id, root, undo))
+	for i := range f.recorded {
+		if d := &f.recorded[i]; d.ID == id && filepath.Dir(d.File) == folder {
+			d.ReviewedAt = "2026-10-20"
+			if undo {
+				d.ReviewedAt = ""
+			}
+		}
+	}
+	return f.fails
+}
 
 func (f *fakeRunner) windows() ([]pane, map[string]string, []agent) {
 	f.calls = append(f.calls, "windows")

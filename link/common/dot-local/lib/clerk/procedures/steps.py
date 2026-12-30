@@ -472,20 +472,24 @@ def next_step(situation):
     `finished` and the commit it ends on, stamped the first time the table is walked to
     its end."""
     r = evaluate(situation)
-    if r["step"] == "finished" and not situation.run.finished and not situation.read_only:
+    closing = r["step"] == "finished" and not situation.run.finished and not situation.read_only
+    if closing:
         # The commit the run handed over. What changes after it is what a person corrected.
         situation.run.put(finished=True, finished_at=now(), finished_commit=situation.head)
     if r["step"] == "finished":
-        r["stats"] = run_stats_text(situation)
+        r["stats"] = run_stats_text(situation, save=closing)
     return present(situation, r)
 
 
-def run_stats_text(situation):
+def run_stats_text(situation, save=False):
     """The run's time and token table, for the closing message. A failure here is
     reported in place of the table, never as a failed `clerk step`."""
     try:
         from clerk.procedures import stats
-        return stats.render(stats.collect(situation.run, situation.run.meta.get("launch_cwd") or situation.cwd))
+        collected = stats.collect(situation.run, situation.run.meta.get("launch_cwd") or situation.cwd)
+        if save:
+            situation.run.write(stats.SAVED, collected)
+        return stats.render(collected)
     except Exception as e:  # noqa: BLE001
         return f"(statistics unavailable: {e})"
 

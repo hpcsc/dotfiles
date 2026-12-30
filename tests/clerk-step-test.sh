@@ -524,6 +524,20 @@ eq "which the ledger records" "true" "$(jq -r .finished "$R/.git/clerk/runs/w1/r
 eq "with the commit the run hands over, so a later correction is told apart from the run's work" \
    "$(git -C "$WT" rev-parse HEAD)" "$(jq -r .finished_commit "$R/.git/clerk/runs/w1/run.json")"
 
+RUNDIR="$R/.git/clerk/runs/w1"
+eq "the step that finishes a run keeps its statistics in the ledger" "w1" "$(jq -r .run "$RUNDIR/stats.json")"
+TK=$(mktemp -d); mkdir -p "$TK/any"
+/bin/cp -f "$RUNDIR/run.json" "$TK/run.keep.json"
+jq -c '{type:"assistant", timestamp:.started_at, message:{id:"m1", model:"test-model", usage:{input_tokens:1, output_tokens:47}, content:[]}}' \
+  "$RUNDIR/run.json" > "$TK/any/kept-1.jsonl"
+jq '.finished = false | .session_id = "kept-1"' "$TK/run.keep.json" > "$RUNDIR/run.json"
+CLERK_TRANSCRIPTS_DIR="$TK" run "$WT" step >/dev/null
+eq "a run that finishes with a transcript keeps its tokens" "47" "$(jq -r '.tokens.total.output' "$RUNDIR/stats.json")"
+rm "$TK/any/kept-1.jsonl"
+eq "clerk stats still has them when the transcript is gone" "47" \
+   "$(CLERK_TRANSCRIPTS_DIR="$TK" run "$WT" stats --run w1 --json | jq -r '.tokens.total.output')"
+/bin/cp -f "$TK/run.keep.json" "$RUNDIR/run.json"; rm "$RUNDIR/stats.json"
+
 # --------------------------------------------------------------------------------
 printf '\nstats — where the run went, from the ledger; tokens from the transcript once the session is known\n'
 

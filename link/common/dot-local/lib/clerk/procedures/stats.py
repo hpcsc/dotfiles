@@ -7,6 +7,9 @@ in each task and each audit round. Tokens live only in
 the transcripts, which are found from the session id `clerk step start` stamps into
 the run — or, for a run from before that stamp, from `shown.json`, `--session`, or a
 picker over the transcripts that overlap the run.
+
+The harness deletes a transcript after some weeks, so the step that finishes a run keeps
+the statistics in the ledger, and they answer for a transcript that is gone.
 """
 
 import glob
@@ -29,6 +32,7 @@ STEPS = ["ground", "decompose", "build", "suite", "audit", "match-request",
 ROUND_ORDER = ["scope", "mutants", "review", "dedupe", "settle", "refute", "report"]
 # A shorter gap is the model or a tool at work, however slow.
 IDLE_AFTER = 120
+SAVED = "stats.json"
 
 
 def parse_at(s):
@@ -613,6 +617,10 @@ def run_stats(situation, session=None, pick=False):
         if cands and interactive():
             session = pick_session(cands)
     stats = collect(situation.run, cwd, session=session)
+    if stats["transcript"] is None and not session:
+        saved = situation.run.read(SAVED) or {}
+        if saved.get("tokens"):
+            stats = saved
     if stats["session"] is None and cands:
         stats["candidates"] = cands
     return stats

@@ -68,7 +68,7 @@ type doneMsg struct {
 	reload bool
 }
 
-// place is where `q` goes back to.
+// place is where goBack returns to.
 type place struct {
 	id  string
 	tab tab
@@ -383,9 +383,11 @@ func (u ui) command(name string) (ui, tea.Cmd) {
 	it := u.tree.current()
 	switch name {
 	case "1", "2", "3", "4":
-		if t := tab(name[0] - '1'); t < tabCount {
-			u.tab, u.panelTop, u.detailTop = t, 0, 0
-		}
+		u.showTab(tab(name[0] - '1'))
+	case "]":
+		u.showTab((u.tab + 1) % tabCount)
+	case "[":
+		u.showTab((u.tab + tabCount - 1) % tabCount)
 	case "j", "down":
 		u.move(1)
 	case "k", "up":
@@ -410,35 +412,15 @@ func (u ui) command(name string) (ui, tea.Cmd) {
 		}
 	case "v":
 		return u.review(it)
-	case "enter":
+	case "l", "right", "enter":
 		return u.goIn(it)
-	case "q", "esc":
-		return u.goBack()
-	case "tab":
-		u.inPanel, u.back = !u.inPanel, nil
-	case "l", "right":
-		switch {
-		case u.inPanel:
-			return u.goIn(it)
-		case len(it.children) > 0 && it.level > repoLevel && !u.tree.isOpen(it):
-			u.tree.setOpen(it, true)
-		default:
-			u.tree.move(1)
-		}
-	case "h", "left":
-		switch {
-		case u.inPanel:
-			return u.goBack()
-		case it.level > repoLevel && len(it.children) > 0 && u.tree.isOpen(it) && u.tree.filter == "":
-			u.tree.setOpen(it, false)
-		case it.parent != nil:
-			u.tree.moveTo(it.parent.id)
-		default:
-			u.message = "this is the top: q closes the tool"
-		}
-	case " ":
-		if !u.inPanel && len(it.children) > 0 && it.level > repoLevel {
-			u.tree.setOpen(it, !u.tree.isOpen(it))
+	case "h", "left", "esc":
+		return u.goBack(it)
+	case "q":
+		return u, tea.Quit
+	case "o", " ":
+		if !u.inPanel {
+			u.toggle(it)
 		}
 	case "-":
 		u.tree.showTo(u.tree.shownTo[u.tree.view()] - 1)
@@ -477,6 +459,19 @@ func (u ui) command(name string) (ui, tea.Cmd) {
 	return u, nil
 }
 
+func (u *ui) showTab(t tab) { u.tab, u.panelTop, u.detailTop = t, 0, 0 }
+
+// toggle opens or folds the item. On one with nothing under it, it folds the item above.
+func (u *ui) toggle(it *item) {
+	if len(it.children) == 0 && it.parent != nil {
+		it = it.parent
+		u.tree.moveTo(it.id)
+	}
+	if it.level > repoLevel {
+		u.tree.setOpen(it, !u.tree.isOpen(it))
+	}
+}
+
 func (u *ui) move(by int) {
 	if !u.inPanel {
 		u.tree.move(by)
@@ -506,9 +501,6 @@ func (u *ui) move(by int) {
 // goIn goes from the tree into the panel, and in the panel into the row under the cursor.
 func (u ui) goIn(it *item) (ui, tea.Cmd) {
 	if !u.inPanel {
-		if it.window != nil {
-			return u, switchTo(u.run, u.client, it.window.target)
-		}
 		u.inPanel, u.back, u.panelTop = true, nil, 0
 		return u, nil
 	}
@@ -522,8 +514,9 @@ func (u ui) goIn(it *item) (ui, tea.Cmd) {
 	return u, nil
 }
 
-// goBack leaves one place: the item that `enter` went into, then the panel, then the tool.
-func (u ui) goBack() (ui, tea.Cmd) {
+// goBack leaves one place: the item that goIn went into, and then the panel. In the tree it
+// goes to the item above.
+func (u ui) goBack(it *item) (ui, tea.Cmd) {
 	switch {
 	case u.inPanel && len(u.back) > 0:
 		last := u.back[len(u.back)-1]
@@ -538,8 +531,10 @@ func (u ui) goBack() (ui, tea.Cmd) {
 		u.inPanel, u.wide = false, false
 	case u.tree.filter != "":
 		u.clearFilter()
+	case it.parent != nil:
+		u.tree.moveTo(it.parent.id)
 	default:
-		return u, tea.Quit
+		u.message = "nothing is above the repo: q closes the tool"
 	}
 	return u, nil
 }
@@ -682,7 +677,7 @@ func (u ui) panelLines(l layout) []string {
 		if tab(i) == u.tab {
 			style = chosen
 		}
-		tabs = append(tabs, span{fmt.Sprintf(" %d %s ", i+1, name), style})
+		tabs = append(tabs, span{" " + name + " ", style})
 		if tab(i) == decisionsTab {
 			if n := toReview(u.decisionsOf(u.tree.current())); n > 0 {
 				tabs = append(tabs, span{fmt.Sprintf(" %d", n), orange.Bold(true)})
@@ -790,14 +785,14 @@ func (u ui) messageLine() string {
 	case u.filtering:
 		return " " + u.filter.View()
 	case u.tree.filter != "":
-		return line{{" / " + u.tree.filter, normal}, {"  q clears the filter", faint}}.render(width, false)
+		return line{{" / " + u.tree.filter, normal}, {"  esc clears the filter", faint}}.render(width, false)
 	}
 	return line{{" " + u.message, yellow}}.render(width, false)
 }
 
 func (u ui) keysLine() string {
-	keys := [][2]string{{"j k", "move"}, {"l h", "open, fold"}, {"enter", "go in"}, {"- +", "all levels"}, {"u", "all work"},
-		{"n", "next step"}, {"s", "start"}, {"w", "window"}, {"1-" + fmt.Sprint(int(tabCount)), "tabs"}, {"q", "close"}, {"?", "help"}}
+	keys := [][2]string{{"j k", "move"}, {"o", "open, fold"}, {"l", "go in"}, {"- +", "all levels"}, {"u", "all work"},
+		{"n", "next step"}, {"s", "start"}, {"w", "window"}, {"[ ]", "tabs"}, {"q", "quit"}, {"?", "help"}}
 	if !u.tree.underWay {
 		keys[4][1] = "under way"
 	}
@@ -806,7 +801,7 @@ func (u ui) keysLine() string {
 		if len(u.back) > 0 {
 			to = "back"
 		}
-		keys = [][2]string{{"j k", "move"}, {"enter", "go in"}, {"q", to}, {"1-" + fmt.Sprint(int(tabCount)), "tabs"}, {"z", "full width"}, {"J K", "scroll"}, {"?", "help"}}
+		keys = [][2]string{{"j k", "move"}, {"l", "go in"}, {"h", to}, {"[ ]", "tabs"}, {"z", "full width"}, {"J K", "scroll"}, {"q", "quit"}, {"?", "help"}}
 		switch u.tab {
 		case statsTab:
 			keys = slices.Insert(keys, 3, [2]string{"< >", "sort"})
@@ -828,16 +823,18 @@ func (u ui) keysLine() string {
 var helpText = [][2]string{
 	{"The tree", ""},
 	{"j k", "down and up"},
-	{"l h", "open the item, or fold it and go to its parent"},
-	{"enter", "go into the right panel"},
+	{"o", "open or fold the item"},
+	{"l", "go into the right panel"},
+	{"h", "go to the item above"},
 	{"- +", "show one level less or more, everywhere"},
 	{"u", "the work under way, or all work"},
 	{"/", "filter the tree"},
 	{"", ""},
 	{"The right panel", ""},
+	{"] [", "the next tab, and the one before"},
 	{"1 to 4", "overview, timeline, stats and decisions"},
-	{"enter", "go into the row under the cursor"},
-	{"q", "go back one step, then to the tree, then close"},
+	{"l", "go into the row under the cursor"},
+	{"h", "go back one step, and then to the tree"},
 	{"z", "give the panel the full width"},
 	{"J K", "scroll the text"},
 	{"d", "the merged stories on the timeline"},
@@ -849,10 +846,11 @@ var helpText = [][2]string{
 	{"s S", "start a run; S starts it with gears"},
 	{"w", "go to its window, or open one"},
 	{"x", "close the window of merged work"},
-	{"o", "open the PR"},
+	{"p", "open the PR"},
 	{"a", "archive the story"},
 	{"c", "open the chart page in the browser"},
 	{"r", "fetch and read everything again"},
+	{"q", "quit"},
 }
 
 func helpBox(width int) []string {

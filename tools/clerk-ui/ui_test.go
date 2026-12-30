@@ -181,26 +181,45 @@ func TestUI(t *testing.T) {
 			require.Equal(t, []string{"a 0/0", "● Now 0/0", "· New 0/0", "✓ Old 0/0"}, s.tree())
 		})
 
-		t.Run("a deliverable opens to its tasks, and right goes to the first one", func(t *testing.T) {
+		t.Run("o opens a deliverable to its tasks", func(t *testing.T) {
 			s := openOn(t, newFake(signInWork(), nil), true)
 			s.to("building")
 
-			s.press("right", "right")
+			s.press("o", "j")
 
 			require.Contains(t, s.tree(), "✓ 1 Draw the form")
 			require.Equal(t, "a › feature Sign in › story US-003 › deliverable building › task 1 Draw the form", s.path())
 		})
 
-		t.Run("left folds an open item, and then goes to its parent", func(t *testing.T) {
+		t.Run("o folds an open item, and h goes to the item above", func(t *testing.T) {
 			s := openOn(t, newFake(signInWork(), nil), true)
 			s.to("US-003")
 
-			s.press("left")
+			s.press("o")
 			require.NotContains(t, strings.Join(s.tree(), "\n"), "building")
 			require.Contains(t, s.path(), "story US-003")
-			s.press("left")
+			s.press("h")
 
 			require.Equal(t, "a › feature Sign in", s.path())
+		})
+
+		t.Run("o on a task folds its deliverable", func(t *testing.T) {
+			s := openOn(t, newFake(signInWork(), nil), true)
+			s.to("Draw the form")
+
+			s.press("o")
+
+			require.Contains(t, s.path(), "deliverable building")
+			require.NotContains(t, strings.Join(s.tree(), "\n"), "Draw the form")
+		})
+
+		t.Run("h on the repo stays in the tool", func(t *testing.T) {
+			s := openOn(t, newFake(signInWork(), nil), true)
+
+			s.press("h")
+
+			require.False(t, s.quit)
+			require.Equal(t, "nothing is above the repo: q closes the tool", s.message())
 		})
 
 		t.Run("+ and - open and fold the full tree by one level", func(t *testing.T) {
@@ -233,14 +252,14 @@ func TestUI(t *testing.T) {
 			require.Equal(t, "a › feature Sign in", s.path())
 		})
 
-		t.Run("the filter shows each match with the items above it, and q clears it", func(t *testing.T) {
+		t.Run("the filter shows each match with the items above it, and esc clears it", func(t *testing.T) {
 			s := openOn(t, newFake(signInWork(), nil), false)
 
 			s.press("/")
 			s.write("password")
 			s.press("enter")
 			matches := s.tree()
-			s.press("q")
+			s.press("esc")
 
 			require.Equal(t, []string{"a 0/4", "● Sign in 0/4", "● US-003 Under way 0/2", "● building ! stopped at 1/3 1/3", "○ 2 Check the password"}, matches)
 			require.Greater(t, len(s.tree()), 5)
@@ -280,7 +299,7 @@ func TestUI(t *testing.T) {
 			s := openOn(t, newFake(only(runIn("fix-date", "in-progress", "the date is wrong", tasks...)), nil), true)
 			s.to("fix-date")
 
-			s.press("right")
+			s.press("o")
 
 			require.Equal(t, []string{"a 0/0", "Without a feature", "● fix-date run ! stopped at 1/2 1/2", "✓ 1 Find the date", "○ 2 Change it"}, s.tree())
 			require.Equal(t, "a › run fix-date", s.path())
@@ -413,55 +432,80 @@ func TestUI(t *testing.T) {
 		})
 	})
 
-	t.Run("enter and q", func(t *testing.T) {
-		t.Run("enter goes into the panel, then into the row, and q goes back one place each time", func(t *testing.T) {
+	t.Run("going in and back", func(t *testing.T) {
+		t.Run("l goes into the panel, then into the row, and h goes back one place each time", func(t *testing.T) {
 			s := openOn(t, newFake(signInWork(), nil), true)
 			s.to("US-003")
 
-			s.press("enter")
+			s.press("l")
 			require.True(t, s.u.inPanel)
-			s.press("j", "enter")
+			s.press("j", "l")
 			require.Contains(t, s.path(), "deliverable next")
 			require.True(t, s.u.inPanel)
 
-			s.press("q")
+			s.press("h")
 			require.True(t, strings.HasSuffix(s.path(), "story US-003 Under way"))
 			require.True(t, s.u.inPanel)
-			s.press("q")
+			s.press("h")
 			require.False(t, s.u.inPanel)
-			require.False(t, s.quit)
-			s.press("q")
-			require.True(t, s.quit)
+			require.Contains(t, s.path(), "story US-003")
 		})
 
-		t.Run("q goes back to the tab that enter left", func(t *testing.T) {
+		t.Run("h goes back to the tab that l left", func(t *testing.T) {
 			s := openOn(t, newFake(signInWork(), nil), true)
 			s.to("US-003")
-			s.press("2", "enter", "enter")
+			s.press("2", "l", "l")
 			require.Contains(t, s.path(), "deliverable building")
 
-			s.press("1", "q")
+			s.press("1", "h")
 
 			require.Equal(t, timelineTab, s.u.tab)
 			require.Contains(t, s.path(), "story US-003")
 		})
 
-		t.Run("esc does the same as q", func(t *testing.T) {
+		t.Run("] and [ go through the tabs, from the last to the first too, and stay on the item", func(t *testing.T) {
 			s := openOn(t, newFake(signInWork(), nil), true)
+			s.to("US-003")
+			var shown []tab
 
-			s.press("enter", "esc")
-			require.False(t, s.quit)
-			s.press("esc")
+			for _, k := range []string{"]", "]", "]", "]", "["} {
+				s.press(k)
+				shown = append(shown, s.u.tab)
+			}
 
-			require.True(t, s.quit)
+			require.Equal(t, []tab{timelineTab, statsTab, decisionsTab, overviewTab, decisionsTab}, shown)
+			require.Contains(t, s.path(), "story US-003")
 		})
 
-		t.Run("z gives the panel the full width, and q gives it back", func(t *testing.T) {
+		for _, keys := range [][]string{{"right", "left"}, {"enter", "esc"}} {
+			t.Run(fmt.Sprintf("%s and %s do the same as l and h", keys[0], keys[1]), func(t *testing.T) {
+				s := openOn(t, newFake(signInWork(), nil), true)
+
+				s.press(keys[0])
+				require.True(t, s.u.inPanel)
+				s.press(keys[1])
+
+				require.False(t, s.u.inPanel)
+				require.False(t, s.quit)
+			})
+		}
+
+		t.Run("q quits from the tree, and from a row deep in the panel", func(t *testing.T) {
+			inTree, inPanel := openOn(t, newFake(signInWork(), nil), true), openOn(t, newFake(signInWork(), nil), true)
+
+			inTree.press("q")
+			inPanel.press("l", "l", "q")
+
+			require.True(t, inTree.quit)
+			require.True(t, inPanel.quit)
+		})
+
+		t.Run("z gives the panel the full width, and h gives it back", func(t *testing.T) {
 			s := openOn(t, newFake(signInWork(), nil), true)
 
 			s.press("z")
 			require.Zero(t, s.u.layout().treeWidth)
-			s.press("q")
+			s.press("h")
 
 			require.NotZero(t, s.u.layout().treeWidth)
 		})
@@ -878,14 +922,14 @@ func TestUI(t *testing.T) {
 			require.Equal(t, "the agent in W:3 is working: it keeps its window", s.message())
 		})
 
-		t.Run("o opens its PR, and says when it has none", func(t *testing.T) {
+		t.Run("p opens its PR, and says when it has none", func(t *testing.T) {
 			f := newFake(only(planIn("AGE-1", "s", "awaiting-merge", deliverableJSON("one", "awaiting-merge", 1, 1, "pr", prJSON(12, "open", false, "", "")))), nil)
 			s := openOn(t, f, true)
 
-			s.press("o")
+			s.press("p")
 			require.Equal(t, "no PR to open", s.message())
 			s.to("one")
-			s.press("o")
+			s.press("p")
 
 			require.Equal(t, []string{"open https://example.test/pull/12"}, f.actions())
 		})

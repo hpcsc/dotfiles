@@ -148,7 +148,7 @@ func (u ui) review(it *item) (ui, tea.Cmd) {
 	p := u.page()
 	i := p.rowOf(u.rowAt[u.pageKey()])
 	if u.tab != decisionsTab || i < 0 {
-		u.message = "v marks a decision as reviewed: 4 shows the decisions"
+		u.message = "v marks a decision as reviewed, in the Decisions tab"
 		return u, nil
 	}
 	for _, d := range u.decisionsOf(it) {

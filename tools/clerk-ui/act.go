@@ -19,7 +19,7 @@ func (u ui) act(name string, it *item) (ui, tea.Cmd) {
 		return u.goToWindow(it)
 	case "x":
 		return u.askClose(it)
-	case "o":
+	case "p":
 		return u.openPR(it)
 	case "a":
 		return u.askArchive(it)

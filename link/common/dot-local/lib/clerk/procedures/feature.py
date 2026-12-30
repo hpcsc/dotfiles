@@ -306,10 +306,10 @@ def refused_summary(f, message):
             "story_keys": [], "story_tickets": []}
 
 
-def every_plan(no_fetch):
+def every_plan(no_fetch, with_tasks=False):
     """Every plan and every breakdown that no plan holds, live and archived, from `clerk
     story`: an archived one is how a story with no ticket reads as merged."""
-    return stories(breakdowns=True, archived=True, no_fetch=no_fetch, warn=False)
+    return stories(breakdowns=True, archived=True, no_fetch=no_fetch, warn=False, with_tasks=with_tasks)
 
 
 def archive_target(path):

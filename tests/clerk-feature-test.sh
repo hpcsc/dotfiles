@@ -534,6 +534,32 @@ has "and so is a deliverable that the plan does not have" "has no deliverable zz
    "$(run_story "$L" landed tasks/s1/plan.yaml zz --no-fetch 2>&1)"
 
 # --------------------------------------------------------------------------------
-rm -rf "$V" "$P" "$O" "$D" "$K" "$R" "$Q" "$F" "$T" "$A" "$E" "$H" "$L" 2>/dev/null
+printf '\nclerk tree — the hierarchy of a repo in one reply, with the work that no feature holds\n'
+
+W=$(new_repo)
+mkdir -p "$W/user-stories"
+{ printf '# App\n\n'; story US-001 "" "" "Sign in"; story US-002 "" US-001 "Sign out"; } > "$W/user-stories/app.md"
+STORY_ID=app/US-001 plan "$W" sign-in "" 2026-01-01 form
+deliverable "$W" sign-in form 3 1
+plan "$W" loose-story "" 2026-01-01 part
+deliverable "$W" loose-story part 1 0
+git -C "$W" add -A && git -C "$W" commit -qm "Plans"
+git -C "$W" branch quick-fix
+mkdir -p "$W/.git/clerk/runs/quick-fix"
+printf '{"slug":"quick-fix","request":"fix it","finished":false}\n' > "$W/.git/clerk/runs/quick-fix/run.json"
+TREE=$(cd "$W" && "$BIN/clerk" tree --no-fetch)
+eq "a feature holds its stories, their deliverables and their tasks" "App|app/US-001|form|3|t1|true" \
+   "$(printf '%s' "$TREE" | jq -r '.features[0] | [.title, .stories[0].key, .stories[0].deliverables[0].id, (.stories[0].deliverables[0].tasks | length | tostring), .stories[0].deliverables[0].tasks[0].title, (.stories[0].deliverables[0].tasks[0].done | tostring)] | join("|")')"
+eq "a story with no plan has no deliverable" "0" "$(printf '%s' "$TREE" | jq '.features[0].stories[1].deliverables | length')"
+eq "a plan that no story names, and a run with no plan, are work without a feature" "loose-story:true:approved quick-fix:false:in-progress" \
+   "$(printf '%s' "$TREE" | jq -r '[.without_feature[] | "\(.story_slug):\(.planned):\(.state)"] | sort | join(" ")')"
+eq "the run says what was asked for" "fix it" "$(printf '%s' "$TREE" | jq -r '.without_feature[] | select(.planned | not) | .request')"
+eq "clerk story and clerk feature leave the tasks out, because agents read them" "false|false" \
+   "$(run_story "$W" --no-fetch | jq -r '.[0].deliverables[0] | has("tasks")')|$(run "$W" user-stories/app.md --no-fetch | jq -r '.stories[0].deliverables[0] | has("tasks")')"
+eq "a repo with no work has an empty tree" "0|0" \
+   "$(E2=$(new_repo); cd "$E2" && "$BIN/clerk" tree --no-fetch | jq -r '[(.features|length), (.without_feature|length)] | map(tostring) | join("|")')"
+
+# --------------------------------------------------------------------------------
+rm -rf "$W" "$V" "$P" "$O" "$D" "$K" "$R" "$Q" "$F" "$T" "$A" "$E" "$H" "$L" 2>/dev/null
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

@@ -174,11 +174,11 @@ def task_files_of(deliverable):
 
 
 def task_record_progress(tasks_home, task_files):
-    """(total, done, archived, affected files) from the breakdowns' task records, which are the
+    """(tasks, archived, affected files) from the breakdowns' task records, which are the
     run's own record of what it finished — written in the same commit as the code they stand
     for. `archived` is true when every record is in tasks/completed/: `clerk land` moves it
     there at the end of the run, after the audit, which can still rewrite the branch."""
-    total = done = 0
+    tasks = []
     affected = set()
     archived = bool(task_files)
     for rel in task_files:
@@ -191,10 +191,9 @@ def task_record_progress(tasks_home, task_files):
             breakdown = Breakdown.load(side)
         except ClerkError:
             continue
-        total += len(breakdown.tasks)
-        done += len(breakdown.done)
+        tasks += breakdown.tasks
         affected |= breakdown.affected_files()
-    return total, done, archived, sorted(affected)
+    return tasks, archived, sorted(affected)
 
 
 def branch_alias_for(deliverable_id, branches):
@@ -333,7 +332,7 @@ def describe(deliverable, tasks_home, ref, checkout, branches, prefix):
     did = d.get("id") or ""
     branch = d.get("branch") or ""
     task_files = task_files_of(d)
-    total, done, archived, affected = task_record_progress(tasks_home, task_files)
+    tasks, archived, affected = task_record_progress(tasks_home, task_files)
 
     alias = None
     effective = branch
@@ -357,9 +356,9 @@ def describe(deliverable, tasks_home, ref, checkout, branches, prefix):
     # from that worktree: the branch there carries every task-done commit, which the
     # current checkout on another branch may not have.
     if worktree and worktree != checkout.repo_root:
-        wt_total, wt_done, wt_archived, wt_affected = task_record_progress(worktree, task_files)
-        if wt_total > 0 or wt_done > 0:
-            total, done, archived, affected = wt_total, wt_done, wt_archived, wt_affected
+        in_worktree = task_record_progress(worktree, task_files)
+        if in_worktree[0]:
+            tasks, archived, affected = in_worktree
 
     linked = worktree if worktree and worktree != checkout.repo_root else None
 
@@ -380,8 +379,9 @@ def describe(deliverable, tasks_home, ref, checkout, branches, prefix):
         "pr": None,
         "ahead": ahead,
         "unmerged_commits": unmerged,
-        "total": total,
-        "done": done,
+        "total": len(tasks),
+        "done": sum(1 for t in tasks if t.done),
+        "tasks": [t.record for t in tasks],
         "affected_files": affected,
         "archived": archived,
         "deferred": d.get("status") == "deferred",
@@ -426,7 +426,13 @@ def compare_ref(default_branch, no_fetch, warn=True):
     return f"origin/{default_branch}" if commit_of(f"origin/{default_branch}") else default_branch
 
 
-def stories_of(plans, checkout, tasks_home, ref, with_runs=False):
+def without_tasks(deliverables):
+    """The deliverables with the count of their tasks only: the callers of `clerk story` are
+    mostly agents, and the task records are long."""
+    return [{k: v for k, v in d.items() if k != "tasks"} for d in deliverables]
+
+
+def stories_of(plans, checkout, tasks_home, ref, with_runs=False, with_tasks=False):
     branches = local_branches()
     windows = windows_by_worktree(checkout.worktrees, tmux_panes())
     runs = runs_by_breakdown(checkout) if any(p.endswith(".md") for p in plans) else {}
@@ -466,7 +472,7 @@ def stories_of(plans, checkout, tasks_home, ref, with_runs=False):
             "approved": doc.get("approved") or None,
             "default_branch": checkout.default_branch,
             "pr_error": pr_error,
-            "deliverables": settle(described),
+            "deliverables": settle(described) if with_tasks else without_tasks(settle(described)),
         }
         for path, doc, described in described_plans
     ]
@@ -520,12 +526,12 @@ def remove_folder(folder):
             pass
 
 
-def stories(plan_arg=None, breakdowns=False, archived=False, no_fetch=False, warn=True):
+def stories(plan_arg=None, breakdowns=False, archived=False, no_fetch=False, warn=True, with_tasks=False):
     """The stories of the named plan, or of every live plan, with the state of each deliverable derived."""
     r, tasks_home = checkout()
     plans = plans_named(plan_arg, tasks_home, breakdowns, archived)
     with_runs = breakdowns and not plan_arg
-    found = stories_of(plans, r, tasks_home, compare_ref(r.default_branch, no_fetch, warn), with_runs)
+    found = stories_of(plans, r, tasks_home, compare_ref(r.default_branch, no_fetch, warn), with_runs, with_tasks)
     if not archived:
         found = [s for s in found if s["plan"] in plans or not all(d["state"] in OVER for d in s["deliverables"])]
         if not found:

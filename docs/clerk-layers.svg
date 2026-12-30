@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="980" height="802" viewBox="0 0 980 802" role="img" aria-label="The layers of clerk, from the dispatcher to the base">
-<rect width="980" height="802" rx="12" fill="#FAFAF7"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="840" viewBox="0 0 980 840" role="img" aria-label="The layers of clerk, from the dispatcher to the base">
+<rect width="980" height="840" rx="12" fill="#FAFAF7"/>
 <text x="26" y="38" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="19" font-weight="700" fill="#1B1F1D">The layers of clerk</text>
 <text x="954" y="38" text-anchor="end" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#5C645F">Every import points down a layer · the bar under a file is its size</text>
 <rect x="10" y="64" width="960" height="80" rx="10" fill="#F5EFE6" stroke="#B89B72" stroke-width="1"/>
@@ -11,7 +11,7 @@
 <rect x="230" y="103" width="10" height="2.5" rx="1.2" fill="#B89B72" opacity="0.8"><title>171 lines</title></rect>
 <path d="M115 146 v8" stroke="#5C645F" stroke-width="1.6"/>
 <path d="M109 154 h12 l-6 9 z" fill="#5C645F"/>
-<rect x="10" y="166" width="960" height="96" rx="10" fill="#F5EFE6" stroke="#B89B72" stroke-width="1"/>
+<rect x="10" y="166" width="960" height="134" rx="10" fill="#F5EFE6" stroke="#B89B72" stroke-width="1"/>
 <text x="26" y="196" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1B1F1D">Commands</text>
 <text x="26" y="214" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#4A524D">bin/clerk-&lt;name&gt;</text>
 <text x="26" y="230" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5C645F">the arguments and the reply</text>
@@ -69,165 +69,171 @@
 <rect x="710" y="218" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#B89B72" stroke-opacity="0.55"/>
 <text x="720" y="237" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">story</text>
 <rect x="716" y="243" width="15" height="2.5" rx="1.2" fill="#B89B72" opacity="0.8"><title>243 lines</title></rect>
-<rect x="774" y="218" width="63" height="30" rx="6" fill="#FFFFFF" stroke="#B89B72" stroke-opacity="0.55"/>
-<text x="784" y="237" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">verify</text>
-<rect x="780" y="243" width="3" height="2.5" rx="1.2" fill="#B89B72" opacity="0.8"><title>43 lines</title></rect>
-<rect x="845" y="218" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#B89B72" stroke-opacity="0.55"/>
-<text x="855" y="237" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">watch</text>
-<rect x="851" y="243" width="8" height="2.5" rx="1.2" fill="#B89B72" opacity="0.8"><title>128 lines</title></rect>
-<path d="M115 264 v8" stroke="#5C645F" stroke-width="1.6"/>
-<path d="M109 272 h12 l-6 9 z" fill="#5C645F"/>
-<rect x="10" y="284" width="960" height="134" rx="10" fill="#E8F0EC" stroke="#6F9585" stroke-width="1"/>
-<text x="26" y="314" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1B1F1D">Procedures</text>
-<text x="26" y="332" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#4A524D">lib/clerk/procedures/</text>
-<text x="26" y="348" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5C645F">the I/O and the order of the work</text>
-<rect x="224" y="298" width="100" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
-<text x="234" y="317" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">audit_panel</text>
-<rect x="230" y="323" width="66" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>543 lines</title></rect>
-<rect x="332" y="298" width="100" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
-<text x="342" y="317" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">audit_round</text>
-<rect x="338" y="323" width="70" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>576 lines</title></rect>
-<rect x="440" y="298" width="107" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
-<text x="450" y="317" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">audit_runner</text>
-<rect x="446" y="323" width="76" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>574 lines</title></rect>
-<rect x="555" y="298" width="122" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
-<text x="565" y="317" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">design_changes</text>
-<rect x="561" y="323" width="24" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>155 lines</title></rect>
-<rect x="685" y="298" width="85" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
-<text x="695" y="317" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">durations</text>
-<rect x="691" y="323" width="11" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>113 lines</title></rect>
-<rect x="778" y="298" width="71" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
-<text x="788" y="317" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">feature</text>
-<rect x="784" y="323" width="31" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>373 lines</title></rect>
-<rect x="857" y="298" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
-<text x="867" y="317" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">fixup</text>
-<rect x="863" y="323" width="16" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>265 lines</title></rect>
-<rect x="224" y="336" width="93" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
-<text x="234" y="355" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">guidelines</text>
-<rect x="230" y="361" width="41" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>363 lines</title></rect>
-<rect x="325" y="336" width="49" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
-<text x="335" y="355" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">land</text>
-<rect x="331" y="361" width="22" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>433 lines</title></rect>
-<rect x="382" y="336" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
-<text x="392" y="355" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">learn</text>
-<rect x="388" y="361" width="15" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>248 lines</title></rect>
-<rect x="446" y="336" width="49" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
-<text x="456" y="355" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">lint</text>
-<rect x="452" y="361" width="18" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>346 lines</title></rect>
-<rect x="503" y="336" width="63" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
-<text x="513" y="355" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">method</text>
-<rect x="509" y="361" width="9" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>122 lines</title></rect>
-<rect x="574" y="336" width="78" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
-<text x="584" y="355" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">mutation</text>
-<rect x="580" y="361" width="9" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>101 lines</title></rect>
-<rect x="660" y="336" width="78" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
-<text x="670" y="355" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">progress</text>
-<rect x="666" y="361" width="8" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>90 lines</title></rect>
-<rect x="746" y="336" width="63" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
-<text x="756" y="355" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">render</text>
-<rect x="752" y="361" width="20" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>288 lines</title></rect>
-<rect x="817" y="336" width="41" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
-<text x="827" y="355" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">run</text>
-<rect x="823" y="361" width="6" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>154 lines</title></rect>
-<rect x="866" y="336" width="49" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
-<text x="876" y="355" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">runs</text>
-<rect x="872" y="361" width="3" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>57 lines</title></rect>
-<rect x="224" y="374" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
-<text x="234" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">stack</text>
-<rect x="230" y="399" width="12" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>203 lines</title></rect>
-<rect x="288" y="374" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
-<text x="298" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">stats</text>
-<rect x="294" y="399" width="44" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>720 lines</title></rect>
-<rect x="352" y="374" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
-<text x="362" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">steps</text>
-<rect x="358" y="399" width="37" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>598 lines</title></rect>
-<rect x="416" y="374" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
-<text x="426" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">story</text>
-<rect x="422" y="399" width="37" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>603 lines</title></rect>
-<rect x="480" y="374" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
-<text x="490" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">tasks</text>
-<rect x="486" y="399" width="24" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>397 lines</title></rect>
-<rect x="544" y="374" width="63" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
-<text x="554" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">verify</text>
-<rect x="550" y="399" width="9" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>133 lines</title></rect>
-<path d="M115 420 v8" stroke="#5C645F" stroke-width="1.6"/>
-<path d="M109 428 h12 l-6 9 z" fill="#5C645F"/>
-<rect x="10" y="440" width="960" height="124" rx="10" fill="#D8E6E0" stroke="#2F5D50" stroke-width="1.6"/>
-<text x="26" y="470" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1B1F1D">Domain</text>
-<text x="26" y="488" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#4A524D">lib/clerk/domain/</text>
-<text x="26" y="504" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5C645F">each record of a run, with its rules</text>
-<rect x="224" y="454" width="221" height="44" rx="6" fill="#FFFFFF" stroke="#2F5D50" stroke-opacity="0.55"/>
-<text x="234" y="473" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">audit</text>
-<text x="234" y="488" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#2F5D50">Audit, Finding, Verdict, Round</text>
-<rect x="230" y="493" width="187" height="2.5" rx="1.2" fill="#2F5D50" opacity="0.8"><title>644 lines</title></rect>
-<rect x="453" y="454" width="200" height="44" rx="6" fill="#FFFFFF" stroke="#2F5D50" stroke-opacity="0.55"/>
-<text x="463" y="473" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">breakdown</text>
-<text x="463" y="488" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#2F5D50">Breakdown, Assessment, Task</text>
-<rect x="459" y="493" width="60" height="2.5" rx="1.2" fill="#2F5D50" opacity="0.8"><title>231 lines</title></rect>
-<rect x="661" y="454" width="154" height="44" rx="6" fill="#FFFFFF" stroke="#2F5D50" stroke-opacity="0.55"/>
-<text x="671" y="473" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">delivery</text>
-<text x="671" y="488" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#2F5D50">Feature, Deliverable</text>
-<rect x="667" y="493" width="72" height="2.5" rx="1.2" fill="#2F5D50" opacity="0.8"><title>365 lines</title></rect>
-<rect x="823" y="454" width="93" height="44" rx="6" fill="#FFFFFF" stroke="#2F5D50" stroke-opacity="0.55"/>
-<text x="833" y="473" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">evidence</text>
-<text x="833" y="488" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#2F5D50">EvidenceLog</text>
-<rect x="829" y="493" width="11" height="2.5" rx="1.2" fill="#2F5D50" opacity="0.8"><title>94 lines</title></rect>
-<rect x="224" y="506" width="63" height="44" rx="6" fill="#FFFFFF" stroke="#2F5D50" stroke-opacity="0.55"/>
-<text x="234" y="525" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">ledger</text>
-<text x="234" y="540" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#2F5D50">Run</text>
-<rect x="230" y="545" width="16" height="2.5" rx="1.2" fill="#2F5D50" opacity="0.8"><title>228 lines</title></rect>
-<rect x="295" y="506" width="56" height="44" rx="6" fill="#FFFFFF" stroke="#2F5D50" stroke-opacity="0.55"/>
-<text x="305" y="525" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">panel</text>
-<text x="305" y="540" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#2F5D50">Panel</text>
-<rect x="301" y="545" width="20" height="2.5" rx="1.2" fill="#2F5D50" opacity="0.8"><title>327 lines</title></rect>
-<rect x="359" y="506" width="122" height="44" rx="6" fill="#FFFFFF" stroke="#2F5D50" stroke-opacity="0.55"/>
-<text x="369" y="525" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">planned_design</text>
-<text x="369" y="540" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#2F5D50">PlannedDesign</text>
-<rect x="365" y="545" width="41" height="2.5" rx="1.2" fill="#2F5D50" opacity="0.8"><title>268 lines</title></rect>
-<rect x="489" y="506" width="71" height="44" rx="6" fill="#FFFFFF" stroke="#2F5D50" stroke-opacity="0.55"/>
-<text x="499" y="525" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">receipt</text>
-<text x="499" y="540" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#2F5D50">Receipt</text>
-<rect x="495" y="545" width="5" height="2.5" rx="1.2" fill="#2F5D50" opacity="0.8"><title>63 lines</title></rect>
-<rect x="568" y="506" width="85" height="44" rx="6" fill="#FFFFFF" stroke="#2F5D50" stroke-opacity="0.55"/>
-<text x="578" y="525" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">situation</text>
-<text x="578" y="540" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#2F5D50">Situation</text>
-<rect x="574" y="545" width="24" height="2.5" rx="1.2" fill="#2F5D50" opacity="0.8"><title>234 lines</title></rect>
-<rect x="661" y="506" width="85" height="44" rx="6" fill="#FFFFFF" stroke="#2F5D50" stroke-opacity="0.55"/>
-<text x="671" y="525" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">survivors</text>
-<text x="671" y="540" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#2F5D50">Survivors</text>
-<rect x="667" y="545" width="36" height="2.5" rx="1.2" fill="#2F5D50" opacity="0.8"><title>360 lines</title></rect>
-<path d="M115 566 v8" stroke="#5C645F" stroke-width="1.6"/>
-<path d="M109 574 h12 l-6 9 z" fill="#5C645F"/>
-<rect x="10" y="586" width="960" height="80" rx="10" fill="#E6ECF2" stroke="#7E95AC" stroke-width="1"/>
-<text x="26" y="616" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1B1F1D">Adapters</text>
-<text x="26" y="634" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#4A524D">lib/clerk/adapters/</text>
-<text x="26" y="650" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5C645F">the tools outside clerk</text>
-<rect x="224" y="600" width="114" height="30" rx="6" fill="#FFFFFF" stroke="#7E95AC" stroke-opacity="0.55"/>
-<text x="234" y="619" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">design_reader</text>
-<rect x="230" y="625" width="96" height="2.5" rx="1.2" fill="#7E95AC" opacity="0.8"><title>678 lines</title></rect>
-<rect x="346" y="600" width="71" height="30" rx="6" fill="#FFFFFF" stroke="#7E95AC" stroke-opacity="0.55"/>
-<text x="356" y="619" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">harness</text>
-<rect x="352" y="625" width="39" height="2.5" rx="1.2" fill="#7E95AC" opacity="0.8"><title>478 lines</title></rect>
-<rect x="425" y="600" width="71" height="30" rx="6" fill="#FFFFFF" stroke="#7E95AC" stroke-opacity="0.55"/>
-<text x="435" y="619" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">mutants</text>
-<rect x="431" y="625" width="52" height="2.5" rx="1.2" fill="#7E95AC" opacity="0.8"><title>630 lines</title></rect>
-<path d="M115 668 v8" stroke="#5C645F" stroke-width="1.6"/>
-<path d="M109 676 h12 l-6 9 z" fill="#5C645F"/>
-<rect x="10" y="688" width="960" height="80" rx="10" fill="#EEF0EC" stroke="#9AA39D" stroke-width="1"/>
-<text x="26" y="718" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1B1F1D">Base</text>
-<text x="26" y="736" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#4A524D">lib/clerk/base/</text>
-<text x="26" y="752" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5C645F">git, arguments, replies, settings</text>
-<rect x="224" y="702" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#9AA39D" stroke-opacity="0.55"/>
-<text x="234" y="721" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">claim</text>
-<rect x="230" y="727" width="2" height="2.5" rx="1.2" fill="#9AA39D" opacity="0.8"><title>22 lines</title></rect>
-<rect x="288" y="702" width="41" height="30" rx="6" fill="#FFFFFF" stroke="#9AA39D" stroke-opacity="0.55"/>
-<text x="298" y="721" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">lib</text>
-<rect x="294" y="727" width="9" height="2.5" rx="1.2" fill="#9AA39D" opacity="0.8"><title>227 lines</title></rect>
-<rect x="337" y="702" width="49" height="30" rx="6" fill="#FFFFFF" stroke="#9AA39D" stroke-opacity="0.55"/>
-<text x="347" y="721" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">repo</text>
-<rect x="343" y="727" width="24" height="2.5" rx="1.2" fill="#9AA39D" opacity="0.8"><title>463 lines</title></rect>
-<rect x="394" y="702" width="78" height="30" rx="6" fill="#FFFFFF" stroke="#9AA39D" stroke-opacity="0.55"/>
-<text x="404" y="721" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">settings</text>
-<rect x="400" y="727" width="25" height="2.5" rx="1.2" fill="#9AA39D" opacity="0.8"><title>272 lines</title></rect>
-<text x="26" y="788" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5C645F">Drawn from the files by scripts/draw-clerk-layers.py</text>
+<rect x="774" y="218" width="49" height="30" rx="6" fill="#FFFFFF" stroke="#B89B72" stroke-opacity="0.55"/>
+<text x="784" y="237" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">tree</text>
+<rect x="780" y="243" width="2" height="2.5" rx="1.2" fill="#B89B72" opacity="0.8"><title>34 lines</title></rect>
+<rect x="831" y="218" width="63" height="30" rx="6" fill="#FFFFFF" stroke="#B89B72" stroke-opacity="0.55"/>
+<text x="841" y="237" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">verify</text>
+<rect x="837" y="243" width="3" height="2.5" rx="1.2" fill="#B89B72" opacity="0.8"><title>43 lines</title></rect>
+<rect x="224" y="256" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#B89B72" stroke-opacity="0.55"/>
+<text x="234" y="275" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">watch</text>
+<rect x="230" y="281" width="8" height="2.5" rx="1.2" fill="#B89B72" opacity="0.8"><title>128 lines</title></rect>
+<path d="M115 302 v8" stroke="#5C645F" stroke-width="1.6"/>
+<path d="M109 310 h12 l-6 9 z" fill="#5C645F"/>
+<rect x="10" y="322" width="960" height="134" rx="10" fill="#E8F0EC" stroke="#6F9585" stroke-width="1"/>
+<text x="26" y="352" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1B1F1D">Procedures</text>
+<text x="26" y="370" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#4A524D">lib/clerk/procedures/</text>
+<text x="26" y="386" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5C645F">the I/O and the order of the work</text>
+<rect x="224" y="336" width="100" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
+<text x="234" y="355" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">audit_panel</text>
+<rect x="230" y="361" width="66" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>543 lines</title></rect>
+<rect x="332" y="336" width="100" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
+<text x="342" y="355" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">audit_round</text>
+<rect x="338" y="361" width="70" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>576 lines</title></rect>
+<rect x="440" y="336" width="107" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
+<text x="450" y="355" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">audit_runner</text>
+<rect x="446" y="361" width="76" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>574 lines</title></rect>
+<rect x="555" y="336" width="122" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
+<text x="565" y="355" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">design_changes</text>
+<rect x="561" y="361" width="24" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>155 lines</title></rect>
+<rect x="685" y="336" width="85" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
+<text x="695" y="355" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">durations</text>
+<rect x="691" y="361" width="11" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>113 lines</title></rect>
+<rect x="778" y="336" width="71" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
+<text x="788" y="355" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">feature</text>
+<rect x="784" y="361" width="31" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>373 lines</title></rect>
+<rect x="857" y="336" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
+<text x="867" y="355" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">fixup</text>
+<rect x="863" y="361" width="16" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>265 lines</title></rect>
+<rect x="224" y="374" width="93" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
+<text x="234" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">guidelines</text>
+<rect x="230" y="399" width="41" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>363 lines</title></rect>
+<rect x="325" y="374" width="49" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
+<text x="335" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">land</text>
+<rect x="331" y="399" width="22" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>433 lines</title></rect>
+<rect x="382" y="374" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
+<text x="392" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">learn</text>
+<rect x="388" y="399" width="15" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>248 lines</title></rect>
+<rect x="446" y="374" width="49" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
+<text x="456" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">lint</text>
+<rect x="452" y="399" width="18" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>346 lines</title></rect>
+<rect x="503" y="374" width="63" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
+<text x="513" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">method</text>
+<rect x="509" y="399" width="9" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>122 lines</title></rect>
+<rect x="574" y="374" width="78" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
+<text x="584" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">mutation</text>
+<rect x="580" y="399" width="9" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>101 lines</title></rect>
+<rect x="660" y="374" width="78" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
+<text x="670" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">progress</text>
+<rect x="666" y="399" width="8" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>90 lines</title></rect>
+<rect x="746" y="374" width="63" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
+<text x="756" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">render</text>
+<rect x="752" y="399" width="20" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>288 lines</title></rect>
+<rect x="817" y="374" width="41" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
+<text x="827" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">run</text>
+<rect x="823" y="399" width="6" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>154 lines</title></rect>
+<rect x="866" y="374" width="49" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
+<text x="876" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">runs</text>
+<rect x="872" y="399" width="3" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>57 lines</title></rect>
+<rect x="224" y="412" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
+<text x="234" y="431" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">stack</text>
+<rect x="230" y="437" width="12" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>203 lines</title></rect>
+<rect x="288" y="412" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
+<text x="298" y="431" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">stats</text>
+<rect x="294" y="437" width="44" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>720 lines</title></rect>
+<rect x="352" y="412" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
+<text x="362" y="431" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">steps</text>
+<rect x="358" y="437" width="37" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>598 lines</title></rect>
+<rect x="416" y="412" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
+<text x="426" y="431" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">story</text>
+<rect x="422" y="437" width="37" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>609 lines</title></rect>
+<rect x="480" y="412" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
+<text x="490" y="431" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">tasks</text>
+<rect x="486" y="437" width="24" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>397 lines</title></rect>
+<rect x="544" y="412" width="49" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
+<text x="554" y="431" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">tree</text>
+<rect x="550" y="437" width="3" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>57 lines</title></rect>
+<rect x="601" y="412" width="63" height="30" rx="6" fill="#FFFFFF" stroke="#6F9585" stroke-opacity="0.55"/>
+<text x="611" y="431" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">verify</text>
+<rect x="607" y="437" width="9" height="2.5" rx="1.2" fill="#6F9585" opacity="0.8"><title>133 lines</title></rect>
+<path d="M115 458 v8" stroke="#5C645F" stroke-width="1.6"/>
+<path d="M109 466 h12 l-6 9 z" fill="#5C645F"/>
+<rect x="10" y="478" width="960" height="124" rx="10" fill="#D8E6E0" stroke="#2F5D50" stroke-width="1.6"/>
+<text x="26" y="508" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1B1F1D">Domain</text>
+<text x="26" y="526" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#4A524D">lib/clerk/domain/</text>
+<text x="26" y="542" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5C645F">each record of a run, with its rules</text>
+<rect x="224" y="492" width="221" height="44" rx="6" fill="#FFFFFF" stroke="#2F5D50" stroke-opacity="0.55"/>
+<text x="234" y="511" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">audit</text>
+<text x="234" y="526" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#2F5D50">Audit, Finding, Verdict, Round</text>
+<rect x="230" y="531" width="187" height="2.5" rx="1.2" fill="#2F5D50" opacity="0.8"><title>644 lines</title></rect>
+<rect x="453" y="492" width="200" height="44" rx="6" fill="#FFFFFF" stroke="#2F5D50" stroke-opacity="0.55"/>
+<text x="463" y="511" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">breakdown</text>
+<text x="463" y="526" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#2F5D50">Breakdown, Assessment, Task</text>
+<rect x="459" y="531" width="60" height="2.5" rx="1.2" fill="#2F5D50" opacity="0.8"><title>231 lines</title></rect>
+<rect x="661" y="492" width="154" height="44" rx="6" fill="#FFFFFF" stroke="#2F5D50" stroke-opacity="0.55"/>
+<text x="671" y="511" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">delivery</text>
+<text x="671" y="526" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#2F5D50">Feature, Deliverable</text>
+<rect x="667" y="531" width="72" height="2.5" rx="1.2" fill="#2F5D50" opacity="0.8"><title>365 lines</title></rect>
+<rect x="823" y="492" width="93" height="44" rx="6" fill="#FFFFFF" stroke="#2F5D50" stroke-opacity="0.55"/>
+<text x="833" y="511" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">evidence</text>
+<text x="833" y="526" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#2F5D50">EvidenceLog</text>
+<rect x="829" y="531" width="11" height="2.5" rx="1.2" fill="#2F5D50" opacity="0.8"><title>94 lines</title></rect>
+<rect x="224" y="544" width="63" height="44" rx="6" fill="#FFFFFF" stroke="#2F5D50" stroke-opacity="0.55"/>
+<text x="234" y="563" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">ledger</text>
+<text x="234" y="578" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#2F5D50">Run</text>
+<rect x="230" y="583" width="16" height="2.5" rx="1.2" fill="#2F5D50" opacity="0.8"><title>228 lines</title></rect>
+<rect x="295" y="544" width="56" height="44" rx="6" fill="#FFFFFF" stroke="#2F5D50" stroke-opacity="0.55"/>
+<text x="305" y="563" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">panel</text>
+<text x="305" y="578" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#2F5D50">Panel</text>
+<rect x="301" y="583" width="20" height="2.5" rx="1.2" fill="#2F5D50" opacity="0.8"><title>327 lines</title></rect>
+<rect x="359" y="544" width="122" height="44" rx="6" fill="#FFFFFF" stroke="#2F5D50" stroke-opacity="0.55"/>
+<text x="369" y="563" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">planned_design</text>
+<text x="369" y="578" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#2F5D50">PlannedDesign</text>
+<rect x="365" y="583" width="41" height="2.5" rx="1.2" fill="#2F5D50" opacity="0.8"><title>268 lines</title></rect>
+<rect x="489" y="544" width="71" height="44" rx="6" fill="#FFFFFF" stroke="#2F5D50" stroke-opacity="0.55"/>
+<text x="499" y="563" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">receipt</text>
+<text x="499" y="578" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#2F5D50">Receipt</text>
+<rect x="495" y="583" width="5" height="2.5" rx="1.2" fill="#2F5D50" opacity="0.8"><title>63 lines</title></rect>
+<rect x="568" y="544" width="85" height="44" rx="6" fill="#FFFFFF" stroke="#2F5D50" stroke-opacity="0.55"/>
+<text x="578" y="563" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">situation</text>
+<text x="578" y="578" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#2F5D50">Situation</text>
+<rect x="574" y="583" width="24" height="2.5" rx="1.2" fill="#2F5D50" opacity="0.8"><title>234 lines</title></rect>
+<rect x="661" y="544" width="85" height="44" rx="6" fill="#FFFFFF" stroke="#2F5D50" stroke-opacity="0.55"/>
+<text x="671" y="563" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">survivors</text>
+<text x="671" y="578" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#2F5D50">Survivors</text>
+<rect x="667" y="583" width="36" height="2.5" rx="1.2" fill="#2F5D50" opacity="0.8"><title>360 lines</title></rect>
+<path d="M115 604 v8" stroke="#5C645F" stroke-width="1.6"/>
+<path d="M109 612 h12 l-6 9 z" fill="#5C645F"/>
+<rect x="10" y="624" width="960" height="80" rx="10" fill="#E6ECF2" stroke="#7E95AC" stroke-width="1"/>
+<text x="26" y="654" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1B1F1D">Adapters</text>
+<text x="26" y="672" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#4A524D">lib/clerk/adapters/</text>
+<text x="26" y="688" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5C645F">the tools outside clerk</text>
+<rect x="224" y="638" width="114" height="30" rx="6" fill="#FFFFFF" stroke="#7E95AC" stroke-opacity="0.55"/>
+<text x="234" y="657" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">design_reader</text>
+<rect x="230" y="663" width="96" height="2.5" rx="1.2" fill="#7E95AC" opacity="0.8"><title>678 lines</title></rect>
+<rect x="346" y="638" width="71" height="30" rx="6" fill="#FFFFFF" stroke="#7E95AC" stroke-opacity="0.55"/>
+<text x="356" y="657" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">harness</text>
+<rect x="352" y="663" width="39" height="2.5" rx="1.2" fill="#7E95AC" opacity="0.8"><title>478 lines</title></rect>
+<rect x="425" y="638" width="71" height="30" rx="6" fill="#FFFFFF" stroke="#7E95AC" stroke-opacity="0.55"/>
+<text x="435" y="657" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">mutants</text>
+<rect x="431" y="663" width="52" height="2.5" rx="1.2" fill="#7E95AC" opacity="0.8"><title>630 lines</title></rect>
+<path d="M115 706 v8" stroke="#5C645F" stroke-width="1.6"/>
+<path d="M109 714 h12 l-6 9 z" fill="#5C645F"/>
+<rect x="10" y="726" width="960" height="80" rx="10" fill="#EEF0EC" stroke="#9AA39D" stroke-width="1"/>
+<text x="26" y="756" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1B1F1D">Base</text>
+<text x="26" y="774" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#4A524D">lib/clerk/base/</text>
+<text x="26" y="790" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5C645F">git, arguments, replies, settings</text>
+<rect x="224" y="740" width="56" height="30" rx="6" fill="#FFFFFF" stroke="#9AA39D" stroke-opacity="0.55"/>
+<text x="234" y="759" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">claim</text>
+<rect x="230" y="765" width="2" height="2.5" rx="1.2" fill="#9AA39D" opacity="0.8"><title>22 lines</title></rect>
+<rect x="288" y="740" width="41" height="30" rx="6" fill="#FFFFFF" stroke="#9AA39D" stroke-opacity="0.55"/>
+<text x="298" y="759" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">lib</text>
+<rect x="294" y="765" width="9" height="2.5" rx="1.2" fill="#9AA39D" opacity="0.8"><title>227 lines</title></rect>
+<rect x="337" y="740" width="49" height="30" rx="6" fill="#FFFFFF" stroke="#9AA39D" stroke-opacity="0.55"/>
+<text x="347" y="759" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">repo</text>
+<rect x="343" y="765" width="24" height="2.5" rx="1.2" fill="#9AA39D" opacity="0.8"><title>463 lines</title></rect>
+<rect x="394" y="740" width="78" height="30" rx="6" fill="#FFFFFF" stroke="#9AA39D" stroke-opacity="0.55"/>
+<text x="404" y="759" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1B1F1D">settings</text>
+<rect x="400" y="765" width="25" height="2.5" rx="1.2" fill="#9AA39D" opacity="0.8"><title>272 lines</title></rect>
+<text x="26" y="826" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5C645F">Drawn from the files by scripts/draw-clerk-layers.py</text>
 </svg>

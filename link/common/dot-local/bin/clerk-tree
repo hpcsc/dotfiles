@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+"""clerk tree — the features, stories, deliverables and tasks of a repository, in one reply.
+
+`features` holds each feature as `clerk feature` gives it, archived ones included, and each
+deliverable has its `tasks`. `without_feature` holds the stories that no stories file names,
+and each run that no plan holds: `planned` is false for a run, and it has one deliverable.
+
+It is the reply that a screen reads. It is long, so an agent asks `clerk story` or
+`clerk feature` instead.
+
+    clerk tree [--no-fetch]
+"""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from clerk.base.lib import Parser, call_main, die, emit, usage_if_asked  # noqa: E402
+from clerk.procedures.tree import tree  # noqa: E402
+
+
+def main(argv):
+    usage_if_asked(argv, __doc__)
+    ap = Parser()
+    ap.add_argument("--no-fetch", action="store_true")
+    ap.add_argument("rest", nargs="*")
+    o = ap.parse_args(argv)
+    if o.rest:
+        die(f"unexpected argument '{o.rest[0]}'")
+    emit(tree(o.no_fetch))
+
+
+if __name__ == "__main__":
+    call_main(main)

@@ -242,6 +242,10 @@ touch "$CASE_HOME/.config/fnox/config.toml" "$CASE_HOME/.config/mise/config.loca
 out=$(doctor files)
 eq "a home folder with each file passes" $'✓ files\nexit=0' "$out"
 
+rm "$CASE_HOME/.gitconfig-work"
+out=$(doctor files)
+eq "a personal machine, which has no work git config, passes" $'✓ files\nexit=0' "$out"
+
 printf '\ndoctor usage\n'
 
 new_case

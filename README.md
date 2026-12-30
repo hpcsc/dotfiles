@@ -82,6 +82,6 @@ task doctor -- links mise    # only the checks that you name
 | `brew` | A Brewfile entry that Homebrew has not installed (macOS only) |
 | `builds` | A tool under `tools/` that has no binary in `~/.local/bin`, or a binary that is older than its source |
 | `plugins` | A tmux plugin in `.tmux.conf` or a Yazi package in `package.toml` that is not installed |
-| `files` | A machine-specific file that the install creates, for example `~/.gitconfig-work`, that is missing or still holds a placeholder |
+| `files` | A machine-specific file that the install creates, for example `~/.gitconfig-personal`, that is missing, and a `~/.gitconfig-work` that still holds the placeholder email. A machine with no `~/.gitconfig-work` is a personal machine, and passes |
 
 The stow scripts and the doctor read the packages and their targets from `scripts/_stow-packages.sh`. To add a stow package, add it there.

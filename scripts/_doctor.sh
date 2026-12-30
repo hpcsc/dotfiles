@@ -267,7 +267,6 @@ check_files() {
     [ -e "$HOME/$path" ] || printf 'missing ~/%s\nfix: task %s\n' "$path" "$task"
   done <<'EOF'
 .gitconfig-personal common:gitconfig
-.gitconfig-work common:gitconfig
 .config/fnox/config.toml common:fnox
 .config/mise/config.local.toml common:mise-global
 .zprezto common:prezto

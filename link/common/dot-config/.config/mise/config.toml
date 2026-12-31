@@ -44,7 +44,7 @@ node = "26.10.0"
 "pipx:tmuxp" = "1.84.0"
 "github:hpcsc/mutants" = { version = "0.12.1", prerelease = "true" }
 "github:hpcsc/feature-compose" = "0.5.0"
-"github:hpcsc/termcal" = "0.1.0"
+"github:hpcsc/termcal" = "0.1.1"
 
 [settings]
 experimental = true

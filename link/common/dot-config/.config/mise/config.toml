@@ -44,7 +44,8 @@ node = "26.10.0"
 "pipx:tmuxp" = "1.84.0"
 "github:hpcsc/mutants" = { version = "0.12.1", prerelease = "true" }
 "github:hpcsc/feature-compose" = "0.5.0"
+"github:hpcsc/termcal" = "0.1.0"
 
 [settings]
 experimental = true
-minimum_release_age_excludes = ["github:hpcsc/mutants", "github:hpcsc/feature-compose"]
+minimum_release_age_excludes = ["github:hpcsc/mutants", "github:hpcsc/feature-compose", "github:hpcsc/termcal"]

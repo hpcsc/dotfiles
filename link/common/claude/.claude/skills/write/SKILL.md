@@ -76,6 +76,13 @@ The kind of document decides the order. `reading-order.md` gives the reasons and
 4. **The rule:** a question that the reader can ask about their own code
 5. **When the rule does not apply**
 
+**In both of these kinds, carry the reader from one section to the next:**
+
+- Tell one case in the order that it happens, and say who acts and why
+- Show the reasonable mistake before the better solution. In a tutorial, this starts after the first small case, which must work
+- Leave one point open at the end of a section, and answer it in the next one
+- Link the sentences with words such as `so`, `then`, `but` and `because`. Short sentences without them read as a list
+
 **How-to guide:** the result, what the reader must have, then the steps in the order of the work. Each step says how to see that it worked.
 
 **Reference:** one entry for each item, all in the same form. It does not teach and does not argue.
@@ -88,7 +95,7 @@ Do not add a section because a template has it, and do not fit the subject to a 
 
 After writing, check the order of ideas first:
 - The document has one kind, and its order is the order of that kind
-- The headings and the first sentence of each section, read alone, tell the story of a tutorial or a design note in order
+- The headings and the first sentence of each section, read alone, tell the story of a tutorial or a design note in order. The last sentence of each section gives a reason to read the next one
 - The text explains each word that the reader does not know before it uses the word
 - The checklist in `reading-order.md` for this kind has no open item
 - The reader needs no file, folder or conversation that the document does not show

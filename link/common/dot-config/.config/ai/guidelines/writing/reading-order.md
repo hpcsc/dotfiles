@@ -65,6 +65,34 @@ Delete a section when the text reads the same without it.
 - Draw only the parts that the text explained before that point.
 - Do not draw an arrow to a part that the reader cannot see.
 
+## Carry the Reader From One Section to the Next
+
+This section is for a tutorial and a design note. A how-to guide and a reference do not need it.
+
+A reader continues when they want to know what happens next. A list of correct facts does not give them a reason
+to continue, also when each sentence is short and clear.
+
+- **Tell one case in the order that it happens.** Say who acts, and why: a member books a class, the server
+  stops, the job runs again. Use a real case when you have one. Say that it is an example when you do not.
+- **Show the reasonable mistake first.** Take the solution that most people choose, and say why it looks correct.
+  Then show where it fails. The reader now wants the better solution. In a tutorial, this starts after the first
+  small case, which must work.
+- **Leave one point open at the end of a section, and answer it in the next one.** Write the open point as a
+  statement, not as a rhetorical question. If two sections can change places and nobody sees it, they have no
+  link.
+- **Give the full rule after the case.** The first paragraph can give the claim in one sentence. The reasons and
+  the limits come when the reader saw what goes wrong.
+- **Link the sentences.** Words such as `so`, `then`, `but` and `because` say how a sentence follows from the one
+  before. Without them, short sentences read as a list.
+
+Example, for the end of a section about retries:
+
+- Bad: `Oban runs a failed job again. Oban also has unique jobs. A unique job is a check at the insert.`
+- Good: `The job failed, so Oban runs it again. But the first attempt charged the card before it failed. Now the
+  member pays two times. The second attempt must know what the first one did.` The next section shows how.
+
+Do not add people, feelings or suspense that the subject does not have. The case itself is the story.
+
 ## Tutorial
 
 The reader does not know the subject. Go from the concrete case to the general rule.
@@ -156,7 +184,8 @@ The reader has little time, and must act on the text.
 
 1. **The result or the proposal**, in one or two sentences.
 2. **What the reader must decide**, if there is something.
-3. **What supports it.** Sort the facts by their weight, not by the order of your work.
+3. **What supports it.** Sort the facts by their weight, not by the order of your work. There is one exception: when
+   each step looked correct at its time, the order of the events is the argument. Then tell them in that order.
 4. **What you did not check**, and what you do not know.
 
 Example, for a report about a slow page:
@@ -170,7 +199,7 @@ The author cannot see the gaps, because the author knows the answer. A script fi
 find a confusing order.
 
 1. Read only the headings and the first sentence of each section. In a tutorial or a design note, they must tell
-   the story in order.
+   the story in order. Then read the last sentence of each section. It must give a reason to read the next one.
 2. List each word that the reader does not know, with the place where the text first uses it. The explanation
    must come at or before that place.
 3. Give the text to a person who fits the reader that you chose. Ask them where they stopped. Then ask one more
@@ -203,7 +232,7 @@ For all kinds:
 For a tutorial:
 
 - [ ] The first example is small, complete, and shows its result
-- [ ] Each section starts from something that the reader saw before
+- [ ] Each section starts from something that the reader saw before, and leaves a point open for the next one
 - [ ] One example continues through the document
 - [ ] Where a reader often makes a mistake, the text says how to see it and how to correct it
 - [ ] Internals, options and comparisons come last
@@ -211,7 +240,7 @@ For a tutorial:
 For a design note:
 
 - [ ] The first paragraph gives the claim
-- [ ] One case continues through the note
+- [ ] One case continues through the note, and the reasonable mistake comes before the better solution
 - [ ] The text says when the rule does not apply
 
 For the other kinds:

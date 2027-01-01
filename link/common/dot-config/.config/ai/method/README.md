@@ -9,6 +9,9 @@ lives in `clerk`, a shell tool both harnesses call.
 ├── guidelines/                 read by both tools, referenced never copied
 └── method/
     ├── clerk-step.md           the design note for clerk step
+    ├── instructions/           the global instructions: CLAUDE.md and AGENTS.md
+    │   ├── body.md             the rules that both tools read
+    │   └── variants/{claude,opencode}/code-structure.md
     ├── implement/
     │   ├── body.md             the skill: the shape, the loop, the flags
     │   ├── steps/<id>.md       the method, one step per file — ground, isolate,
@@ -35,7 +38,7 @@ lives in `clerk`, a shell tool both harnesses call.
 ```
 
 Edit `body.md`, a step or a variant, then run `task common:gen`. Never edit a generated
-`SKILL.md` or agent file — each carries a header saying so, and `task common:gen:skills:check`
+`SKILL.md`, agent file, `CLAUDE.md` or `AGENTS.md` — each carries a header saying so, and `task common:gen:skills:check`
 fails when one is stale. No variant sets `model:`, so agents inherit the main session's model.
 
 ---

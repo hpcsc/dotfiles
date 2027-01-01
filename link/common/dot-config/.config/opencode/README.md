@@ -15,7 +15,7 @@ both files are generated from one source.
   commands/                  <-- Thin wrappers naming the skill to read
   agents/                    <-- Subagent definitions
   skills/                    <-- Skills whose opencode form differs from Claude's
-  AGENTS.md                  <-- System prompt (tooling guidelines)
+  AGENTS.md                  <-- Global instructions, generated from method/instructions/
   opencode.json              <-- Permissions and theme
 ```
 
@@ -51,6 +51,10 @@ rather than depending on a token being replaced.
 `scripts/gen-skills.sh` in the dotfiles repo (`task common:gen:skills`, or
 `common:gen:skills:check` to fail on a stale file). The body is shared; only frontmatter
 and a handful of variants differ, so the two trees cannot drift.
+
+The global instructions, `~/.claude/CLAUDE.md` and `AGENTS.md`, come from
+`method/instructions/` in the same way. Only the section "Code Structure Analysis" differs:
+Claude Code has rules for gopls there.
 
 | | Claude Code | Opencode |
 |---|---|---|

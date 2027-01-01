@@ -1,0 +1,2 @@
+- Use `ast-grep -p '<pattern>' --lang=<language>` for syntax-aware matching
+- Avoid text-only tools (`rg`, `grep`) unless explicitly requested

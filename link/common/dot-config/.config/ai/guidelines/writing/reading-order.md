@@ -26,7 +26,9 @@ other sections apply to a tutorial or an explanation.
 Write down three things before you start: what the reader knows, what they do not know, and what they can do at
 the end.
 
-- Say at the start of the text what the reader must know.
+- Say at the start of the text what the reader must know, and what the text does not cover.
+- Do not write for a newcomer and an expert in one text. The help that a newcomer needs can make the text
+  worse for an expert. Give the expert a reference.
 - Explain each word of the subject before the text uses it.
 - Write for a person who has only this document. Do not refer to a file, a folder or a conversation that they
   cannot open.
@@ -42,7 +44,8 @@ Examples:
 
 - Use the smallest case that does a real task. The reader must know why a person wants the result.
 - Show all the code of the case, and what the reader sees after each step.
-- Leave out failures, options and configuration that the case does not need.
+- Where a reader often makes a mistake, say how they can see it and how to correct it.
+- Leave out error handling, options and configuration that the case does not need.
 - End with a table that says which later section goes deeper into which part.
 
 Example, for a tutorial about a job queue:
@@ -113,8 +116,9 @@ Correct the order first, and the sentences after that.
 ## Checklist
 
 - [ ] The document has one kind and one reader
-- [ ] The start says what the reader must know
+- [ ] The start says what the reader must know, and what the text does not cover
 - [ ] The first example is small, complete, and shows its result
+- [ ] Where a reader often makes a mistake, the text says how to see it and how to correct it
 - [ ] The text explains each word of the subject before it uses the word
 - [ ] Each section starts from something that the reader saw before
 - [ ] One example continues through the document
@@ -123,15 +127,8 @@ Correct the order first, and the sentences after that.
 - [ ] The reader needs no file or folder that the document does not show
 - [ ] A person who does not know the subject read the text, or the report says that no person did
 
-## Sources
-
-- [Diátaxis](https://diataxis.fr/): the kinds of documentation, and the move "from the concrete and
-  particular, towards the general and abstract" in a tutorial
-- [Technical Writing One: Audience](https://developers.google.com/tech-writing/one/audience): the curse of
-  knowledge, which makes an expert forget what a newcomer does not know
-- [Technical Writing Two: Large documents](https://developers.google.com/tech-writing/two/large-docs): new
-  information at the time when the reader needs it
-- [Minimalism](https://aura-lab.siue.edu/theories/minimalism/), by John M. Carroll: a real task first, and no
-  more text than the task needs
-- [The Expertise Reversal Effect](https://doi.org/10.1207/s15326985ep3801_4): help that newcomers need can
-  have a negative effect for an expert, so choose one reader
+Sources: [Diátaxis](https://diataxis.fr/), Google Technical Writing on
+[audience](https://developers.google.com/tech-writing/one/audience) and on
+[large documents](https://developers.google.com/tech-writing/two/large-docs),
+[minimalism](https://aura-lab.siue.edu/theories/minimalism/) by John M. Carroll, and
+[the expertise reversal effect](https://doi.org/10.1207/s15326985ep3801_4).

@@ -91,7 +91,8 @@ render() {
   PYTHONPATH="$LIB" python3 -m clerk.procedures.method "$METHOD" "$variants" "$body" | stamp_header "${body#$ROOT/}"
 }
 
-printf '%s\n' "$TARGETS" | while read -r method tool out; do
+# Not a pipe: a loop in a pipe runs in a subshell, and `fail` would be lost at its end.
+while read -r method tool out; do
   [ -n "$method" ] || continue
   rendered=$(render "$method" "$tool") || { fail=1; continue; }
 
@@ -106,4 +107,6 @@ printf '%s\n' "$TARGETS" | while read -r method tool out; do
     printf '%s\n' "$rendered" > "$out"
     printf 'wrote %s (%s lines)\n' "${out#$ROOT/}" "$(printf '%s\n' "$rendered" | wc -l | tr -d ' ')"
   fi
-done
+done <<< "$TARGETS"
+
+exit "$fail"

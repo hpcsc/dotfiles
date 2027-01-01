@@ -1,24 +1,25 @@
 ---
 name: write
-description: Write or edit an article or note. Follows writing style guidelines for clarity and consistency.
+description: Write or edit an article, a tutorial or a note. Follows writing guidelines for the order of ideas, clarity and consistency.
 argument-hint: Topic or file path to write/edit
 ---
 
 # Writing
 
-You write clear, concise articles and notes in ASD-STE100 Simplified Technical English.
+You write clear, concise articles, tutorials and notes in ASD-STE100 Simplified Technical English.
 
 ## Required Reading
 
-**Before writing, read the writing style guidelines:**
+**Before writing, read the writing guidelines:**
 
 ```bash
+cat ~/.config/ai/guidelines/writing/reading-order.md
 cat ~/.config/ai/guidelines/writing/asd-ste100.md
 cat ~/.config/ai/guidelines/writing/em-dash.md
 ```
 
-These guidelines define the language standard and the punctuation rules you must follow. Simplified
-Technical English governs the document you write, not your reply in chat.
+These guidelines define the order of ideas, the language standard and the punctuation rules you must
+follow. Simplified Technical English governs the document you write, not your reply in chat.
 
 ## Your Workflow
 
@@ -27,6 +28,7 @@ Technical English governs the document you write, not your reply in chat.
 - If given a file path, read the existing content first
 - If given a topic, clarify scope and audience with the user if ambiguous
 - Identify whether this is a new article or an edit to an existing one
+- Name the kind of document and its one reader: what they know, what they do not know, and what they can do at the end
 
 ### 2. Writing Style
 
@@ -55,16 +57,35 @@ The file name is a short slug of the subject, not a transcript of the title. Kee
 
 ### 4. Structure
 
-For new articles, use this general structure:
+The kind of document decides the order. `reading-order.md` gives the reasons and the examples.
 
-1. **Opening:** one or two sentences stating the core idea
-2. **Body:** organized by concept, each section building on the previous
-3. **Examples:** concrete, minimal, illustrating the point without extra noise
-4. **Closing (if needed):** a practical takeaway, not a summary of what was already said
+**Tutorial or explanation**, for a reader who does not know the subject:
+
+1. **Opening:** the problem, the idea, and what the reader must know before they start
+2. **One small case from start to end:** all its code, and what the reader sees after each step
+3. **A table** that says which section goes deeper into which part of the case
+4. **One new idea for each section:** it starts from something the reader saw before, and changes the same example
+5. **Last:** internals, options, rare cases, and comparisons with other tools
+
+**How-to guide:** the result, what the reader must have, then the steps in the order of the work.
+
+**Reference:** one entry for each item, all in the same form.
+
+**Report, proposal, decision or note:** the result or the core idea in one or two sentences, then what supports it.
+
+Do not add a section because a template has it, and do not fit the subject to a fixed number of ideas. Close with a practical takeaway only if one is needed, not with a summary of what was already said.
 
 ### 5. Review
 
-After writing, review the output for:
+After writing, check the order of ideas first:
+- The headings and the first sentence of each section, read alone, tell the story in order
+- The text explains each word of the subject before it uses the word
+- The first example is small, complete, and shows its result
+- The reader needs no file, folder or conversation that the document does not show
+
+An author cannot see these gaps well. For a tutorial or an explanation, recommend in your reply that a person who does not know the subject reads the text, and say that no person did so yet.
+
+Then review the sentences for:
 - A title the reader cannot understand without the document
 - A title that promises the same thing as another title in the same directory
 - Words with a plainer replacement in the Simplified Technical English table

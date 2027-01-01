@@ -1,12 +1,12 @@
 ---
 name: write
-description: Write or edit an article, a tutorial or a note. Follows writing guidelines for the order of ideas, clarity and consistency.
+description: Write or edit an article, a tutorial, a design note, a how-to guide, a reference or a report. Follows writing guidelines for the order of ideas, clarity and consistency.
 argument-hint: Topic or file path to write/edit
 ---
 
 # Writing
 
-You write clear, concise articles, tutorials and notes in ASD-STE100 Simplified Technical English.
+You write clear, concise documents in ASD-STE100 Simplified Technical English.
 
 ## Required Reading
 
@@ -28,7 +28,8 @@ follow. Simplified Technical English governs the document you write, not your re
 - If given a file path, read the existing content first
 - If given a topic, clarify scope and audience with the user if ambiguous
 - Identify whether this is a new article or an edit to an existing one
-- Name the kind of document and its one reader: what they know, what they do not know, and what they can do at the end
+- Name the kind of document: a tutorial, a design note, a how-to guide, a reference or a report. The question that the reader asks decides it. If an existing document has two kinds, say so before you edit it
+- Name its one reader: what they know, what they do not know, and what they can do at the end
 
 ### 2. Writing Style
 
@@ -59,31 +60,40 @@ The file name is a short slug of the subject, not a transcript of the title. Kee
 
 The kind of document decides the order. `reading-order.md` gives the reasons and the examples.
 
-**Tutorial or explanation**, for a reader who does not know the subject:
+**Tutorial**, for a reader who does not know the subject:
 
-1. **Opening:** the problem, the idea, and what the reader must know before they start
+1. **Opening:** the problem, the idea, what the reader must know, and what the text does not cover
 2. **One small case from start to end:** all its code, and what the reader sees after each step
 3. **A table** that says which section goes deeper into which part of the case
 4. **One new idea for each section:** it starts from something the reader saw before, and changes the same example
 5. **Last:** internals, options, rare cases, and comparisons with other tools
 
-**How-to guide:** the result, what the reader must have, then the steps in the order of the work.
+**Design note**, for a reader who knows the subject and must make a choice:
 
-**Reference:** one entry for each item, all in the same form.
+1. **The claim:** what to do, or which question decides it
+2. **One problem that shows it:** one concrete case, which continues through the note
+3. **The options:** what each one solves, and what it costs
+4. **The rule:** a question that the reader can ask about their own code
+5. **When the rule does not apply**
 
-**Report, proposal, decision or note:** the result or the core idea in one or two sentences, then what supports it.
+**How-to guide:** the result, what the reader must have, then the steps in the order of the work. Each step says how to see that it worked.
+
+**Reference:** one entry for each item, all in the same form. It does not teach and does not argue.
+
+**Report or proposal:** the result in one or two sentences, what the reader must decide, what supports it, and what you did not check.
 
 Do not add a section because a template has it, and do not fit the subject to a fixed number of ideas. Close with a practical takeaway only if one is needed, not with a summary of what was already said.
 
 ### 5. Review
 
 After writing, check the order of ideas first:
-- The headings and the first sentence of each section, read alone, tell the story in order
-- The text explains each word of the subject before it uses the word
-- The first example is small, complete, and shows its result
+- The document has one kind, and its order is the order of that kind
+- The headings and the first sentence of each section, read alone, tell the story of a tutorial or a design note in order
+- The text explains each word that the reader does not know before it uses the word
+- The checklist in `reading-order.md` for this kind has no open item
 - The reader needs no file, folder or conversation that the document does not show
 
-An author cannot see these gaps well. For a tutorial or an explanation, recommend in your reply that a person who does not know the subject reads the text, and say that no person did so yet.
+An author cannot see these gaps well. For a tutorial or a design note, recommend in your reply that a person who fits the reader reads the text, and say that no person did so yet.
 
 Then review the sentences for:
 - A title the reader cannot understand without the document

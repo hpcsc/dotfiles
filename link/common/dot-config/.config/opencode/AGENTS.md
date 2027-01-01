@@ -31,3 +31,7 @@
 # Commits
 
 - When you commit, or when you fix code that a commit on the current branch added, follow `~/.config/ai/guidelines/git/commits.md`. Fold each fix into the commit that added the code, also on a pushed branch. Ask before every force push.
+
+# Document Creation
+
+- When you write or revise a document (tutorial, guide, README, `docs/` page, report), follow `~/.config/ai/guidelines/writing/reading-order.md`: choose the kind of document and its one reader first. A tutorial or an explanation shows one small complete example before the details, and then adds one new idea at a time. A report starts with the result.

@@ -33,6 +33,6 @@
 
 # Document Creation
 
-- When you write or revise a document (tutorial, guide, README, `docs/` page, report), follow `~/.config/ai/guidelines/writing/reading-order.md`: choose the kind of document and its one reader first. A tutorial or an explanation shows one small complete example before the details, and then adds one new idea at a time. A report starts with the result.
+- When you write or revise a document (tutorial, design note, guide, README, `docs/` page, report), follow `~/.config/ai/guidelines/writing/reading-order.md`: choose the kind of document and its one reader first. A tutorial shows one small complete example before the details, and then adds one new idea at a time. A design note, which helps a reader to make a choice, starts with the claim and ends with the limits of the rule. A report starts with the result.
 - When asked to create a document (proposal, notes, report, analysis write-up, diagram source) and no destination is given, create it under `./.scratches/` in the current repo. Group related files in a purpose subfolder (skills use `./.scratches/<skill-name>/<slug>/`).
 - Write elsewhere only when the user names a location, or the document is clearly part of the repo's committed documentation (README, `docs/` pages).

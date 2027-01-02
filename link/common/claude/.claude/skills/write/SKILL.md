@@ -37,7 +37,7 @@ follow. Simplified Technical English governs the document you write, not your re
 - Be direct. 20 words is the limit for an instruction, 25 for a description.
 - Do not use em dashes. Follow the punctuation rules from the guidelines.
 - Use concrete examples over abstract explanations.
-- Let structure do the work: use headings, lists, and code blocks to organize ideas rather than long prose paragraphs.
+- Use a list or a table for facts that stand side by side, and linked sentences for events and for an argument. Keep paragraphs short.
 - Do not pad with filler words or unnecessary qualifiers.
 - When editing existing content, the result must read as the first version ever written: no "previously/updated/this replaces" framing about the document itself, no references to earlier drafts. Descriptions of the subject matter's past or current state (before/after, legacy systems, migrations) are content and stay. Summarize what changed in your reply, not in the document.
 
@@ -64,7 +64,7 @@ The kind of document decides the order. `reading-order.md` gives the reasons and
 
 1. **Opening:** the problem, the idea, what the reader must know, and what the text does not cover
 2. **One small case from start to end:** all its code, and what the reader sees after each step
-3. **A table** that says which section goes deeper into which part of the case
+3. **A table** that says which section goes deeper into which part of the case, and then the first point that the case left open
 4. **One new idea for each section:** it starts from something the reader saw before, and changes the same example
 5. **Last:** internals, options, rare cases, and comparisons with other tools
 
@@ -72,16 +72,19 @@ The kind of document decides the order. `reading-order.md` gives the reasons and
 
 1. **The claim:** what to do, or which question decides it
 2. **One problem that shows it:** one concrete case, which continues through the note
-3. **The options:** what each one solves, and what it costs
+3. **The options:** first the one that most people choose, and for each one what it solves and what it costs
 4. **The rule:** a question that the reader can ask about their own code
 5. **When the rule does not apply**
 
-**In both of these kinds, carry the reader from one section to the next:**
+**In a design note, and in the story sections of a tutorial, carry the reader from one section to the next:**
 
 - Tell one case in the order that it happens, and say who acts and why
-- Show the reasonable mistake before the better solution. In a tutorial, this starts after the first small case, which must work
-- Leave one point open at the end of a section, and answer it in the next one
+- Show the common solution and where it fails before the better one. In a tutorial, this starts after the first small case, which must work
+- Leave one point open at the end of a section, and answer it in the next one. When no honest open point exists, write none
+- Give the full rule after the case
 - Link the sentences with words such as `so`, `then`, `but` and `because`. Short sentences without them read as a list
+
+A look-up section, which a reader opens for one fact, needs only a first sentence that says what it contains. Examples are options, tools, deployment and comparisons.
 
 **How-to guide:** the result, what the reader must have, then the steps in the order of the work. Each step says how to see that it worked.
 
@@ -95,7 +98,7 @@ Do not add a section because a template has it, and do not fit the subject to a 
 
 After writing, check the order of ideas first:
 - The document has one kind, and its order is the order of that kind
-- The headings and the first sentence of each section, read alone, tell the story of a tutorial or a design note in order. The last sentence of each section gives a reason to read the next one
+- The headings and the first sentence of each section, read alone, tell the story of a tutorial or a design note in order. The last sentences of each story section give a reason to read the next section
 - The text explains each word that the reader does not know before it uses the word
 - The checklist in `reading-order.md` for this kind has no open item
 - The reader needs no file, folder or conversation that the document does not show

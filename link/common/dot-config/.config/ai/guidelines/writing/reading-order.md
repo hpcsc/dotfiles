@@ -18,8 +18,8 @@ The question of the reader shows the kind:
 | What is the name, the value or the rule? | Reference | One entry for each item |
 | What did you find, or what do you propose? | Report or proposal | The result, then what supports it |
 
-One document has one kind. When a text needs two kinds, write two documents and link them. A short reference
-table at the end of a tutorial or a design note is not a second kind.
+One document has one kind. When a text needs two kinds, write two documents and link them. Some short look-up
+sections at the end of a tutorial, such as a table of commands, are not a second kind.
 
 The title and the order show the kind. Do not add a label or a field for it, unless a script or a page uses it.
 
@@ -30,7 +30,8 @@ The title and the order show the kind. Do not add a label or a field for it, unl
 Write down three things before you start: what the reader knows, what they do not know, and what they can do at
 the end.
 
-- Say at the start of the text what the reader must know, and what the text does not cover.
+- Say near the start what the reader must know, and what the text does not cover. In a design note and in a
+  report, the claim or the result comes before that.
 - Do not write for a newcomer and an expert in one text. The help that a newcomer needs can make the text
   worse for an expert. Give the expert a reference.
 - Explain each word that the reader does not know before the text uses it.
@@ -46,8 +47,9 @@ Examples:
 
 ### Let the Subject Decide the Sections
 
-The kind gives the order. It does not give a list of sections to fill. A fixed number of ideas, or a section that
-each document must have, makes the writer fill space or cut the subject.
+The kind gives the order. It does not give a list of sections to fill, and the numbered parts in the sections below
+are not headings. A fixed number of ideas, or a section that each document must have, makes the writer fill space or
+cut the subject.
 
 - Bad: each tutorial has a section with the name "Five Ideas", also when the subject has three ideas or eight.
 - Good: a section exists because the reader needs it at that point.
@@ -67,23 +69,38 @@ Delete a section when the text reads the same without it.
 
 ## Carry the Reader From One Section to the Next
 
-This section is for a tutorial and a design note. A how-to guide and a reference do not need it.
-
 A reader continues when they want to know what happens next. A list of correct facts does not give them a reason
 to continue, also when each sentence is short and clear.
 
+### Where the Rules Apply
+
+They apply to story sections. In a design note, each section is a story section. A report has them only when it tells
+events in their order. A how-to guide and a reference have none. A tutorial has both kinds of section:
+
+| Section | How to know it | What it needs |
+| --- | --- | --- |
+| Story section | The case continues, or the problem comes from the section before | The five rules below |
+| Look-up section | A reader opens it for one fact: symbols, options, tools, deployment, comparisons | One sentence at its start that says what it contains |
+
+When you are not sure, it is a look-up section. If two sections can change places and nobody sees it, they are
+look-up sections, or the link between them is missing.
+
+### The Five Rules
+
 - **Tell one case in the order that it happens.** Say who acts, and why: a member books a class, the server
   stops, the job runs again. Use a real case when you have one. Say that it is an example when you do not.
-- **Show the reasonable mistake first.** Take the solution that most people choose, and say why it looks correct.
-  Then show where it fails. The reader now wants the better solution. In a tutorial, this starts after the first
-  small case, which must work.
-- **Leave one point open at the end of a section, and answer it in the next one.** Write the open point as a
-  statement, not as a rhetorical question. If two sections can change places and nobody sees it, they have no
-  link.
-- **Give the full rule after the case.** The first paragraph can give the claim in one sentence. The reasons and
-  the limits come when the reader saw what goes wrong.
+- **Show the common solution before the better one.** Take the solution that most people choose, and say why it
+  looks correct. Then show where it fails. The reader now wants the better one. In a tutorial, this starts after the
+  first small case, which must work.
+- **Leave one point open at the end of a section, and answer it in the next one.** Take the point from the case, and
+  write it as a statement, not as a rhetorical question. When no honest open point exists, write none. A problem that
+  the writer invents, or the same form at each end, reads as a template.
+- **Give the full rule after the case.** A design note gives its claim in the first paragraph, but the reasons and the
+  limits come when the reader saw what goes wrong. A word for the solution, such as `idempotent`, comes after the
+  problem too.
 - **Link the sentences.** Words such as `so`, `then`, `but` and `because` say how a sentence follows from the one
-  before. Without them, short sentences read as a list.
+  before. Without them, short sentences read as a list. Use a list or a table for facts that stand side by side, and
+  linked sentences for events and for an argument.
 
 Example, for the end of a section about retries:
 
@@ -101,21 +118,21 @@ Show one small case from start to end first:
 
 - Use the smallest case that does a real task. The reader must know why a person wants the result.
 - Show all the code of the case, and what the reader sees after each step.
-- Where a reader often makes a mistake, say how they can see it and how to correct it.
+- Where a reader often types or selects something wrong, say how they can see it and how to correct it.
 - Leave out error handling, options and configuration that the case does not need.
-- End with a table that says which later section goes deeper into which part.
+- End with a table that says which later section goes deeper into which part. Then name the first point that the small
+  case left open.
 
 Then add one new idea at a time:
 
-- Start each section with one to three sentences that link it to something that the reader saw before.
+- Start each story section with one to three sentences that link it to something that the reader saw before.
 - Change the same example. A new example makes the reader learn a second situation as well as the new idea.
-- Show the problem before the solution. Show a job that charges a member two times, and then explain
-  `idempotent`.
+- Follow the rules in "Carry the Reader From One Section to the Next".
 - Show a large module in pieces, each with its reason. Show the whole only when the reader knows each line.
 
-Put internals, options, rare cases, comparisons with other tools and reference tables last. A reader who stops in
-the middle must have something that works. A comparison helps only a reader who knows the other tool, so a reader
-must be able to skip it.
+Put internals, options, rare cases, comparisons with other tools and reference tables last. Most of these are look-up
+sections. A reader who stops in the middle must have something that works. A comparison helps only a reader who knows
+the other tool, so a reader must be able to skip it.
 
 Do not start with an interactive model. The reader does not know yet what the controls mean.
 
@@ -133,8 +150,8 @@ The reader knows the subject and must make a choice. A slow start wastes their t
 1. **The claim.** The first paragraph says what to do, or which question decides it.
 2. **One problem that shows it.** Use one concrete case, and keep it through the whole note. Show what goes
    wrong.
-3. **The options.** Say what each real option solves and what it costs. Leave out an option that nobody
-   proposes.
+3. **The options.** Start with the one that most people choose. Say what each real option solves and what it costs.
+   Leave out an option that nobody proposes.
 4. **The rule.** Say how to choose, as a question that the reader can ask about their own code.
 5. **When the rule does not apply.** A rule without limits teaches the reader to use it in the wrong place.
 
@@ -156,7 +173,8 @@ The reader knows the subject and wants to complete one task now.
 3. **The steps**, in the order of the work. Give one action in each step, and say how to see that it worked.
 4. **What can go wrong**, next to the step where it happens.
 
-Leave out the reasons, except where a reader without the reason does the wrong thing. Link to the explanation.
+Leave out the reasons, except where a reader without the reason does the wrong thing. Link to the tutorial or the
+design note.
 
 Example, for a guide about a new column in a table:
 
@@ -199,7 +217,8 @@ The author cannot see the gaps, because the author knows the answer. A script fi
 find a confusing order.
 
 1. Read only the headings and the first sentence of each section. In a tutorial or a design note, they must tell
-   the story in order. Then read the last sentence of each section. It must give a reason to read the next one.
+   the story in order. Then read the last sentences of each story section. They must give a reason to read the next
+   section.
 2. List each word that the reader does not know, with the place where the text first uses it. The explanation
    must come at or before that place.
 3. Give the text to a person who fits the reader that you chose. Ask them where they stopped. Then ask one more
@@ -223,7 +242,7 @@ Correct the order first, and the sentences after that.
 For all kinds:
 
 - [ ] The document has one kind and one reader
-- [ ] The start says what the reader must know, and what the text does not cover
+- [ ] The text says near its start what the reader must know, and what the text does not cover
 - [ ] The text explains each word that the reader does not know before it uses the word
 - [ ] The reader needs no file or folder that the document does not show
 - [ ] No section exists only because a template has it
@@ -232,15 +251,18 @@ For all kinds:
 For a tutorial:
 
 - [ ] The first example is small, complete, and shows its result
-- [ ] Each section starts from something that the reader saw before, and leaves a point open for the next one
-- [ ] One example continues through the document
-- [ ] Where a reader often makes a mistake, the text says how to see it and how to correct it
+- [ ] Each story section starts from something that the reader saw before
+- [ ] Each story section leaves a point open for the next one, where an honest one exists
+- [ ] One example continues through the story sections
+- [ ] Each look-up section says at its start what it contains
+- [ ] Where a reader often types or selects something wrong, the text says how to see it and how to correct it
 - [ ] Internals, options and comparisons come last
 
 For a design note:
 
 - [ ] The first paragraph gives the claim
-- [ ] One case continues through the note, and the reasonable mistake comes before the better solution
+- [ ] One case continues through the note, and the common solution comes before the better one
+- [ ] Each section leaves a point open for the next one, where an honest one exists
 - [ ] The text says when the rule does not apply
 
 For the other kinds:
